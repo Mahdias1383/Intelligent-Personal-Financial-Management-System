@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ExpandLess
@@ -101,6 +102,7 @@ fun LoanRepaymentCalculatorScreen(
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     onCreateLoanInWizard: (() -> Unit)? = null,
+    onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -205,6 +207,20 @@ fun LoanRepaymentCalculatorScreen(
                         }
                     },
                     actions = {
+                        if (onOpenDebtStrategyCalculator != null) {
+                            IconButton(
+                                onClick = onOpenDebtStrategyCalculator,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("loan_calc_open_debt_strategy_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = "محاسبه‌گر بهمن و گلوله برفی",
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 principalInput = "100000000"

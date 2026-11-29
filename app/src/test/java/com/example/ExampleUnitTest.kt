@@ -918,4 +918,87 @@ class ExampleUnitTest {
         assertTrue(!com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف", 10_000_000L, 0L, -100L).isValid)
         assertTrue(com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف خرید خودرو", 250_000_000L, 25_000_000L, 10_000_000L).isValid)
     }
+
+    @Test
+    fun verifyDebtStrategyCalculatorEngineSnowballVsAvalanche() {
+        val debts = listOf(
+            com.example.domain.CalculatorDebtItem(
+                id = "high_apr",
+                name = "کارت اعتباری پرهزینه",
+                balanceToman = 40_000_000L,
+                annualInterestRatePercent = 30.0,
+                minimumPaymentToman = 2_000_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "small_low_apr",
+                name = "خرید اقساطی کوچک",
+                balanceToman = 10_000_000L,
+                annualInterestRatePercent = 6.0,
+                minimumPaymentToman = 1_000_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "mid_apr",
+                name = "وام بانکی",
+                balanceToman = 25_000_000L,
+                annualInterestRatePercent = 18.0,
+                minimumPaymentToman = 1_500_000L
+            )
+        )
+
+        // 1. Verify sorting by interest rate and by balance
+        val byRateDesc = com.example.domain.DebtStrategyCalculatorEngine.sortDebts(
+            debts,
+            com.example.domain.DebtSortCriterion.INTEREST_RATE_DESC
+        )
+        assertEquals(listOf("high_apr", "mid_apr", "small_low_apr"), byRateDesc.map { it.id })
+
+        val byBalanceAsc = com.example.domain.DebtStrategyCalculatorEngine.sortDebts(
+            debts,
+            com.example.domain.DebtSortCriterion.BALANCE_ASC
+        )
+        assertEquals(listOf("small_low_apr", "mid_apr", "high_apr"), byBalanceAsc.map { it.id })
+
+        val byBalanceDesc = com.example.domain.DebtStrategyCalculatorEngine.sortDebts(
+            debts,
+            com.example.domain.DebtSortCriterion.BALANCE_DESC
+        )
+        assertEquals(listOf("high_apr", "mid_apr", "small_low_apr"), byBalanceDesc.map { it.id })
+
+        // 2. Compare Avalanche vs Snowball vs Minimum-Only with 3M extra monthly payment
+        val report = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = debts,
+            extraMonthlyPaymentToman = 3_000_000L,
+            startDateJalali = "1405/08/01"
+        )
+        assertEquals(3, report.debtsCount)
+        assertEquals(75_000_000L, report.totalStartingBalanceToman)
+        assertEquals(4_500_000L, report.totalMinimumPaymentToman)
+        assertEquals(7_500_000L, report.totalMonthlyPaymentToman)
+
+        // Both strategies must clear faster and pay strictly less interest than minimum-only baseline
+        assertTrue(report.avalanche.monthsToDebtFree < report.minimumOnlyMonths)
+        assertTrue(report.snowball.monthsToDebtFree < report.minimumOnlyMonths)
+        assertTrue(report.avalanche.interestSavedVsMinimumOnlyToman > 0L)
+        assertTrue(report.snowball.interestSavedVsMinimumOnlyToman > 0L)
+        assertTrue(report.avalanche.monthsSavedVsMinimumOnly > 0)
+
+        // Avalanche prioritizes 30% debt first and must pay strictly less total interest than Snowball
+        assertTrue(report.avalanche.totalInterestPaidToman < report.snowball.totalInterestPaidToman)
+        assertTrue(report.avalancheInterestAdvantageOverSnowballToman > 0L)
+        assertEquals(com.example.domain.DebtPayoffStrategy.AVALANCHE, report.recommendedStrategy)
+
+        // Snowball clears the smallest debt first in milestone order
+        assertEquals("small_low_apr", report.snowball.milestones.first().debt.id)
+        // Curves start at full balance and end at 0 balance
+        assertEquals(75_000_000L, report.avalanche.monthlyCurve.first().remainingBalanceToman)
+        assertEquals(0L, report.avalanche.monthlyCurve.last().remainingBalanceToman)
+        assertEquals(0L, report.snowball.monthlyCurve.last().remainingBalanceToman)
+        assertTrue(report.avalanche.debtFreeDateJalali.startsWith("14"))
+
+        // 3. Input validation (including rejecting minimum payment below monthly interest)
+        assertTrue(!com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("", 10_000_000L, 18.0, 1_000_000L).isValid)
+        assertTrue(!com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("وام", 0L, 18.0, 1_000_000L).isValid)
+        assertTrue(!com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("وام", 100_000_000L, 24.0, 1_500_000L).isValid) // monthly interest is 2M > 1.5M
+        assertTrue(com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("وام", 100_000_000L, 24.0, 3_500_000L).isValid)
+    }
 }

@@ -137,6 +137,7 @@ fun IntelligenceScreen(
     onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
     onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
+    onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -890,7 +891,25 @@ fun IntelligenceScreen(
                             title = "اولویت‌بندی تسویه بدهی‌ها (بهمن در برابر گلوله برفی)",
                             subtitle = "همگام با بودجه مازاد ماهانه انتخاب‌شده در اسلایدر بالا",
                             icon = Icons.Default.RocketLaunch,
-                            accentColor = MaterialTheme.colorScheme.secondary
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            trailing = if (onOpenDebtStrategyCalculator != null) {
+                                {
+                                    OutlinedButton(
+                                        onClick = onOpenDebtStrategyCalculator,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("intel_open_debt_strategy_calc_btn")
+                                    ) {
+                                        Text(
+                                            text = "محاسبه‌گر کامل",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            } else null
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))

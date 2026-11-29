@@ -111,6 +111,7 @@ import com.example.ui.components.tarazinoPressScale
 import com.example.ui.components.tourSpotlightTarget
 import com.example.ui.screens.ConnectivityPrivacyScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.DebtStrategyCalculatorScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.LoanRepaymentCalculatorScreen
 import com.example.ui.screens.MonthlyBudgetCategoriesScreen
@@ -912,6 +913,9 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteSavingsGoal = { goalId ->
                                         viewModel.deleteSavingsGoal(goalId)
+                                    },
+                                    onOpenDebtStrategyCalculator = {
+                                        viewModel.openDebtStrategyCalculatorScreen()
                                     }
                                 )
 
@@ -1094,7 +1098,27 @@ fun TarazinoAppRoot(
                         viewModel.closeLoanCalculatorScreen()
                         viewModel.openStepByStepWizard()
                     },
+                    onOpenDebtStrategyCalculator = {
+                        viewModel.closeLoanCalculatorScreen()
+                        viewModel.openDebtStrategyCalculatorScreen()
+                    },
                     onBack = { viewModel.closeLoanCalculatorScreen() }
+                )
+            }
+
+            // Debt Snowball & Avalanche Calculator Full-Screen Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isDebtStrategyCalculatorOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_DEBT_STRATEGY
+            ) {
+                DebtStrategyCalculatorScreen(
+                    portfolioObligations = uiState.obligations,
+                    portfolioInstallments = uiState.installments,
+                    portfolioCounterparties = uiState.counterparties,
+                    initialExtraBudgetToman = uiState.extraPayoffBudgetToman,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onBack = { viewModel.closeDebtStrategyCalculatorScreen() }
                 )
             }
 

@@ -491,6 +491,7 @@ class AnimationController(
         const val CHANNEL_OVERLAY_CONNECTIVITY = "overlay_connectivity_privacy"
         const val CHANNEL_OVERLAY_LOAN_CALCULATOR = "overlay_loan_calculator"
         const val CHANNEL_OVERLAY_BUDGET_TRACKER = "overlay_budget_tracker"
+        const val CHANNEL_OVERLAY_DEBT_STRATEGY = "overlay_debt_strategy"
         const val CHANNEL_OVERLAY_SECURITY_LOCK = "overlay_security_lock"
         const val CHANNEL_OVERLAY_ONBOARDING_TOUR = "overlay_onboarding_tour"
         const val CHANNEL_BANNER_CELEBRATION = "banner_celebration"

@@ -133,6 +133,7 @@ data class TarazinoUiState(
     val isConnectivityPrivacyOpen: Boolean = false,
     val isLoanCalculatorOpen: Boolean = false,
     val isBudgetTrackerOpen: Boolean = false,
+    val isDebtStrategyCalculatorOpen: Boolean = false,
     val isCloudSyncRunning: Boolean = false,
     val dailySpendingSnapshot: SpendingAndDebtSnapshot? = null,
     val dailyAiTipState: DailyAiTipUiState = DailyAiTipUiState.Idle,
@@ -163,6 +164,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _isConnectivityPrivacyOpen = MutableStateFlow(false)
     private val _isLoanCalculatorOpen = MutableStateFlow(false)
     private val _isBudgetTrackerOpen = MutableStateFlow(false)
+    private val _isDebtStrategyCalculatorOpen = MutableStateFlow(false)
     private val _isCloudSyncRunning = MutableStateFlow(false)
     private val _dailyAiTipState = MutableStateFlow<DailyAiTipUiState>(DailyAiTipUiState.Idle)
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -316,6 +318,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isConnectivityPrivacyOpen: Boolean,
         val isLoanCalculatorOpen: Boolean,
         val isBudgetTrackerOpen: Boolean,
+        val isDebtStrategyCalculatorOpen: Boolean,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -334,6 +337,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isConnectivityPrivacyOpen: Boolean,
         val isLoanCalculatorOpen: Boolean,
         val isBudgetTrackerOpen: Boolean,
+        val isDebtStrategyCalculatorOpen: Boolean,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -345,12 +349,19 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         combine(_toastMessage, _celebrationMessage, _isContractScannerOpen) { tst, cel, scan -> Triple(tst, cel, scan) },
         combine(
             _isConnectivityPrivacyOpen,
-            _isLoanCalculatorOpen,
+            combine(_isLoanCalculatorOpen, _isDebtStrategyCalculatorOpen) { loan, debt -> loan to debt },
             _isBudgetTrackerOpen,
             _isCloudSyncRunning,
             _dailyAiTipState
-        ) { connOpen, loanCalcOpen, budgetOpen, syncBusy, aiTip ->
-            OverlayFlagsGroup(connOpen, loanCalcOpen, budgetOpen, syncBusy, aiTip)
+        ) { connOpen, calcPair, budgetOpen, syncBusy, aiTip ->
+            OverlayFlagsGroup(
+                isConnectivityPrivacyOpen = connOpen,
+                isLoanCalculatorOpen = calcPair.first,
+                isBudgetTrackerOpen = budgetOpen,
+                isDebtStrategyCalculatorOpen = calcPair.second,
+                isCloudSyncRunning = syncBusy,
+                dailyAiTipState = aiTip
+            )
         }
     ) { g1, g2, g3, g4, g5 ->
         UiOverlayBundle(
@@ -369,6 +380,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isConnectivityPrivacyOpen = g5.isConnectivityPrivacyOpen,
             isLoanCalculatorOpen = g5.isLoanCalculatorOpen,
             isBudgetTrackerOpen = g5.isBudgetTrackerOpen,
+            isDebtStrategyCalculatorOpen = g5.isDebtStrategyCalculatorOpen,
             isCloudSyncRunning = g5.isCloudSyncRunning,
             dailyAiTipState = g5.dailyAiTipState
         )
@@ -550,6 +562,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isConnectivityPrivacyOpen = over.isConnectivityPrivacyOpen,
             isLoanCalculatorOpen = over.isLoanCalculatorOpen,
             isBudgetTrackerOpen = over.isBudgetTrackerOpen,
+            isDebtStrategyCalculatorOpen = over.isDebtStrategyCalculatorOpen,
             isCloudSyncRunning = over.isCloudSyncRunning,
             dailySpendingSnapshot = analytics.spendingSnapshot,
             dailyAiTipState = over.dailyAiTipState,
@@ -1588,6 +1601,14 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     fun closeBudgetTrackerScreen() {
         _isBudgetTrackerOpen.value = false
+    }
+
+    fun openDebtStrategyCalculatorScreen() {
+        _isDebtStrategyCalculatorOpen.value = true
+    }
+
+    fun closeDebtStrategyCalculatorScreen() {
+        _isDebtStrategyCalculatorOpen.value = false
     }
 
     fun saveBudgetCategory(
