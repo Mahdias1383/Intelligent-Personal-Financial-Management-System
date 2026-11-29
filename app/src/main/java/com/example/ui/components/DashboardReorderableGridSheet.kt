@@ -1,11 +1,6 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,10 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -686,17 +682,23 @@ fun DashboardReorderableGridModal(
                     layoutConfig.orderedModules.chunked(2)
                 }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    rows.forEachIndexed { rowIdx, pair ->
+                    itemsIndexed(
+                        items = rows,
+                        key = { _, pair -> pair.joinToString("_") { it.name } }
+                    ) { rowIdx, pair ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
                                 .zIndex(if (pair.any { it == draggingModule }) 10f else 0f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -1005,7 +1007,6 @@ fun DashboardReorderableGridModal(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 // Sticky Bottom Action Bar

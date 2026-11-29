@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +22,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -445,14 +446,16 @@ private fun QuickLogOverlaySheet(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Column(
+                        LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 170.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .heightIn(max = 176.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            unpaidItems.take(8).forEach { item ->
+                            items(
+                                items = unpaidItems,
+                                key = { "widget_unpaid_${it.installment.id}" }
+                            ) { item ->
                                 val isSelected = selectedInstallmentId == item.installment.id
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -463,6 +466,11 @@ private fun QuickLogOverlaySheet(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                                            placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                            fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                                        )
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             selectedInstallmentId = item.installment.id

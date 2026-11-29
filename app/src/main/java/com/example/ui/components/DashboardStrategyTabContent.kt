@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,9 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -349,20 +351,56 @@ fun DashboardStrategyTabContent(
                 )
             }
 
-            // Ranked Pay-Off Order Cards (#1, #2, #3...)
-            report.rankedDebts.forEach { item ->
-                RankedPayoffDebtCard(
-                    item = item,
-                    currencyUnit = currencyUnit,
-                    privacyMasked = privacyMasked,
-                    tealAccent = tealAccent,
-                    goldAccent = goldAccent,
-                    dangerAccent = dangerAccent,
-                    onQuickPay = onQuickPay,
-                    onOpenDetail = {
-                        onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
+            // Ranked Pay-Off Order Cards (#1, #2, #3...) — virtualized via LazyColumn for large portfolios
+            if (report.rankedDebts.size > 5) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .testTag("strategy_ranked_debts_lazy_list")
+                ) {
+                    items(
+                        items = report.rankedDebts,
+                        key = { "ranked_debt_${it.obligation.id}" }
+                    ) { item ->
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                            )
+                        ) {
+                            RankedPayoffDebtCard(
+                                item = item,
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked,
+                                tealAccent = tealAccent,
+                                goldAccent = goldAccent,
+                                dangerAccent = dangerAccent,
+                                onQuickPay = onQuickPay,
+                                onOpenDetail = {
+                                    onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
+                                }
+                            )
+                        }
                     }
-                )
+                }
+            } else {
+                report.rankedDebts.forEach { item ->
+                    RankedPayoffDebtCard(
+                        item = item,
+                        currencyUnit = currencyUnit,
+                        privacyMasked = privacyMasked,
+                        tealAccent = tealAccent,
+                        goldAccent = goldAccent,
+                        dangerAccent = dangerAccent,
+                        onQuickPay = onQuickPay,
+                        onOpenDetail = {
+                            onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
+                        }
+                    )
+                }
             }
 
             // Deep Tools CTA Footer

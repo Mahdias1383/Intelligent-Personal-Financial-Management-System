@@ -29,6 +29,7 @@ abstract class TarazinoDatabase : RoomDatabase() {
                     TarazinoDatabase::class.java,
                     "tarazino_offline_vault.db"
                 )
+                    .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

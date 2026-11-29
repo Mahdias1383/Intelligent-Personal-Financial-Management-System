@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,9 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -564,33 +561,64 @@ fun DebtAmortizationCalculatorSection(
                     }
                 }
 
-                displayedRows.forEachIndexed { idx, row ->
-                    val isLastSummaryJump = !showFullSchedule &&
-                        result.schedule.size > 4 &&
-                        idx == displayedRows.lastIndex &&
-                        row.installmentNumber > 4
+                if (showFullSchedule && displayedRows.size > 6) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .testTag("amortization_full_schedule_lazy_list")
+                    ) {
+                        itemsIndexed(
+                            items = displayedRows,
+                            key = { _, row -> "amort_row_${row.installmentNumber}" }
+                        ) { _, row ->
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
+                            ) {
+                                AmortizationScheduleRowCard(
+                                    row = row,
+                                    currencyUnit = currencyUnit,
+                                    privacyMasked = privacyMasked,
+                                    principalColor = principalColor,
+                                    interestColor = interestColor
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    displayedRows.forEachIndexed { idx, row ->
+                        val isLastSummaryJump = !showFullSchedule &&
+                            result.schedule.size > 4 &&
+                            idx == displayedRows.lastIndex &&
+                            row.installmentNumber > 4
 
-                    if (isLastSummaryJump) {
-                        Text(
-                            text = "••• اقساط میانی (${
-                                PersianCurrencyEngine.toPersianDigits("4")
-                            } تا ${
-                                PersianCurrencyEngine.toPersianDigits((row.installmentNumber - 1).toString())
-                            }) •••",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                        if (isLastSummaryJump) {
+                            Text(
+                                text = "••• اقساط میانی (${
+                                    PersianCurrencyEngine.toPersianDigits("4")
+                                } تا ${
+                                    PersianCurrencyEngine.toPersianDigits((row.installmentNumber - 1).toString())
+                                }) •••",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        AmortizationScheduleRowCard(
+                            row = row,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            principalColor = principalColor,
+                            interestColor = interestColor
                         )
                     }
-
-                    AmortizationScheduleRowCard(
-                        row = row,
-                        currencyUnit = currencyUnit,
-                        privacyMasked = privacyMasked,
-                        principalColor = principalColor,
-                        interestColor = interestColor
-                    )
                 }
             }
         }

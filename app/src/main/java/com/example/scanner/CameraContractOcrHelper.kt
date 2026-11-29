@@ -50,7 +50,7 @@ object CameraContractOcrHelper {
         uri: Uri
     ): String {
         val decodedBitmap = withContext(Dispatchers.IO) {
-            decodeSafeScaledBitmap(context, uri, maxDimensionPx = 2048)
+            decodeSafeScaledBitmap(context, uri, maxDimensionPx = 1600)
         }
         return if (decodedBitmap != null) {
             try {
@@ -82,7 +82,11 @@ object CameraContractOcrHelper {
     fun rotateBitmapIfNeeded(source: Bitmap, rotationDegrees: Int): Bitmap {
         if (rotationDegrees == 0) return source
         val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        if (rotated !== source && !source.isRecycled) {
+            source.recycle()
+        }
+        return rotated
     }
 
     private fun decodeSafeScaledBitmap(
@@ -106,7 +110,7 @@ object CameraContractOcrHelper {
 
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)

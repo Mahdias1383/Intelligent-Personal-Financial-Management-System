@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -272,20 +273,26 @@ object ShamsiInstallmentNotificationManager {
             GoalThresholdNotificationManager.ensureNotificationChannel(context)
             if (!isBackgroundReminderEnabled(context)) return
 
-            val batteryFriendlyConstraints = Constraints.Builder()
+            val systemFriendlyConstraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
+                .setRequiresStorageNotLow(true)
                 .build()
 
+            // 12-hour interval with a 3-hour flex window lets Android JobScheduler and OEM
+            // power managers (such as Xiaomi MIUI/HyperOS) batch wakeups cleanly with system jobs.
             val periodicRequest = PeriodicWorkRequestBuilder<ShamsiInstallmentReminderWorker>(
                 12,
+                TimeUnit.HOURS,
+                3,
                 TimeUnit.HOURS
             )
-                .setConstraints(batteryFriendlyConstraints)
+                .setConstraints(systemFriendlyConstraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
                 .build()
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 periodicRequest
             )
         }
@@ -294,7 +301,13 @@ object ShamsiInstallmentNotificationManager {
     fun triggerImmediateWorkerCheck(context: Context) {
         ensureNotificationChannel(context)
         GoalThresholdNotificationManager.ensureNotificationChannel(context)
-        val oneTimeRequest = OneTimeWorkRequestBuilder<ShamsiInstallmentReminderWorker>().build()
+        val constraints = Constraints.Builder()
+            .setRequiresStorageNotLow(true)
+            .build()
+        val oneTimeRequest = OneTimeWorkRequestBuilder<ShamsiInstallmentReminderWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+            .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             IMMEDIATE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,

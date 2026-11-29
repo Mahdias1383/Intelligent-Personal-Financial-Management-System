@@ -1,16 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,9 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -765,11 +758,17 @@ fun DebtSnowballCalculatorSection(
                 TarazinoSpringVisibility(
                     visible = showMonthlyLedger
                 ) {
-                    Column(
+                    LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.testTag("snowball_monthly_ledger_list")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .testTag("snowball_monthly_ledger_list")
                     ) {
-                        planReport.monthlyLedger.take(24).forEach { step ->
+                        items(
+                            items = planReport.monthlyLedger,
+                            key = { "snowball_month_${it.monthIndex}" }
+                        ) { step ->
                             val hasKnockout = step.clearedDebtTitlesThisMonth.isNotEmpty()
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -782,7 +781,13 @@ fun DebtSnowballCalculatorSection(
                                     0.75.dp,
                                     if (hasKnockout) tealAccent.copy(alpha = 0.45f) else ext.cardBorderTop
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                        placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                    )
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
@@ -859,15 +864,6 @@ fun DebtSnowballCalculatorSection(
                                     }
                                 }
                             }
-                        }
-                        if (planReport.monthlyLedger.size > 24) {
-                            Text(
-                                text = "نمایش ۲۴ ماه اول از مجموع ${PersianCurrencyEngine.toPersianDigits(planReport.monthlyLedger.size.toString())} ماه تا تسویه نهایی (${planReport.debtFreeShamsiMonthLabelFa}).",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                     }
                 }

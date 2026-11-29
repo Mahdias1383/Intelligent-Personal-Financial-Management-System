@@ -10,16 +10,21 @@ import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.example.R
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.TarazinoDatabase
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
 
 /**
  * Android Home Screen Widget provider (`Tarazino • ثبت سریع`) enabling users to:
@@ -27,6 +32,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 2. Settle the next due installment in **1 tap directly on the home screen** without opening the app.
  * 3. Launch a lightweight floating quick-log overlay over the home screen to log a new expense
  *    or a custom/partial debt payment without launching the full application.
+ *
+ * All database I/O is delegated off the broadcast queue to [TarazinoWidgetSyncWorker] via
+ * Jetpack [WorkManager] with system-friendly [Constraints] so BroadcastReceiver callbacks return
+ * immediately (<1ms) without holding broadcast wakelocks or triggering OEM throttling (e.g., Xiaomi MIUI/HyperOS).
  */
 class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
 
@@ -35,19 +44,12 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val pendingResult = goAsync()
-        val appCtx = context.applicationContext
-        widgetScope.launch {
-            try {
-                withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
-                    runCatching {
-                        updateWidgetsFromDatabase(appCtx, appWidgetManager, appWidgetIds)
-                    }
-                }
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        if (appWidgetIds.isEmpty()) return
+        enqueueWidgetWork(
+            context = context.applicationContext,
+            action = ACTION_REFRESH_WIDGET,
+            isPassiveSystemUpdate = true
+        )
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,64 +58,20 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_QUICK_PAY_NEXT_INSTALLMENT -> {
                 val targetInstallmentId = intent.getLongExtra(EXTRA_INSTALLMENT_ID, -1L)
-                val pendingResult = goAsync()
-                widgetScope.launch {
-                    try {
-                        withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
-                            runCatching {
-                                val db = TarazinoDatabase.getInstance(appCtx)
-                                val dao = db.tarazinoDao()
-                                val allInsts = dao.getAllInstallmentsOnce()
-                                val target = allInsts.firstOrNull { it.id == targetInstallmentId }
-                                if (target != null && target.remainingToman > 0L) {
-                                    val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
-                                        installment = target,
-                                        paymentAmountToman = target.remainingToman,
-                                        todayJalali = JalaliCalendarEngine.todayJalali()
-                                    )
-                                    dao.updateInstallment(updated)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(
-                                            appCtx,
-                                            "«${target.title}» با موفقیت پرداخت و ثبت شد.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                                val manager = AppWidgetManager.getInstance(appCtx)
-                                val ids = manager.getAppWidgetIds(
-                                    ComponentName(appCtx, TarazinoQuickLogWidgetProvider::class.java)
-                                )
-                                if (ids.isNotEmpty()) {
-                                    updateWidgetsFromDatabase(appCtx, manager, ids)
-                                }
-                            }
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                enqueueWidgetWork(
+                    context = appCtx,
+                    action = ACTION_QUICK_PAY_NEXT_INSTALLMENT,
+                    installmentId = targetInstallmentId,
+                    isPassiveSystemUpdate = false
+                )
             }
 
             ACTION_REFRESH_WIDGET -> {
-                val pendingResult = goAsync()
-                widgetScope.launch {
-                    try {
-                        withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
-                            runCatching {
-                                val manager = AppWidgetManager.getInstance(appCtx)
-                                val ids = manager.getAppWidgetIds(
-                                    ComponentName(appCtx, TarazinoQuickLogWidgetProvider::class.java)
-                                )
-                                if (ids.isNotEmpty()) {
-                                    updateWidgetsFromDatabase(appCtx, manager, ids)
-                                }
-                            }
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                enqueueWidgetWork(
+                    context = appCtx,
+                    action = ACTION_REFRESH_WIDGET,
+                    isPassiveSystemUpdate = false
+                )
             }
         }
     }
@@ -126,11 +84,13 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         const val EXTRA_INSTALLMENT_ID = "extra_installment_id"
         const val EXTRA_QUICK_LOG_MODE = "extra_quick_log_mode"
 
-        private const val BROADCAST_TIMEOUT_MS = 8_000L
-        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        internal const val WORK_KEY_ACTION = "widget_work_action"
+        internal const val WORK_KEY_INSTALLMENT_ID = "widget_work_installment_id"
+        private const val WIDGET_REFRESH_WORK_NAME = "tarazino_widget_refresh_worker"
+        private const val WIDGET_QUICK_PAY_WORK_NAME = "tarazino_widget_quick_pay_worker"
 
         /**
-         * Refreshes all placed instances of the Tarazino Quick-Log Home Screen Widget.
+         * Refreshes all placed instances of the Tarazino Quick-Log Home Screen Widget via [WorkManager].
          */
         fun requestRefreshAll(context: Context) {
             val appCtx = context.applicationContext
@@ -140,12 +100,48 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
             )
             if (ids.isEmpty()) return
 
-            widgetScope.launch {
-                withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
-                    runCatching {
-                        updateWidgetsFromDatabase(appCtx, manager, ids)
-                    }
+            enqueueWidgetWork(
+                context = appCtx,
+                action = ACTION_REFRESH_WIDGET,
+                isPassiveSystemUpdate = true
+            )
+        }
+
+        private fun enqueueWidgetWork(
+            context: Context,
+            action: String,
+            installmentId: Long = -1L,
+            isPassiveSystemUpdate: Boolean
+        ) {
+            runCatching {
+                val constraintsBuilder = Constraints.Builder()
+                    .setRequiresStorageNotLow(true)
+                if (isPassiveSystemUpdate) {
+                    constraintsBuilder.setRequiresBatteryNotLow(true)
                 }
+
+                val workRequest = OneTimeWorkRequestBuilder<TarazinoWidgetSyncWorker>()
+                    .setConstraints(constraintsBuilder.build())
+                    .setInputData(
+                        workDataOf(
+                            WORK_KEY_ACTION to action,
+                            WORK_KEY_INSTALLMENT_ID to installmentId
+                        )
+                    )
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                    .build()
+
+                val uniqueName = if (action == ACTION_QUICK_PAY_NEXT_INSTALLMENT) {
+                    WIDGET_QUICK_PAY_WORK_NAME
+                } else {
+                    WIDGET_REFRESH_WORK_NAME
+                }
+
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    uniqueName,
+                    ExistingWorkPolicy.REPLACE,
+                    workRequest
+                )
             }
         }
 
@@ -161,7 +157,7 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
             return manager.requestPinAppWidget(provider, null, null)
         }
 
-        private suspend fun updateWidgetsFromDatabase(
+        internal suspend fun updateWidgetsFromDatabase(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetIds: IntArray
@@ -276,6 +272,64 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_log_payment, paymentPending)
 
             return views
+        }
+    }
+}
+
+/**
+ * WorkManager-managed [CoroutineWorker] that handles all Home Screen Widget database reads,
+ * 1-tap installment settlements, and RemoteViews refreshes outside of BroadcastReceiver `goAsync()`.
+ */
+class TarazinoWidgetSyncWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            val action = inputData.getString(TarazinoQuickLogWidgetProvider.WORK_KEY_ACTION)
+                ?: TarazinoQuickLogWidgetProvider.ACTION_REFRESH_WIDGET
+
+            if (action == TarazinoQuickLogWidgetProvider.ACTION_QUICK_PAY_NEXT_INSTALLMENT) {
+                val targetInstallmentId = inputData.getLong(
+                    TarazinoQuickLogWidgetProvider.WORK_KEY_INSTALLMENT_ID,
+                    -1L
+                )
+                if (targetInstallmentId > 0L) {
+                    val dao = TarazinoDatabase.getInstance(applicationContext).tarazinoDao()
+                    val target = dao.getAllInstallmentsOnce().firstOrNull { it.id == targetInstallmentId }
+                    if (target != null && target.remainingToman > 0L) {
+                        val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
+                            installment = target,
+                            paymentAmountToman = target.remainingToman,
+                            todayJalali = JalaliCalendarEngine.todayJalali()
+                        )
+                        dao.updateInstallment(updated)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                applicationContext,
+                                "«${target.title}» با موفقیت پرداخت و ثبت شد.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
+
+            val manager = AppWidgetManager.getInstance(applicationContext)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(applicationContext, TarazinoQuickLogWidgetProvider::class.java)
+            )
+            if (ids.isNotEmpty()) {
+                TarazinoQuickLogWidgetProvider.updateWidgetsFromDatabase(
+                    context = applicationContext,
+                    appWidgetManager = manager,
+                    appWidgetIds = ids
+                )
+            }
+            Result.success()
+        } catch (_: Exception) {
+            if (runAttemptCount >= 2) Result.failure() else Result.retry()
         }
     }
 }
