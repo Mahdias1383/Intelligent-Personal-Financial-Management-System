@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "Tarazino"
 
 include(":app")
+include(":benchmark")

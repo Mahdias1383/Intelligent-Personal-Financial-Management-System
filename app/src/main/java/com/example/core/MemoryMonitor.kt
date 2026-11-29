@@ -433,4 +433,50 @@ object MemoryMonitor {
     }
 
     const val DEFAULT_FOREGROUND_SAMPLE_INTERVAL_MS: Long = 30_000L
+
+    /**
+     * Evaluates measured frame-timing and heap metrics against entry-level device limits
+     * (60fps / 16.67ms frame budget and low-RAM heap ceiling).
+     */
+    fun evaluateEntryLevelBudget(
+        p95FrameDurationCpuMs: Double,
+        p99FrameOverrunMs: Double,
+        snapshot: HeapSnapshot,
+        limits: EntryLevelPerformanceBudget = EntryLevelPerformanceBudget()
+    ): PerformanceBudgetEvaluation {
+        val frameCpuWithinLimit = p95FrameDurationCpuMs <= limits.maxP95FrameDurationCpuMs
+        val frameOverrunWithinLimit = p99FrameOverrunMs <= limits.maxP99FrameOverrunMs
+        val heapPercentWithinLimit = snapshot.usagePercent < limits.maxHeapUsagePercent
+        val heapMbWithinLimit = snapshot.usedHeapMb <= limits.maxUsedHeapMb
+        return PerformanceBudgetEvaluation(
+            frameCpuWithinLimit = frameCpuWithinLimit,
+            frameOverrunWithinLimit = frameOverrunWithinLimit,
+            heapPercentWithinLimit = heapPercentWithinLimit,
+            heapMbWithinLimit = heapMbWithinLimit
+        )
+    }
 }
+
+/**
+ * Target performance guardrails for entry-level Android hardware (60Hz displays, 2-4GB RAM).
+ */
+data class EntryLevelPerformanceBudget(
+    val maxP95FrameDurationCpuMs: Double = 16.67,
+    val maxP99FrameOverrunMs: Double = 8.0,
+    val maxHeapUsagePercent: Int = MemoryMonitorEngine.DEFAULT_CRITICAL_THRESHOLD_PERCENT,
+    val maxUsedHeapMb: Float = 128f
+)
+
+data class PerformanceBudgetEvaluation(
+    val frameCpuWithinLimit: Boolean,
+    val frameOverrunWithinLimit: Boolean,
+    val heapPercentWithinLimit: Boolean,
+    val heapMbWithinLimit: Boolean
+) {
+    val withinAllBudgets: Boolean
+        get() = frameCpuWithinLimit &&
+            frameOverrunWithinLimit &&
+            heapPercentWithinLimit &&
+            heapMbWithinLimit
+}
+

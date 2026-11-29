@@ -346,4 +346,49 @@ class ExampleUnitTest {
         // Debug unit test variant itself runs with debug BuildConfig
         assertEquals(com.example.BuildConfig.DEBUG, com.example.BuildConfig.ENABLE_SAMPLE_DATA)
     }
+
+    @Test
+    fun verifyEntryLevelFrameAndMemoryPerformanceBudgets() {
+        val mb = 1024L * 1024L
+        val healthySnapshot = com.example.core.HeapSnapshot(
+            timestampMs = 1_000L,
+            reason = "benchmark_check",
+            usedHeapBytes = 52L * mb,
+            allocatedHeapBytes = 80L * mb,
+            maxHeapBytes = 192L * mb,
+            freeHeapBytes = 140L * mb,
+            nativeHeapAllocatedBytes = 18L * mb,
+            usagePercent = 27,
+            pressureLevel = com.example.core.HeapPressureLevel.OPTIMAL
+        )
+        val passingEval = com.example.core.MemoryMonitor.evaluateEntryLevelBudget(
+            p95FrameDurationCpuMs = 11.4,
+            p99FrameOverrunMs = 1.2,
+            snapshot = healthySnapshot
+        )
+        assertTrue(passingEval.withinAllBudgets)
+
+        val jankyEval = com.example.core.MemoryMonitor.evaluateEntryLevelBudget(
+            p95FrameDurationCpuMs = 24.5,
+            p99FrameOverrunMs = 14.0,
+            snapshot = healthySnapshot
+        )
+        assertTrue(!jankyEval.withinAllBudgets)
+        assertTrue(!jankyEval.frameCpuWithinLimit)
+        assertTrue(!jankyEval.frameOverrunWithinLimit)
+
+        val highMemSnapshot = healthySnapshot.copy(
+            usedHeapBytes = 160L * mb,
+            usagePercent = 84,
+            pressureLevel = com.example.core.HeapPressureLevel.CRITICAL
+        )
+        val highMemEval = com.example.core.MemoryMonitor.evaluateEntryLevelBudget(
+            p95FrameDurationCpuMs = 10.0,
+            p99FrameOverrunMs = 0.0,
+            snapshot = highMemSnapshot
+        )
+        assertTrue(!highMemEval.withinAllBudgets)
+        assertTrue(!highMemEval.heapMbWithinLimit)
+        assertTrue(!highMemEval.heapPercentWithinLimit)
+    }
 }
