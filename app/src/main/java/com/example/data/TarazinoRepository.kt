@@ -78,6 +78,8 @@ class TarazinoRepository(
     val installmentsFlow: Flow<List<InstallmentEntity>> = dao.observeAllInstallments()
     val subRecordsFlow: Flow<List<LedgerSubRecordEntity>> = dao.observeAllSubRecords()
     val eventsFlow: Flow<List<EventEntity>> = dao.observeAllEvents()
+    val monthlyMilestoneExpenseTrendsFlow: Flow<List<MonthlyMilestoneExpenseAggregate>> =
+        dao.observeMonthlyMilestoneExpenseTrends()
 
     fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
         return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))

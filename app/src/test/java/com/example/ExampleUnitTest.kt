@@ -619,4 +619,108 @@ class ExampleUnitTest {
         )
         assertTrue(!invalidRate.isValid)
     }
+
+    @Test
+    fun verifyMonthlyExpenseTrendEngineFromRoomMilestones() {
+        val aggregates = listOf(
+            com.example.data.MonthlyMilestoneExpenseAggregate(
+                yearMonth = "1405/06",
+                totalAmountToman = 10_000_000L,
+                completedAmountToman = 10_000_000L,
+                pendingAmountToman = 0L,
+                milestoneAmountToman = 4_000_000L,
+                loanDueAmountToman = 6_000_000L,
+                checkAmountToman = 0L,
+                totalEventCount = 2,
+                milestoneCount = 1,
+                completedCount = 2
+            ),
+            com.example.data.MonthlyMilestoneExpenseAggregate(
+                yearMonth = "1405/07",
+                totalAmountToman = 15_000_000L,
+                completedAmountToman = 15_000_000L,
+                pendingAmountToman = 0L,
+                milestoneAmountToman = 5_000_000L,
+                loanDueAmountToman = 10_000_000L,
+                checkAmountToman = 0L,
+                totalEventCount = 3,
+                milestoneCount = 1,
+                completedCount = 3
+            ),
+            com.example.data.MonthlyMilestoneExpenseAggregate(
+                yearMonth = "1405/08",
+                totalAmountToman = 25_000_000L,
+                completedAmountToman = 5_000_000L,
+                pendingAmountToman = 20_000_000L,
+                milestoneAmountToman = 12_000_000L,
+                loanDueAmountToman = 8_000_000L,
+                checkAmountToman = 5_000_000L,
+                totalEventCount = 4,
+                milestoneCount = 2,
+                completedCount = 1
+            ),
+            com.example.data.MonthlyMilestoneExpenseAggregate(
+                yearMonth = "1405/09",
+                totalAmountToman = 30_000_000L,
+                completedAmountToman = 0L,
+                pendingAmountToman = 30_000_000L,
+                milestoneAmountToman = 20_000_000L,
+                loanDueAmountToman = 10_000_000L,
+                checkAmountToman = 0L,
+                totalEventCount = 3,
+                milestoneCount = 1,
+                completedCount = 0
+            )
+        )
+
+        val report6m = com.example.domain.MonthlyExpenseTrendEngine.buildReport(
+            aggregates = aggregates,
+            horizonMonths = 6,
+            filter = com.example.domain.ExpenseTrendSeriesFilter.ALL_EVENTS,
+            todayJalali = "1405/08/15"
+        )
+        assertTrue(report6m.hasAnyData)
+        assertEquals(6, report6m.points.size)
+        assertEquals(80_000_000L, report6m.totalWindowExpenseToman)
+        assertEquals(20_000_000L, report6m.averageMonthlyExpenseToman)
+        assertEquals(30_000_000L, report6m.maxPointAmountToman)
+        assertEquals("1405/09", report6m.peakMonth?.yearMonthKey)
+        assertEquals(25_000_000L, report6m.currentMonthAmountToman)
+        assertEquals(30_000_000L, report6m.totalCompletedToman)
+        assertEquals(50_000_000L, report6m.totalPendingToman)
+        assertEquals(38, report6m.completionRatePercent)
+        // Month 1405/07 (+50% over 1405/06)
+        assertEquals(50, report6m.points[1].monthOverMonthDeltaPercent)
+        assertTrue(report6m.points[2].isCurrentMonth)
+
+        // Milestones-only filter
+        val milestoneOnly = com.example.domain.MonthlyExpenseTrendEngine.buildReport(
+            aggregates = aggregates,
+            horizonMonths = 6,
+            filter = com.example.domain.ExpenseTrendSeriesFilter.PAYMENT_MILESTONES,
+            todayJalali = "1405/08/15"
+        )
+        assertEquals(41_000_000L, milestoneOnly.totalWindowExpenseToman)
+        assertEquals(20_000_000L, milestoneOnly.maxPointAmountToman)
+
+        // 12-month horizon
+        val report12m = com.example.domain.MonthlyExpenseTrendEngine.buildReport(
+            aggregates = aggregates,
+            horizonMonths = 12,
+            filter = com.example.domain.ExpenseTrendSeriesFilter.LOAN_AND_CHECKS,
+            todayJalali = "1405/08/15"
+        )
+        assertEquals(12, report12m.points.size)
+        assertEquals(39_000_000L, report12m.totalWindowExpenseToman)
+
+        // Empty Room database produces clean empty report
+        val emptyReport = com.example.domain.MonthlyExpenseTrendEngine.buildReport(
+            aggregates = emptyList(),
+            horizonMonths = 6,
+            todayJalali = "1405/08/15"
+        )
+        assertTrue(!emptyReport.hasAnyData)
+        assertEquals(0L, emptyReport.totalWindowExpenseToman)
+        assertEquals(com.example.domain.ExpenseTrendDirection.STABLE, emptyReport.trendDirection)
+    }
 }

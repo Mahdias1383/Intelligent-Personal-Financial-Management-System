@@ -581,6 +581,67 @@ object SeedDataEngine {
                 createdAtJalali = todayStr
             )
         )
+        // Multi-month payment milestones for realistic debug trend visualization
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: تسویه مرحله اول وام مهر و خرید دیجی‌پی",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, -2),
+                amountToman = 14_200_000L,
+                isCompleted = true,
+                counterpartyName = "بانک قرض‌الحسنه مهر ایران",
+                notes = "تکمیل مرحله اول بازپرداخت‌های فصلی با خوش‌حسابی کامل",
+                createdAtJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, -2)
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: کاهش ۳۰٪ بدهی خریدهای اقساطی",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, -1),
+                amountToman = 19_600_000L,
+                isCompleted = true,
+                counterpartyName = "اسنپ‌پی و دیجی‌پی",
+                notes = "پرداخت یکپارچه اقساط ماه گذشته",
+                createdAtJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, -1)
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: تسویه کامل قسط‌های خرید گوشی دیجی‌پی",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 1),
+                amountToman = 15_500_000L,
+                isCompleted = false,
+                counterpartyName = "دیجی‌پی",
+                notes = "آزادسازی کامل بودجه خرید کالا پس از پایان این مرحله",
+                createdAtJalali = todayStr
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: پایان نیمی از اقساط بلوبانک",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 2),
+                amountToman = 12_800_000L,
+                isCompleted = false,
+                counterpartyName = "بلوبانک (بانک سامان)",
+                notes = "عبور از نقطه میانی تسهیلات فوری بلوبانک",
+                createdAtJalali = todayStr
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: کاهش فشار اقساط به زیر ۲۰٪ درآمد",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 3),
+                amountToman = 9_400_000L,
+                isCompleted = false,
+                counterpartyName = "برنامه آزادی مالی ترازینو",
+                notes = "رسیدن به منطقه سبز پایداری مالی",
+                createdAtJalali = todayStr
+            )
+        )
         dao.insertEvents(calendarEvents)
 
         return true

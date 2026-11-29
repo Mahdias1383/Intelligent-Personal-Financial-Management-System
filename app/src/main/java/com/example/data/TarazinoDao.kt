@@ -96,6 +96,27 @@ interface TarazinoDao {
     @Query("SELECT * FROM events WHERE dateJalali LIKE :monthPrefix || '%' ORDER BY dateJalali ASC, id DESC")
     fun observeEventsForMonth(monthPrefix: String): Flow<List<EventEntity>>
 
+    @Query(
+        """
+        SELECT
+            substr(dateJalali, 1, 7) AS yearMonth,
+            COALESCE(SUM(amountToman), 0) AS totalAmountToman,
+            COALESCE(SUM(CASE WHEN isCompleted = 1 THEN amountToman ELSE 0 END), 0) AS completedAmountToman,
+            COALESCE(SUM(CASE WHEN isCompleted = 0 THEN amountToman ELSE 0 END), 0) AS pendingAmountToman,
+            COALESCE(SUM(CASE WHEN eventType = 'PAYMENT_MILESTONE' THEN amountToman ELSE 0 END), 0) AS milestoneAmountToman,
+            COALESCE(SUM(CASE WHEN eventType = 'LOAN_DUE_DATE' THEN amountToman ELSE 0 END), 0) AS loanDueAmountToman,
+            COALESCE(SUM(CASE WHEN eventType = 'CHECK_MATURITY' THEN amountToman ELSE 0 END), 0) AS checkAmountToman,
+            COUNT(*) AS totalEventCount,
+            SUM(CASE WHEN eventType = 'PAYMENT_MILESTONE' THEN 1 ELSE 0 END) AS milestoneCount,
+            SUM(CASE WHEN isCompleted = 1 THEN 1 ELSE 0 END) AS completedCount
+        FROM events
+        WHERE length(dateJalali) >= 7
+        GROUP BY substr(dateJalali, 1, 7)
+        ORDER BY yearMonth ASC
+        """
+    )
+    fun observeMonthlyMilestoneExpenseTrends(): Flow<List<MonthlyMilestoneExpenseAggregate>>
+
     @Query("SELECT * FROM events ORDER BY dateJalali ASC, id DESC")
     suspend fun getAllEventsOnce(): List<EventEntity>
 

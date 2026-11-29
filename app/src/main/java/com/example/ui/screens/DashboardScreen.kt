@@ -407,6 +407,28 @@ fun DashboardScreen(
         }
 
         if (selectedSubTab == DashboardSubTab.CALENDAR) {
+            item(key = "dashboard_monthly_expense_trend_chart") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 28f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.MonthlyExpenseTrendChartCard(
+                        monthlyAggregates = uiState.monthlyMilestoneExpenses,
+                        currencyUnit = unit,
+                        privacyMasked = masked
+                    )
+                }
+            }
             item(key = "dashboard_monthly_events_calendar_body") {
                 Box(
                     modifier = Modifier

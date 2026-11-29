@@ -203,3 +203,20 @@ data class EventEntity(
     val eventTypeEnum: EventType
         get() = runCatching { EventType.valueOf(eventType) }.getOrDefault(EventType.LOAN_DUE_DATE)
 }
+
+/**
+ * Room SQL aggregation projection summarizing monthly expense trends from persisted
+ * `events` rows (payment milestones, loan due dates, and Sayadi check maturities).
+ */
+data class MonthlyMilestoneExpenseAggregate(
+    val yearMonth: String,
+    val totalAmountToman: Long,
+    val completedAmountToman: Long,
+    val pendingAmountToman: Long,
+    val milestoneAmountToman: Long,
+    val loanDueAmountToman: Long,
+    val checkAmountToman: Long,
+    val totalEventCount: Int,
+    val milestoneCount: Int,
+    val completedCount: Int
+)

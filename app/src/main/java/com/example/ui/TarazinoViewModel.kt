@@ -16,6 +16,7 @@ import com.example.data.FontScalePreset
 import com.example.data.InstallmentEntity
 import com.example.data.InstallmentStatus
 import com.example.data.LedgerSubRecordEntity
+import com.example.data.MonthlyMilestoneExpenseAggregate
 import com.example.data.ObligationEntity
 import com.example.data.TarazinoDatabase
 import com.example.data.TarazinoRepository
@@ -107,6 +108,7 @@ data class TarazinoUiState(
     val installments: List<InstallmentEntity> = emptyList(),
     val subRecords: List<LedgerSubRecordEntity> = emptyList(),
     val events: List<EventEntity> = emptyList(),
+    val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate> = emptyList(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -475,13 +477,21 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         )
     }.flowOn(Dispatchers.Default)
 
+    private val eventsAndTrendsFlow = combine(
+        repository.eventsFlow,
+        repository.monthlyMilestoneExpenseTrendsFlow
+    ) { events, monthlyTrends ->
+        events to monthlyTrends
+    }
+
     val uiState: StateFlow<TarazinoUiState> = combine(
         coreAnalyticsFlow,
         payoffSimFlow,
         heatmapFlow,
-        repository.eventsFlow,
+        eventsAndTrendsFlow,
         uiOverlayFlow
-    ) { analytics, simResult, heatmapDays, events, over ->
+    ) { analytics, simResult, heatmapDays, eventsAndTrends, over ->
+        val (events, monthlyMilestoneExpenses) = eventsAndTrends
         val core = analytics.core
         TarazinoUiState(
             isLoading = false,
@@ -494,6 +504,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             installments = core.installments,
             subRecords = core.subRecords,
             events = events,
+            monthlyMilestoneExpenses = monthlyMilestoneExpenses,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,

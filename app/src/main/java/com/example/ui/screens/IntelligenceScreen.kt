@@ -495,6 +495,19 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 1A2. MONTHLY EXPENSE TREND VISUALIZATION FROM ROOM PAYMENT MILESTONES
+        // =========================================================================
+        item(key = "intel_milestone_expense_trend_card", contentType = "intel_chart_card") {
+            com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
+                com.example.ui.components.MonthlyExpenseTrendChartCard(
+                    monthlyAggregates = uiState.monthlyMilestoneExpenses,
+                    currencyUnit = unit,
+                    privacyMasked = masked
+                )
+            }
+        }
+
+        // =========================================================================
         // 1B. MACHINE LEARNING FINANCIAL HEALTH FORECASTING & DEFICIT WARNINGS
         // =========================================================================
         uiState.mlForecastReport?.let { mlReport ->
