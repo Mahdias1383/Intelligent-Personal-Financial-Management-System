@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.BuildConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,9 +21,10 @@ import java.util.concurrent.atomic.AtomicReference
         CounterpartyEntity::class,
         ObligationEntity::class,
         InstallmentEntity::class,
-        LedgerSubRecordEntity::class
+        LedgerSubRecordEntity::class,
+        EventEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class TarazinoDatabase : RoomDatabase() {
@@ -51,13 +53,43 @@ abstract class TarazinoDatabase : RoomDatabase() {
         ): Boolean = isDebugBuild && enableSampleDataFlag
 
         /**
+         * Preserves existing user data when upgrading from schema v1 to v2 by creating the `events`
+         * table and its indices in place.
+         */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `eventType` TEXT NOT NULL,
+                        `dateJalali` TEXT NOT NULL,
+                        `amountToman` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `obligationId` INTEGER,
+                        `installmentId` INTEGER,
+                        `counterpartyName` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAtJalali` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_events_dateJalali` ON `events` (`dateJalali`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_events_obligationId` ON `events` (`obligationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_events_installmentId` ON `events` (`installmentId`)")
+            }
+        }
+
+        /**
          * Returns `true` only when every Room table in the schema contains zero rows.
          */
         suspend fun isDatabaseEmpty(dao: TarazinoDao): Boolean {
             return dao.getAllCounterpartiesOnce().isEmpty() &&
                 dao.getAllObligationsOnce().isEmpty() &&
                 dao.getAllInstallmentsOnce().isEmpty() &&
-                dao.getAllSubRecordsOnce().isEmpty()
+                dao.getAllSubRecordsOnce().isEmpty() &&
+                dao.getAllEventsOnce().isEmpty()
         }
 
         fun getInstance(context: Context): TarazinoDatabase {
@@ -112,6 +144,7 @@ abstract class TarazinoDatabase : RoomDatabase() {
             if (allowMainThreadQueries) {
                 builder.allowMainThreadQueries()
             }
+            builder.addMigrations(MIGRATION_1_2)
             builder.fallbackToDestructiveMigration(dropAllTables = true)
 
             val dbRef = AtomicReference<TarazinoDatabase?>(null)

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Close
@@ -135,6 +136,7 @@ import com.example.ui.theme.LocalTarazinoColors
 
 private enum class DashboardSubTab(val labelFa: String) {
     OVERVIEW("نمای کلی"),
+    CALENDAR("تقویم رویدادها"),
     STRATEGY("استراتژی")
 }
 
@@ -171,6 +173,17 @@ fun DashboardScreen(
     onToggleDashboardModuleVisibility: (DashboardModuleId) -> Unit = {},
     onApplyDashboardFocusPreset: (DashboardFocusPreset) -> Unit = {},
     onResetDashboardLayout: () -> Unit = {},
+    onAddCalendarEvent: (
+        title: String,
+        eventType: com.example.data.EventType,
+        dateJalali: String,
+        amountToman: Long,
+        obligationId: Long?,
+        counterpartyName: String,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onToggleCalendarEventCompleted: (Long, Boolean) -> Unit = { _, _ -> },
+    onDeleteCalendarEvent: (Long) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -336,38 +349,39 @@ fun DashboardScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { selectedSubTab = tab }
                                 .testTag(
-                                    if (tab == DashboardSubTab.OVERVIEW) {
-                                        "dashboard_tab_overview"
-                                    } else {
-                                        "dashboard_tab_strategy"
+                                    when (tab) {
+                                        DashboardSubTab.OVERVIEW -> "dashboard_tab_overview"
+                                        DashboardSubTab.CALENDAR -> "dashboard_tab_calendar"
+                                        DashboardSubTab.STRATEGY -> "dashboard_tab_strategy"
                                     }
                                 )
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 8.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (tab == DashboardSubTab.OVERVIEW) {
-                                        Icons.Default.Dashboard
-                                    } else {
-                                        Icons.Default.AutoAwesome
+                                    imageVector = when (tab) {
+                                        DashboardSubTab.OVERVIEW -> Icons.Default.Dashboard
+                                        DashboardSubTab.CALENDAR -> Icons.Default.CalendarMonth
+                                        DashboardSubTab.STRATEGY -> Icons.Default.AutoAwesome
                                     },
                                     contentDescription = tab.labelFa,
                                     tint = contentColor,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = tab.labelFa,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = contentColor,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 if (tab == DashboardSubTab.STRATEGY && activeStrategyDebtCount > 0) {
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Surface(
                                         shape = CircleShape,
                                         color = if (isSelected) {
@@ -381,7 +395,7 @@ fun DashboardScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else ext.positive,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
                                 }
@@ -392,14 +406,44 @@ fun DashboardScreen(
             }
         }
 
-        if (selectedSubTab == DashboardSubTab.STRATEGY) {
+        if (selectedSubTab == DashboardSubTab.CALENDAR) {
+            item(key = "dashboard_monthly_events_calendar_body") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 32f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.PersianMonthlyEventsCalendarSection(
+                        events = uiState.events,
+                        installments = uiState.installments,
+                        obligations = uiState.obligations,
+                        counterparties = uiState.counterparties,
+                        currencyUnit = unit,
+                        privacyMasked = masked,
+                        onAddEvent = onAddCalendarEvent,
+                        onToggleEventCompleted = onToggleCalendarEventCompleted,
+                        onDeleteEvent = onDeleteCalendarEvent,
+                        onQuickPayInstallment = onQuickPay
+                    )
+                }
+            }
+        } else if (selectedSubTab == DashboardSubTab.STRATEGY) {
             item(key = "dashboard_strategy_tab_body") {
                 Box(
                     modifier = Modifier
                         .animateItem(
-                            fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
-                            placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                            fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
                         )
                         .controllerScreenTransitionLayer(
                             channel = subTabChannel,

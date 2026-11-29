@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -110,6 +111,7 @@ import com.example.ui.components.tourSpotlightTarget
 import com.example.ui.screens.ConnectivityPrivacyScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.IntelligenceScreen
+import com.example.ui.screens.LoanRepaymentCalculatorScreen
 import com.example.ui.screens.ReportsAndSettingsScreen
 import com.example.ui.theme.ThemeSwitcherEngine
 import com.example.ui.screens.TreePortfolioScreen
@@ -438,6 +440,21 @@ fun TarazinoAppRoot(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    // Loan Repayment Calculator Quick Launch Button
+                                    IconButton(
+                                        onClick = { viewModel.openLoanCalculatorScreen() },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("top_bar_loan_calculator_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Calculate,
+                                            contentDescription = "محاسبه‌گر اقساط وام",
+                                            tint = extColors.positive,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -777,7 +794,24 @@ fun TarazinoAppRoot(
                                     onApplyDashboardFocusPreset = { preset ->
                                         viewModel.applyDashboardFocusPreset(preset)
                                     },
-                                    onResetDashboardLayout = { viewModel.resetDashboardLayoutToDefault() }
+                                    onResetDashboardLayout = { viewModel.resetDashboardLayoutToDefault() },
+                                    onAddCalendarEvent = { title, type, dateJalali, amountToman, obligationId, counterpartyName, notes ->
+                                        viewModel.addCalendarEvent(
+                                            title = title,
+                                            eventType = type,
+                                            dateJalali = dateJalali,
+                                            amountToman = amountToman,
+                                            obligationId = obligationId,
+                                            counterpartyName = counterpartyName,
+                                            notes = notes
+                                        )
+                                    },
+                                    onToggleCalendarEventCompleted = { eventId, completed ->
+                                        viewModel.toggleCalendarEventCompleted(eventId, completed)
+                                    },
+                                    onDeleteCalendarEvent = { eventId ->
+                                        viewModel.deleteCalendarEvent(eventId)
+                                    }
                                 )
 
                                 TarazinoNavTab.PORTFOLIO_TREE -> TreePortfolioScreen(
@@ -1016,6 +1050,22 @@ fun TarazinoAppRoot(
                     onClearOnlineAiCache = { viewModel.clearOnlineAiCacheOnly() },
                     onResetStrictOffline = { viewModel.resetConnectivityPrivacyToStrictOffline() },
                     onBack = { viewModel.closeConnectivityPrivacyScreen() }
+                )
+            }
+
+            // Loan Repayment Calculator Full-Screen Overlay (AnimationController + fluid spring)
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isLoanCalculatorOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_LOAN_CALCULATOR
+            ) {
+                LoanRepaymentCalculatorScreen(
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onCreateLoanInWizard = {
+                        viewModel.closeLoanCalculatorScreen()
+                        viewModel.openStepByStepWizard()
+                    },
+                    onBack = { viewModel.closeLoanCalculatorScreen() }
                 )
             }
 

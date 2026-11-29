@@ -17,6 +17,7 @@ object SeedDataEngine {
     ): Boolean {
         if (!allowSampleSeed) return false
 
+        dao.clearAllEvents()
         dao.clearAllInstallments()
         dao.clearAllSubRecords()
         dao.clearAllObligations()
@@ -500,6 +501,88 @@ object SeedDataEngine {
                 )
             )
         )
+
+        // 6. Seed Calendar Events (Loan Due Dates & Payment Milestones for Debug Builds Only)
+        val seededCounterparties = dao.getAllCounterpartiesOnce().associateBy { it.id }
+        val seededObligations = dao.getAllObligationsOnce().associateBy { it.id }
+        val seededInstallments = dao.getAllInstallmentsOnce()
+        val calendarEvents = mutableListOf<EventEntity>()
+
+        for (inst in seededInstallments) {
+            val ob = seededObligations[inst.obligationId] ?: continue
+            val cpName = seededCounterparties[ob.counterpartyId]?.name.orEmpty()
+            val eventType = if (ob.categoryEnum == ObligationCategory.CHECK_OR_BILL) {
+                EventType.CHECK_MATURITY
+            } else {
+                EventType.LOAN_DUE_DATE
+            }
+            calendarEvents.add(
+                EventEntity(
+                    title = inst.title.ifBlank { ob.title },
+                    eventType = eventType.name,
+                    dateJalali = JalaliCalendarEngine.normalizeJalaliDate(inst.dueDateJalali),
+                    amountToman = inst.effectiveTotalToman,
+                    isCompleted = inst.statusEnum == InstallmentStatus.PAID,
+                    obligationId = ob.id,
+                    installmentId = inst.id,
+                    counterpartyName = cpName,
+                    notes = inst.note.ifBlank { ob.notes },
+                    createdAtJalali = todayStr
+                )
+            )
+        }
+
+        // Add explicit payment milestones across the current and next Jalali months
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: عبور از ۵۰٪ تسویه وام بانک مهر",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliDays(todayStr, 4),
+                amountToman = 18_500_000L,
+                isCompleted = false,
+                counterpartyName = "بانک قرض‌الحسنه مهر ایران",
+                notes = "با پرداخت این قسط نیمی از اصل وام مهر ایران تسویه می‌شود.",
+                createdAtJalali = todayStr
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف: تسویه کامل خرید اقساطی اسنپ‌پی",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.addJalaliDays(todayStr, 11),
+                amountToman = 4_250_000L,
+                isCompleted = false,
+                counterpartyName = "اسنپ‌پی",
+                notes = "آزادسازی کامل سقف اعتبار خرید اقساطی برای ماه آینده",
+                createdAtJalali = todayStr
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "یادآور بررسی موجودی حساب پیش از سررسید چک صیادی",
+                eventType = EventType.REMINDER.name,
+                dateJalali = JalaliCalendarEngine.addJalaliDays(todayStr, 7),
+                amountToman = 0L,
+                isCompleted = false,
+                counterpartyName = "حساب جاری بانکی",
+                notes = "اطمینان از موجودی کافی حداقل ۴۸ ساعت پیش از وصول چک",
+                createdAtJalali = todayStr
+            )
+        )
+        calendarEvents.add(
+            EventEntity(
+                title = "نقطه عطف ماهانه: تحقق هدف پس‌انداز اضطراری",
+                eventType = EventType.PAYMENT_MILESTONE.name,
+                dateJalali = JalaliCalendarEngine.endOfJalaliMonth(todayStr),
+                amountToman = 8_000_000L,
+                isCompleted = false,
+                counterpartyName = "صندوق ذخیره شخصی",
+                notes = "انتقال مبلغ پس‌انداز ماهانه پس از پرداخت اقساط اصلی",
+                createdAtJalali = todayStr
+            )
+        )
+        dao.insertEvents(calendarEvents)
+
         return true
     }
 }

@@ -89,7 +89,44 @@ interface TarazinoDao {
     @Query("DELETE FROM ledger_sub_records WHERE obligationId = :obligationId")
     suspend fun deleteSubRecordsByObligation(obligationId: Long)
 
+    // Calendar Events (Loan Due Dates & Payment Milestones)
+    @Query("SELECT * FROM events ORDER BY dateJalali ASC, id DESC")
+    fun observeAllEvents(): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events WHERE dateJalali LIKE :monthPrefix || '%' ORDER BY dateJalali ASC, id DESC")
+    fun observeEventsForMonth(monthPrefix: String): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events ORDER BY dateJalali ASC, id DESC")
+    suspend fun getAllEventsOnce(): List<EventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvent(event: EventEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvents(events: List<EventEntity>)
+
+    @Update
+    suspend fun updateEvent(event: EventEntity)
+
+    @Query("UPDATE events SET isCompleted = :completed WHERE id = :id")
+    suspend fun setEventCompleted(id: Long, completed: Boolean)
+
+    @Query("UPDATE events SET isCompleted = :completed WHERE installmentId = :installmentId")
+    suspend fun setEventCompletedByInstallmentId(installmentId: Long, completed: Boolean)
+
+    @Query("DELETE FROM events WHERE id = :id")
+    suspend fun deleteEventById(id: Long)
+
+    @Query("DELETE FROM events WHERE obligationId = :obligationId")
+    suspend fun deleteEventsByObligation(obligationId: Long)
+
+    @Query("DELETE FROM events WHERE installmentId = :installmentId")
+    suspend fun deleteEventsByInstallmentId(installmentId: Long)
+
     // Full Reset
+    @Query("DELETE FROM events")
+    suspend fun clearAllEvents()
+
     @Query("DELETE FROM installments")
     suspend fun clearAllInstallments()
 

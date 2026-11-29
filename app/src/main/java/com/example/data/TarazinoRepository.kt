@@ -77,6 +77,11 @@ class TarazinoRepository(
     val obligationsFlow: Flow<List<ObligationEntity>> = dao.observeAllObligations()
     val installmentsFlow: Flow<List<InstallmentEntity>> = dao.observeAllInstallments()
     val subRecordsFlow: Flow<List<LedgerSubRecordEntity>> = dao.observeAllSubRecords()
+    val eventsFlow: Flow<List<EventEntity>> = dao.observeAllEvents()
+
+    fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
+        return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))
+    }
 
     private fun loadPreferences(): UserPreferencesState {
         if (!isSampleDataEnabled &&
@@ -327,6 +332,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllEvents()
         dao.clearAllInstallments()
         dao.clearAllSubRecords()
         dao.clearAllObligations()
@@ -363,6 +369,7 @@ class TarazinoRepository(
     suspend fun deleteCounterpartyAndLinkedData(counterpartyId: Long) {
         val linkedObligations = dao.getAllObligationsOnce().filter { it.counterpartyId == counterpartyId }
         for (ob in linkedObligations) {
+            dao.deleteEventsByObligation(ob.id)
             dao.deleteInstallmentsByObligation(ob.id)
             dao.deleteSubRecordsByObligation(ob.id)
         }
@@ -388,6 +395,55 @@ class TarazinoRepository(
         if (initialSubRecords.isNotEmpty()) {
             dao.insertSubRecords(initialSubRecords.map { it.copy(obligationId = obligationId) })
         }
+
+        // Persist corresponding loan due-date events & final payoff milestone into the `events` table
+        val persistedInstallments = dao.getInstallmentsForObligation(obligationId)
+        val counterpartyName = dao.getAllCounterpartiesOnce()
+            .firstOrNull { it.id == obligation.counterpartyId }
+            ?.name
+            .orEmpty()
+        val todayStr = JalaliCalendarEngine.todayJalali()
+        val baseEventType = if (obligation.categoryEnum == ObligationCategory.CHECK_OR_BILL) {
+            EventType.CHECK_MATURITY
+        } else {
+            EventType.LOAN_DUE_DATE
+        }
+        val generatedEvents = persistedInstallments.map { inst ->
+            EventEntity(
+                title = inst.title.ifBlank { "${obligation.title} - قسط ${inst.installmentNumber}" },
+                eventType = baseEventType.name,
+                dateJalali = JalaliCalendarEngine.normalizeJalaliDate(inst.dueDateJalali),
+                amountToman = inst.effectiveTotalToman,
+                isCompleted = inst.statusEnum == InstallmentStatus.PAID,
+                obligationId = obligationId,
+                installmentId = inst.id,
+                counterpartyName = counterpartyName,
+                notes = inst.note.ifBlank { obligation.notes },
+                createdAtJalali = todayStr
+            )
+        }.toMutableList()
+
+        val lastInst = persistedInstallments.maxByOrNull { it.dueDateJalali }
+        if (lastInst != null && persistedInstallments.size >= 2) {
+            generatedEvents.add(
+                EventEntity(
+                    title = "نقطه عطف تسویه نهایی: ${obligation.title}",
+                    eventType = EventType.PAYMENT_MILESTONE.name,
+                    dateJalali = JalaliCalendarEngine.normalizeJalaliDate(lastInst.dueDateJalali),
+                    amountToman = obligation.netPayableToman,
+                    isCompleted = persistedInstallments.all { it.statusEnum == InstallmentStatus.PAID },
+                    obligationId = obligationId,
+                    installmentId = null,
+                    counterpartyName = counterpartyName,
+                    notes = "پایان کامل اقساط تعهد ${obligation.title}",
+                    createdAtJalali = todayStr
+                )
+            )
+        }
+        if (generatedEvents.isNotEmpty()) {
+            dao.insertEvents(generatedEvents)
+        }
+
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
         return obligationId
     }
@@ -398,6 +454,7 @@ class TarazinoRepository(
     }
 
     suspend fun deleteObligation(obligationId: Long) {
+        dao.deleteEventsByObligation(obligationId)
         dao.deleteInstallmentsByObligation(obligationId)
         dao.deleteSubRecordsByObligation(obligationId)
         dao.deleteObligationById(obligationId)
@@ -406,17 +463,62 @@ class TarazinoRepository(
 
     suspend fun updateInstallment(installment: InstallmentEntity) {
         dao.updateInstallment(installment)
+        dao.setEventCompletedByInstallmentId(
+            installmentId = installment.id,
+            completed = installment.statusEnum == InstallmentStatus.PAID
+        )
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
     }
 
     suspend fun addManualInstallment(installment: InstallmentEntity) {
-        dao.insertInstallment(installment)
+        val insertedId = dao.insertInstallment(installment)
+        val ob = dao.getAllObligationsOnce().firstOrNull { it.id == installment.obligationId }
+        val cpName = ob?.let { o ->
+            dao.getAllCounterpartiesOnce().firstOrNull { it.id == o.counterpartyId }?.name
+        }.orEmpty()
+        dao.insertEvent(
+            EventEntity(
+                title = installment.title.ifBlank { ob?.title ?: "قسط جدید" },
+                eventType = EventType.LOAN_DUE_DATE.name,
+                dateJalali = JalaliCalendarEngine.normalizeJalaliDate(installment.dueDateJalali),
+                amountToman = installment.effectiveTotalToman,
+                isCompleted = installment.statusEnum == InstallmentStatus.PAID,
+                obligationId = installment.obligationId,
+                installmentId = insertedId,
+                counterpartyName = cpName,
+                notes = installment.note,
+                createdAtJalali = JalaliCalendarEngine.todayJalali()
+            )
+        )
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
     }
 
     suspend fun deleteInstallmentById(installmentId: Long) {
+        dao.deleteEventsByInstallmentId(installmentId)
         dao.deleteInstallmentById(installmentId)
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+    }
+
+    // Calendar Events CRUD (Loan Due Dates & Payment Milestones)
+    suspend fun saveCalendarEvent(event: EventEntity): Long {
+        val normalized = event.copy(
+            dateJalali = JalaliCalendarEngine.normalizeJalaliDate(event.dateJalali),
+            createdAtJalali = event.createdAtJalali.ifBlank { JalaliCalendarEngine.todayJalali() }
+        )
+        return if (normalized.id == 0L) {
+            dao.insertEvent(normalized)
+        } else {
+            dao.updateEvent(normalized)
+            normalized.id
+        }
+    }
+
+    suspend fun toggleCalendarEventCompleted(eventId: Long, completed: Boolean) {
+        dao.setEventCompleted(eventId, completed)
+    }
+
+    suspend fun deleteCalendarEventById(eventId: Long) {
+        dao.deleteEventById(eventId)
     }
 
     suspend fun addSubRecordAndSyncLedger(

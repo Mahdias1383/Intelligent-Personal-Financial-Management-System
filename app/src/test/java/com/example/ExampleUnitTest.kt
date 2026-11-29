@@ -456,4 +456,167 @@ class ExampleUnitTest {
         val floatAnim = controller.createFloatAnimatable(initialValue = 0.5f)
         assertEquals(0.5f, floatAnim.value, 0.0001f)
     }
+
+    @Test
+    fun verifyPersianMonthlyEventsCalendarEngineAndLeapYears() {
+        val sampleEvents = listOf(
+            com.example.data.EventEntity(
+                id = 1L,
+                title = "قسط سوم وام بانک مهر",
+                eventType = com.example.data.EventType.LOAN_DUE_DATE.name,
+                dateJalali = "1405/08/15",
+                amountToman = 6_500_000L,
+                isCompleted = false,
+                installmentId = 101L,
+                counterpartyName = "بانک مهر ایران"
+            ),
+            com.example.data.EventEntity(
+                id = 2L,
+                title = "نقطه عطف تسویه ۵۰٪ وام",
+                eventType = com.example.data.EventType.PAYMENT_MILESTONE.name,
+                dateJalali = "1405/08/15",
+                amountToman = 12_000_000L,
+                isCompleted = true,
+                counterpartyName = "بانک مهر ایران"
+            ),
+            com.example.data.EventEntity(
+                id = 3L,
+                title = "رویداد ماه دیگر",
+                eventType = com.example.data.EventType.REMINDER.name,
+                dateJalali = "1405/09/05",
+                amountToman = 0L,
+                isCompleted = false
+            )
+        )
+        // Installment 101 is already linked via EventEntity(id=1, installmentId=101) and must NOT be duplicated.
+        // Installment 102 is unlinked and should be projected cleanly onto day 24.
+        val sampleInstallments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 101L,
+                obligationId = 10L,
+                installmentNumber = 3,
+                title = "قسط سوم وام بانک مهر",
+                dueDateJalali = "1405/08/15",
+                amountToman = 6_500_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 102L,
+                obligationId = 10L,
+                installmentNumber = 4,
+                title = "قسط چهارم اسنپ‌پی",
+                dueDateJalali = "1405/08/24",
+                amountToman = 2_500_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+
+        val abanModel = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1405,
+            month = 8,
+            events = sampleEvents,
+            installments = sampleInstallments,
+            todayJalali = "1405/08/20"
+        )
+        assertEquals(30, abanModel.daysInMonth)
+        assertEquals("پاییز", abanModel.seasonNameFa)
+        assertEquals(3, abanModel.allMonthEvents.size)
+        assertEquals(2, abanModel.loanDueCount)
+        assertEquals(1, abanModel.milestoneCount)
+        assertEquals(1, abanModel.completedCount)
+        assertEquals(21_000_000L, abanModel.totalMonthAmountToman)
+
+        val day15 = abanModel.cells[14]
+        assertEquals(15, day15.dayOfMonth)
+        assertEquals(2, day15.totalEvents)
+        assertTrue(day15.hasOverdueEvent)
+
+        val milestoneOnly = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1405,
+            month = 8,
+            events = sampleEvents,
+            installments = sampleInstallments,
+            filter = com.example.domain.MonthlyEventFilter.PAYMENT_MILESTONE,
+            todayJalali = "1405/08/20"
+        )
+        assertEquals(1, milestoneOnly.allMonthEvents.size)
+        assertEquals(com.example.data.EventType.PAYMENT_MILESTONE, milestoneOnly.allMonthEvents.first().eventType)
+
+        // Verify Persian leap-year vs common-year Esfand month lengths
+        val leapEsfand1403 = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1403,
+            month = 12,
+            events = emptyList(),
+            todayJalali = "1403/12/10"
+        )
+        assertEquals(30, leapEsfand1403.daysInMonth)
+        assertTrue(leapEsfand1403.isLeapYear)
+
+        val commonEsfand1405 = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1405,
+            month = 12,
+            events = emptyList(),
+            todayJalali = "1405/12/10"
+        )
+        assertEquals(29, commonEsfand1405.daysInMonth)
+        assertTrue(!commonEsfand1405.isLeapYear)
+    }
+
+    @Test
+    fun verifyLoanRepaymentCalculatorEngineMathAndValidation() {
+        // 1. Standard amortized loan: 100,000,000 Toman at 18% annual over 24 months
+        // Exact formula: r = 0.015, M = 100M * [0.015*(1.015)^24] / [(1.015)^24 - 1] = 4,992,410 Toman
+        val standard = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 100_000_000L,
+            annualInterestRatePercent = 18.0,
+            durationValue = 24,
+            durationUnit = com.example.domain.LoanDurationUnit.MONTHS,
+            startDateJalali = "1405/08/01"
+        )
+        assertTrue(standard.isValid)
+        assertEquals(24, standard.totalMonths)
+        assertEquals(4_992_410L, standard.monthlyRepaymentToman)
+        assertEquals(24, standard.schedule.size)
+        assertEquals(0L, standard.schedule.last().remainingBalanceToman)
+        assertEquals("1407/08/01", standard.estimatedPayoffDateJalali)
+        assertTrue(standard.totalInterestToman > 19_000_000L)
+        assertEquals(standard.principalAmountToman + standard.totalInterestToman, standard.totalRepaymentToman)
+
+        // 2. Zero-interest loan (0% Qarz-al-Hasanah): 24,000,000 Toman over 2 years (24 months)
+        val zeroInterest = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 24_000_000L,
+            annualInterestRatePercent = 0.0,
+            durationValue = 2,
+            durationUnit = com.example.domain.LoanDurationUnit.YEARS,
+            startDateJalali = "1405/01/15"
+        )
+        assertTrue(zeroInterest.isValid)
+        assertEquals(24, zeroInterest.totalMonths)
+        assertEquals(1_000_000L, zeroInterest.monthlyRepaymentToman)
+        assertEquals(0L, zeroInterest.totalInterestToman)
+        assertEquals(24_000_000L, zeroInterest.totalRepaymentToman)
+        assertEquals(1f, zeroInterest.principalShareRatio, 0.0001f)
+
+        // 3. Invalid inputs rejected cleanly
+        val invalidPrincipal = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 0L,
+            annualInterestRatePercent = 18.0,
+            durationValue = 12
+        )
+        assertTrue(!invalidPrincipal.isValid)
+
+        val invalidDuration = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 50_000_000L,
+            annualInterestRatePercent = 18.0,
+            durationValue = 0
+        )
+        assertTrue(!invalidDuration.isValid)
+
+        val invalidRate = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 50_000_000L,
+            annualInterestRatePercent = -2.0,
+            durationValue = 12
+        )
+        assertTrue(!invalidRate.isValid)
+    }
 }

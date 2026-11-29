@@ -10,6 +10,8 @@ import com.example.core.PersianCurrencyEngine
 import com.example.core.SecurityVaultEngine
 import com.example.data.CounterpartyEntity
 import com.example.data.EntityCategory
+import com.example.data.EventEntity
+import com.example.data.EventType
 import com.example.data.FontScalePreset
 import com.example.data.InstallmentEntity
 import com.example.data.InstallmentStatus
@@ -104,6 +106,7 @@ data class TarazinoUiState(
     val obligations: List<ObligationEntity> = emptyList(),
     val installments: List<InstallmentEntity> = emptyList(),
     val subRecords: List<LedgerSubRecordEntity> = emptyList(),
+    val events: List<EventEntity> = emptyList(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -120,6 +123,7 @@ data class TarazinoUiState(
     val activeA4ReportPayload: A4ReportPayload? = null,
     val isContractScannerOpen: Boolean = false,
     val isConnectivityPrivacyOpen: Boolean = false,
+    val isLoanCalculatorOpen: Boolean = false,
     val isCloudSyncRunning: Boolean = false,
     val dailySpendingSnapshot: SpendingAndDebtSnapshot? = null,
     val dailyAiTipState: DailyAiTipUiState = DailyAiTipUiState.Idle,
@@ -148,6 +152,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _activeA4Report = MutableStateFlow<A4ReportPayload?>(null)
     private val _isContractScannerOpen = MutableStateFlow(false)
     private val _isConnectivityPrivacyOpen = MutableStateFlow(false)
+    private val _isLoanCalculatorOpen = MutableStateFlow(false)
     private val _isCloudSyncRunning = MutableStateFlow(false)
     private val _dailyAiTipState = MutableStateFlow<DailyAiTipUiState>(DailyAiTipUiState.Idle)
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -299,6 +304,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val celebration: String?,
         val isScannerOpen: Boolean,
         val isConnectivityPrivacyOpen: Boolean,
+        val isLoanCalculatorOpen: Boolean,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -313,13 +319,20 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         CoreDataBundle(cp, ob, inst, sub, prefs)
     }
 
+    private data class OverlayFlagsGroup(
+        val isConnectivityPrivacyOpen: Boolean,
+        val isLoanCalculatorOpen: Boolean,
+        val isCloudSyncRunning: Boolean,
+        val dailyAiTipState: DailyAiTipUiState
+    )
+
     private val uiOverlayFlow = combine(
         combine(_activeTab, _treeDrill, _wizardPreset) { t, d, w -> Triple(t, d, w) },
         combine(_extraPayoffBudgetToman, _heatmapYearMonth, _isVaultLocked) { b, ym, l -> Triple(b, ym, l) },
         combine(_isTourActive, _tourStepIndex, _activeA4Report) { tour, step, rep -> Triple(tour, step, rep) },
         combine(_toastMessage, _celebrationMessage, _isContractScannerOpen) { tst, cel, scan -> Triple(tst, cel, scan) },
-        combine(_isConnectivityPrivacyOpen, _isCloudSyncRunning, _dailyAiTipState) { connOpen, syncBusy, aiTip ->
-            Triple(connOpen, syncBusy, aiTip)
+        combine(_isConnectivityPrivacyOpen, _isLoanCalculatorOpen, _isCloudSyncRunning, _dailyAiTipState) { connOpen, loanCalcOpen, syncBusy, aiTip ->
+            OverlayFlagsGroup(connOpen, loanCalcOpen, syncBusy, aiTip)
         }
     ) { g1, g2, g3, g4, g5 ->
         UiOverlayBundle(
@@ -335,9 +348,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             toast = g4.first,
             celebration = g4.second,
             isScannerOpen = g4.third,
-            isConnectivityPrivacyOpen = g5.first,
-            isCloudSyncRunning = g5.second,
-            dailyAiTipState = g5.third
+            isConnectivityPrivacyOpen = g5.isConnectivityPrivacyOpen,
+            isLoanCalculatorOpen = g5.isLoanCalculatorOpen,
+            isCloudSyncRunning = g5.isCloudSyncRunning,
+            dailyAiTipState = g5.dailyAiTipState
         )
     }
 
@@ -465,8 +479,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         coreAnalyticsFlow,
         payoffSimFlow,
         heatmapFlow,
+        repository.eventsFlow,
         uiOverlayFlow
-    ) { analytics, simResult, heatmapDays, over ->
+    ) { analytics, simResult, heatmapDays, events, over ->
         val core = analytics.core
         TarazinoUiState(
             isLoading = false,
@@ -478,6 +493,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             obligations = core.obligations,
             installments = core.installments,
             subRecords = core.subRecords,
+            events = events,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,
@@ -494,6 +510,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             activeA4ReportPayload = over.activeReport,
             isContractScannerOpen = over.isScannerOpen,
             isConnectivityPrivacyOpen = over.isConnectivityPrivacyOpen,
+            isLoanCalculatorOpen = over.isLoanCalculatorOpen,
             isCloudSyncRunning = over.isCloudSyncRunning,
             dailySpendingSnapshot = analytics.spendingSnapshot,
             dailyAiTipState = over.dailyAiTipState,
@@ -1518,6 +1535,14 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         _isConnectivityPrivacyOpen.value = false
     }
 
+    fun openLoanCalculatorScreen() {
+        _isLoanCalculatorOpen.value = true
+    }
+
+    fun closeLoanCalculatorScreen() {
+        _isLoanCalculatorOpen.value = false
+    }
+
     fun updateConnectivityPrivacyPolicy(
         transform: (ConnectivityPrivacyPolicy) -> ConnectivityPrivacyPolicy
     ) {
@@ -1723,6 +1748,51 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             } finally {
                 _isCloudSyncRunning.value = false
             }
+        }
+    }
+
+    fun addCalendarEvent(
+        title: String,
+        eventType: EventType,
+        dateJalali: String,
+        amountToman: Long = 0L,
+        obligationId: Long? = null,
+        counterpartyName: String = "",
+        notes: String = ""
+    ) {
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.isEmpty()) return
+        viewModelScope.launch {
+            repository.saveCalendarEvent(
+                EventEntity(
+                    title = trimmedTitle,
+                    eventType = eventType.name,
+                    dateJalali = JalaliCalendarEngine.normalizeJalaliDate(dateJalali),
+                    amountToman = amountToman.coerceAtLeast(0L),
+                    isCompleted = false,
+                    obligationId = obligationId,
+                    counterpartyName = counterpartyName.trim(),
+                    notes = notes.trim(),
+                    createdAtJalali = JalaliCalendarEngine.todayJalali()
+                )
+            )
+            showToast("رویداد «$trimmedTitle» در تقویم شمسی ثبت شد.")
+        }
+    }
+
+    fun toggleCalendarEventCompleted(eventId: Long, completed: Boolean) {
+        viewModelScope.launch {
+            repository.toggleCalendarEventCompleted(eventId, completed)
+            if (completed) {
+                showToast("رویداد به عنوان تکمیل‌شده علامت‌گذاری شد.")
+            }
+        }
+    }
+
+    fun deleteCalendarEvent(eventId: Long) {
+        viewModelScope.launch {
+            repository.deleteCalendarEventById(eventId)
+            showToast("رویداد از تقویم حذف شد.")
         }
     }
 

@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class EntityCategory(
@@ -160,4 +161,45 @@ data class LedgerSubRecordEntity(
 ) {
     val recordTypeEnum: SubRecordType
         get() = runCatching { SubRecordType.valueOf(recordType) }.getOrDefault(SubRecordType.CHARGE)
+}
+
+enum class EventType(
+    val labelFa: String,
+    val badgeFa: String,
+    val colorHex: Long
+) {
+    LOAN_DUE_DATE("سررسید وام و قسط", "سررسید وام", 0xFFDAB978),
+    PAYMENT_MILESTONE("نقطه عطف پرداخت", "نقطه عطف", 0xFF35B8AB),
+    CHECK_MATURITY("سررسید چک صیادی", "چک صیادی", 0xFFD96B6B),
+    REMINDER("یادآور مالی", "یادآور", 0xFF4DA3B8)
+}
+
+/**
+ * Room entity persisted in the `events` table storing loan due dates, payment milestones,
+ * Sayadi check maturities, and custom financial calendar reminders using canonical Persian
+ * Solar Hijri (Jalali) dates (`YYYY/MM/DD`).
+ */
+@Entity(
+    tableName = "events",
+    indices = [
+        Index(value = ["dateJalali"]),
+        Index(value = ["obligationId"]),
+        Index(value = ["installmentId"])
+    ]
+)
+data class EventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val eventType: String = EventType.LOAN_DUE_DATE.name,
+    val dateJalali: String,
+    val amountToman: Long = 0L,
+    val isCompleted: Boolean = false,
+    val obligationId: Long? = null,
+    val installmentId: Long? = null,
+    val counterpartyName: String = "",
+    val notes: String = "",
+    val createdAtJalali: String = ""
+) {
+    val eventTypeEnum: EventType
+        get() = runCatching { EventType.valueOf(eventType) }.getOrDefault(EventType.LOAN_DUE_DATE)
 }
