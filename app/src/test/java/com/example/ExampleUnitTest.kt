@@ -391,4 +391,53 @@ class ExampleUnitTest {
         assertTrue(!highMemEval.heapMbWithinLimit)
         assertTrue(!highMemEval.heapPercentWithinLimit)
     }
+
+    @Test
+    fun verifyAnimationControllerStandardizedSpringPhysicsAccess() {
+        val controller = com.example.ui.animation.AnimationController()
+        val expectedStiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        val expectedDamping = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy
+
+        assertEquals(expectedStiffness, com.example.ui.animation.AnimationController.DEFAULT_STIFFNESS, 0.0001f)
+        assertEquals(expectedDamping, com.example.ui.animation.AnimationController.DEFAULT_DAMPING_RATIO, 0.0001f)
+        assertEquals(expectedStiffness, controller.stiffness, 0.0001f)
+        assertEquals(expectedDamping, controller.dampingRatio, 0.0001f)
+
+        val typedSpecs = listOf(
+            controller.floatSpringSpec,
+            controller.pressScaleSpringSpec,
+            controller.themeMorphSpringSpec,
+            controller.angularSpringSpec,
+            controller.colorSpringSpec,
+            controller.intOffsetSpringSpec,
+            controller.intSizeSpringSpec,
+            controller.dpSpringSpec,
+            controller.offsetSpringSpec,
+            controller.rectSpringSpec
+        )
+        typedSpecs.forEach { spec ->
+            assertEquals(expectedStiffness, spec.stiffness, 0.0001f)
+            assertEquals(expectedDamping, spec.dampingRatio, 0.0001f)
+        }
+
+        val customThresholdFloat = controller.springSpec(visibilityThreshold = 0.02f)
+        assertEquals(expectedStiffness, customThresholdFloat.stiffness, 0.0001f)
+        assertEquals(expectedDamping, customThresholdFloat.dampingRatio, 0.0001f)
+        assertEquals(0.02f, customThresholdFloat.visibilityThreshold ?: 0f, 0.0001f)
+
+        val staticFactorySpec = com.example.ui.animation.AnimationController.standardSpring<Float>(visibilityThreshold = 0.1f)
+        assertEquals(expectedStiffness, staticFactorySpec.stiffness, 0.0001f)
+        assertEquals(expectedDamping, staticFactorySpec.dampingRatio, 0.0001f)
+        assertEquals(0.1f, staticFactorySpec.visibilityThreshold ?: 0f, 0.0001f)
+
+        // Single source of truth: TarazinoMotionSpecs delegates identically to AnimationController
+        assertTrue(com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring() === controller.floatSpringSpec)
+        assertTrue(com.example.ui.components.TarazinoMotionSpecs.pressScaleSpring() === controller.pressScaleSpringSpec)
+        assertTrue(com.example.ui.components.TarazinoMotionSpecs.cardFlipSpring() === controller.angularSpringSpec)
+        assertTrue(com.example.ui.components.TarazinoMotionSpecs.colorMorphSpring() === controller.colorSpringSpec)
+        assertTrue(com.example.ui.components.TarazinoMotionSpecs.dpSpring() === controller.dpSpringSpec)
+
+        val floatAnim = controller.createFloatAnimatable(initialValue = 0.5f)
+        assertEquals(0.5f, floatAnim.value, 0.0001f)
+    }
 }

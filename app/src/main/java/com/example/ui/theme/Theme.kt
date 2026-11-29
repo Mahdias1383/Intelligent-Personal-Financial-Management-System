@@ -2,9 +2,6 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.view.View
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -606,12 +603,6 @@ private val VelvetAmethystScheme = darkColorScheme(
     scrim = Color(0xB805080E)
 )
 
-private val ThemeMorphSpringSpec = spring<Float>(
-    dampingRatio = Spring.DampingRatioMediumBouncy,
-    stiffness = Spring.StiffnessLow,
-    visibilityThreshold = 0.015f
-)
-
 private fun lerpColorScheme(from: ColorScheme, to: ColorScheme, rawT: Float): ColorScheme {
     val t = rawT.coerceIn(0f, 1f)
     if (t >= 0.985f || from === to) return to
@@ -742,7 +733,7 @@ fun TarazinoTheme(
                 animatable = morphAnim,
                 targetValue = 1f,
                 priority = AnimationPriority.PRIMARY,
-                springSpec = ThemeMorphSpringSpec,
+                springSpec = animationController.themeMorphSpringSpec,
                 snapFrom = 0f
             )
             fromScheme = targetColorScheme

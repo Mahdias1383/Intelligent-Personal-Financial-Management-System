@@ -1,51 +1,34 @@
 package com.example.ui.animation
 
-import android.provider.Settings
 import androidx.compose.animation.Animatable as ColorAnimatable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.AnimationVector4D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.PI
 
 /**
  * Priority tiers used by [AnimationController] to prevent CPU spikes on lower-end devices.
@@ -65,7 +48,7 @@ enum class AnimationPriority {
 /**
  * Reusable screen/navigation transition channel managed by [AnimationController].
  *
- * Read [progress.value] and [slideDirection] strictly inside [graphicsLayer] or draw-phase
+ * Read [progress.value] and [slideDirection] strictly inside `graphicsLayer` or draw-phase
  * scopes to guarantee zero recomposition overhead during transitions.
  */
 @Stable
@@ -78,12 +61,15 @@ class ScreenNavigationChannel internal constructor(
 }
 
 /**
- * Central, shared animation coordinator for Tarazino.
+ * Standardized, central animation controller and spring-physics provider for Tarazino.
  *
  * Responsibilities:
- * 1. **Unified Spring Physics**: Provides cached, zero-allocation [SpringSpec] instances configured
- *    strictly with `stiffness = Spring.StiffnessLow` and `dampingRatio = Spring.DampingRatioMediumBouncy`,
- *    with explicit `visibilityThreshold` cutoffs to eliminate tail-frame CPU work.
+ * 1. **Standardized Spring Physics**: Single source of truth for all UI [SpringSpec] instances
+ *    configured with `stiffness = Spring.StiffnessLow` and
+ *    `dampingRatio = Spring.DampingRatioMediumBouncy`, exposing both typed cached specs
+ *    ([floatSpringSpec], [pressScaleSpringSpec], [themeMorphSpringSpec], [angularSpringSpec],
+ *    [colorSpringSpec], [intOffsetSpringSpec], [intSizeSpringSpec], [dpSpringSpec],
+ *    [offsetSpringSpec], [rectSpringSpec]) and a generic [springSpec] factory.
  * 2. **Screen & Navigation Transition Coordination**: Pools named [ScreenNavigationChannel] and
  *    [Animatable] instances across tabs, hierarchical drill-downs, wizard steps, modals, and
  *    full-screen overlays so navigation never churns animation objects or spawns competing springs.
@@ -96,7 +82,9 @@ class ScreenNavigationChannel internal constructor(
 @Stable
 class AnimationController(
     val maxConcurrentSprings: Int = DEFAULT_MAX_CONCURRENT_SPRINGS,
-    initialReducedMotion: Boolean = false
+    initialReducedMotion: Boolean = false,
+    val stiffness: Float = DEFAULT_STIFFNESS,
+    val dampingRatio: Float = DEFAULT_DAMPING_RATIO
 ) {
     private val activeCounter = AtomicInteger(0)
     private val _activeSpringCount = MutableStateFlow(0)
@@ -126,11 +114,53 @@ class AnimationController(
     val sharedWavePhase: State<Float>
         get() = wavePhaseSource
 
-    val floatSpringSpec: SpringSpec<Float> = PrimaryFloatSpring
-    val colorSpringSpec: SpringSpec<Color> = PrimaryColorSpring
-    val intOffsetSpringSpec: SpringSpec<IntOffset> = PrimaryIntOffsetSpring
-    val intSizeSpringSpec: SpringSpec<IntSize> = PrimaryIntSizeSpring
-    val dpSpringSpec: SpringSpec<Dp> = PrimaryDpSpring
+    private val usesDefaultPhysics: Boolean =
+        stiffness == DEFAULT_STIFFNESS && dampingRatio == DEFAULT_DAMPING_RATIO
+
+    /**
+     * Standardized generic [SpringSpec] factory returning physics configured with this controller's
+     * [stiffness] (`Spring.StiffnessLow`) and [dampingRatio] (`Spring.DampingRatioMediumBouncy`).
+     */
+    fun <T> springSpec(visibilityThreshold: T? = null): SpringSpec<T> = spring(
+        dampingRatio = dampingRatio,
+        stiffness = stiffness,
+        visibilityThreshold = visibilityThreshold
+    )
+
+    // Standardized, cached typed SpringSpec accessors (zero per-frame allocations)
+    val floatSpringSpec: SpringSpec<Float> =
+        if (usesDefaultPhysics) PrimaryFloatSpring else springSpec(visibilityThreshold = 0.005f)
+
+    val pressScaleSpringSpec: SpringSpec<Float> =
+        if (usesDefaultPhysics) PressScaleFloatSpring else springSpec(visibilityThreshold = 0.004f)
+
+    val themeMorphSpringSpec: SpringSpec<Float> =
+        if (usesDefaultPhysics) ThemeMorphFloatSpring else springSpec(visibilityThreshold = 0.015f)
+
+    val angularSpringSpec: SpringSpec<Float> =
+        if (usesDefaultPhysics) AngularFloatSpring else springSpec(visibilityThreshold = 0.5f)
+
+    val colorSpringSpec: SpringSpec<Color> =
+        if (usesDefaultPhysics) PrimaryColorSpring else springSpec()
+
+    val intOffsetSpringSpec: SpringSpec<IntOffset> =
+        if (usesDefaultPhysics) PrimaryIntOffsetSpring
+        else springSpec(visibilityThreshold = IntOffset.VisibilityThreshold)
+
+    val intSizeSpringSpec: SpringSpec<IntSize> =
+        if (usesDefaultPhysics) PrimaryIntSizeSpring
+        else springSpec(visibilityThreshold = IntSize.VisibilityThreshold)
+
+    val dpSpringSpec: SpringSpec<Dp> =
+        if (usesDefaultPhysics) PrimaryDpSpring else springSpec(visibilityThreshold = 0.25.dp)
+
+    val offsetSpringSpec: SpringSpec<Offset> =
+        if (usesDefaultPhysics) PrimaryOffsetSpring
+        else springSpec(visibilityThreshold = Offset.VisibilityThreshold)
+
+    val rectSpringSpec: SpringSpec<Rect> =
+        if (usesDefaultPhysics) PrimaryRectSpring
+        else springSpec(visibilityThreshold = Rect.VisibilityThreshold)
 
     /**
      * Returns true if a spring animation of [priority] should run physics frames right now,
@@ -341,10 +371,94 @@ class AnimationController(
     }
 
     /**
-     * Convenience helper for creating a [ColorAnimatable] backed by this controller's conventions.
+     * Executes a budgeted [Animatable] Dp transition using [dpSpringSpec].
      */
+    suspend fun animateDp(
+        animatable: Animatable<Dp, AnimationVector1D>,
+        targetValue: Dp,
+        priority: AnimationPriority = AnimationPriority.PRIMARY,
+        springSpec: SpringSpec<Dp> = dpSpringSpec
+    ) {
+        if (!shouldAnimate(priority)) {
+            animatable.snapTo(targetValue)
+            return
+        }
+        val currentActive = activeCounter.incrementAndGet()
+        _activeSpringCount.value = currentActive
+        try {
+            if (animatable.value != targetValue || animatable.targetValue != targetValue) {
+                animatable.animateTo(
+                    targetValue = targetValue,
+                    animationSpec = springSpec
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } finally {
+            val remaining = activeCounter.decrementAndGet().coerceAtLeast(0)
+            _activeSpringCount.value = remaining
+        }
+    }
+
+    /**
+     * Executes a budgeted [Animatable] [IntOffset] transition using [intOffsetSpringSpec].
+     */
+    suspend fun animateIntOffset(
+        animatable: Animatable<IntOffset, AnimationVector2D>,
+        targetValue: IntOffset,
+        priority: AnimationPriority = AnimationPriority.PRIMARY,
+        springSpec: SpringSpec<IntOffset> = intOffsetSpringSpec
+    ) {
+        if (!shouldAnimate(priority)) {
+            animatable.snapTo(targetValue)
+            return
+        }
+        val currentActive = activeCounter.incrementAndGet()
+        _activeSpringCount.value = currentActive
+        try {
+            if (animatable.value != targetValue || animatable.targetValue != targetValue) {
+                animatable.animateTo(
+                    targetValue = targetValue,
+                    animationSpec = springSpec
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } finally {
+            val remaining = activeCounter.decrementAndGet().coerceAtLeast(0)
+            _activeSpringCount.value = remaining
+        }
+    }
+
+    // Standardized Animatable factory helpers aligned with controller visibility thresholds
+    fun createFloatAnimatable(
+        initialValue: Float,
+        visibilityThreshold: Float = floatSpringSpec.visibilityThreshold ?: 0.005f
+    ): Animatable<Float, AnimationVector1D> =
+        Animatable(initialValue = initialValue, visibilityThreshold = visibilityThreshold)
+
     fun createColorAnimatable(initialColor: Color): Animatable<Color, AnimationVector4D> =
         ColorAnimatable(initialColor)
+
+    fun createDpAnimatable(
+        initialValue: Dp,
+        visibilityThreshold: Dp = dpSpringSpec.visibilityThreshold ?: 0.25.dp
+    ): Animatable<Dp, AnimationVector1D> =
+        Animatable(
+            initialValue = initialValue,
+            typeConverter = Dp.VectorConverter,
+            visibilityThreshold = visibilityThreshold
+        )
+
+    fun createIntOffsetAnimatable(
+        initialValue: IntOffset,
+        visibilityThreshold: IntOffset = intOffsetSpringSpec.visibilityThreshold ?: IntOffset.VisibilityThreshold
+    ): Animatable<IntOffset, AnimationVector2D> =
+        Animatable(
+            initialValue = initialValue,
+            typeConverter = IntOffset.VectorConverter,
+            visibilityThreshold = visibilityThreshold
+        )
 
     /**
      * Clears cached channels (useful in tests or when resetting UI state).
@@ -356,6 +470,12 @@ class AnimationController(
 
     companion object {
         const val DEFAULT_MAX_CONCURRENT_SPRINGS = 6
+
+        /** Standardized application-wide spring stiffness (`Spring.StiffnessLow`). */
+        const val DEFAULT_STIFFNESS: Float = Spring.StiffnessLow
+
+        /** Standardized application-wide spring damping ratio (`Spring.DampingRatioMediumBouncy`). */
+        const val DEFAULT_DAMPING_RATIO: Float = Spring.DampingRatioMediumBouncy
 
         // Canonical screen-level & navigation channel keys
         const val CHANNEL_MAIN_TAB_NAV = "nav_main_tab"
@@ -384,216 +504,38 @@ class AnimationController(
             CHANNEL_WIZARD_STEP_NAV
         )
 
-        val PrimaryFloatSpring: SpringSpec<Float> = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-            visibilityThreshold = 0.005f
+        /**
+         * Standardized static factory for creating a [SpringSpec] configured with
+         * `stiffness = Spring.StiffnessLow` and `dampingRatio = Spring.DampingRatioMediumBouncy`.
+         */
+        fun <T> standardSpring(visibilityThreshold: T? = null): SpringSpec<T> = spring(
+            dampingRatio = DEFAULT_DAMPING_RATIO,
+            stiffness = DEFAULT_STIFFNESS,
+            visibilityThreshold = visibilityThreshold
         )
 
-        val PrimaryIntOffsetSpring: SpringSpec<IntOffset> = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-            visibilityThreshold = IntOffset.VisibilityThreshold
-        )
+        val PrimaryFloatSpring: SpringSpec<Float> = standardSpring(visibilityThreshold = 0.005f)
 
-        val PrimaryIntSizeSpring: SpringSpec<IntSize> = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-            visibilityThreshold = IntSize.VisibilityThreshold
-        )
+        val PressScaleFloatSpring: SpringSpec<Float> = standardSpring(visibilityThreshold = 0.004f)
 
-        val PrimaryColorSpring: SpringSpec<Color> = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        )
+        val ThemeMorphFloatSpring: SpringSpec<Float> = standardSpring(visibilityThreshold = 0.015f)
 
-        val PrimaryDpSpring: SpringSpec<Dp> = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-            visibilityThreshold = 0.25.dp
-        )
+        val AngularFloatSpring: SpringSpec<Float> = standardSpring(visibilityThreshold = 0.5f)
+
+        val PrimaryIntOffsetSpring: SpringSpec<IntOffset> =
+            standardSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
+
+        val PrimaryIntSizeSpring: SpringSpec<IntSize> =
+            standardSpring(visibilityThreshold = IntSize.VisibilityThreshold)
+
+        val PrimaryColorSpring: SpringSpec<Color> = standardSpring()
+
+        val PrimaryDpSpring: SpringSpec<Dp> = standardSpring(visibilityThreshold = 0.25.dp)
+
+        val PrimaryOffsetSpring: SpringSpec<Offset> =
+            standardSpring(visibilityThreshold = Offset.VisibilityThreshold)
+
+        val PrimaryRectSpring: SpringSpec<Rect> =
+            standardSpring(visibilityThreshold = Rect.VisibilityThreshold)
     }
-}
-
-/**
- * Binds any screen or navigation state [targetState] to a shared [ScreenNavigationChannel] inside
- * [AnimationController], automatically triggering a low-stiffness medium-bouncy spring transition
- * whenever [targetState] changes.
- */
-@Composable
-fun <T> AnimationController.rememberScreenNavigationTransition(
-    targetState: T,
-    channelKey: String,
-    directionResolver: (previous: T, current: T) -> Int = { _, _ -> -1 }
-): ScreenNavigationChannel {
-    val channel = remember(this, channelKey) {
-        acquireNavigationChannel(channelKey = channelKey, initialValue = 1f)
-    }
-    var previousState by remember(channelKey) { mutableStateOf(targetState) }
-
-    LaunchedEffect(targetState, this, channelKey) {
-        if (targetState != previousState) {
-            val dir = directionResolver(previousState, targetState)
-            previousState = targetState
-            triggerScreenTransition(
-                channelKey = channelKey,
-                direction = dir,
-                snapFrom = 0f,
-                targetValue = 1f
-            )
-        }
-    }
-    return channel
-}
-
-/**
- * Applies a pure GPU-layer screen/navigation transition driven by [ScreenNavigationChannel].
- * Reads [ScreenNavigationChannel.progress] strictly inside [graphicsLayer] so screen bodies never
- * recompose during navigation animations.
- */
-fun Modifier.controllerScreenTransitionLayer(
-    channel: ScreenNavigationChannel,
-    slideOffsetPx: Float = 36f,
-    minAlpha: Float = 0f,
-    minScale: Float = 0.97f
-): Modifier = this.graphicsLayer {
-    val p = channel.progress.value
-    alpha = (minAlpha + (1f - minAlpha) * p).coerceIn(0f, 1f)
-    translationX = (1f - p) * slideOffsetPx * channel.slideDirection
-    val s = minScale + ((1f - minScale) * p)
-    scaleX = s
-    scaleY = s
-}
-
-/**
- * Applies a pure GPU-layer vertical entrance/exit transition for full-screen overlays and modals.
- */
-fun Modifier.controllerOverlayTransitionLayer(
-    progressAnim: Animatable<Float, AnimationVector1D>,
-    slideOffsetPx: Float = 44f,
-    minScale: Float = 0.965f
-): Modifier = this.graphicsLayer {
-    val p = progressAnim.value.coerceIn(0f, 1.08f)
-    alpha = p.coerceIn(0f, 1f)
-    translationY = (1f - p) * slideOffsetPx
-    val s = minScale + ((1f - minScale) * p)
-    scaleX = s
-    scaleY = s
-}
-
-/**
- * App-wide CompositionLocal exposing the single shared [AnimationController].
- */
-val LocalAnimationController = staticCompositionLocalOf { AnimationController() }
-
-/**
- * Creates and binds a lifecycle-aware [AnimationController] to the current Android Activity/View.
- *
- * - Automatically detects system animator duration scale (`Settings.Global.ANIMATOR_DURATION_SCALE == 0f`)
- *   to honor accessibility "Remove animations" and battery-saver preferences.
- * - Pauses the single shared ambient ticker whenever the Activity is paused/stopped (`ON_PAUSE`),
- *   preventing idle Choreographer callbacks from burning CPU/battery in the background.
- */
-@Composable
-fun rememberAnimationController(
-    maxConcurrentSprings: Int = AnimationController.DEFAULT_MAX_CONCURRENT_SPRINGS
-): AnimationController {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    val initialReduced = remember(context, view.isInEditMode) {
-        if (view.isInEditMode) {
-            false
-        } else {
-            runCatching {
-                Settings.Global.getFloat(
-                    context.contentResolver,
-                    Settings.Global.ANIMATOR_DURATION_SCALE,
-                    1f
-                ) == 0f
-            }.getOrDefault(false)
-        }
-    }
-
-    val controller = remember(maxConcurrentSprings) {
-        AnimationController(
-            maxConcurrentSprings = maxConcurrentSprings,
-            initialReducedMotion = initialReduced
-        )
-    }
-
-    DisposableEffect(lifecycleOwner, controller, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    controller.isForegroundActive = true
-                    if (!view.isInEditMode) {
-                        controller.isReducedMotion = runCatching {
-                            Settings.Global.getFloat(
-                                context.contentResolver,
-                                Settings.Global.ANIMATOR_DURATION_SCALE,
-                                1f
-                            ) == 0f
-                        }.getOrDefault(false)
-                    }
-                }
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    controller.isForegroundActive = false
-                }
-                else -> Unit
-            }
-        }
-        val trimListener: (com.example.core.HeapSnapshot, Int?) -> Unit = { _, _ ->
-            controller.trimIdleChannels()
-        }
-        com.example.core.MemoryMonitor.registerTrimListener(trimListener)
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            com.example.core.MemoryMonitor.unregisterTrimListener(trimListener)
-        }
-    }
-
-    // Single shared ambient clock — active ONLY when foregrounded and animations are enabled.
-    val staticZero = remember { mutableFloatStateOf(0f) }
-    if (controller.isForegroundActive && !controller.isReducedMotion) {
-        val masterAmbient = rememberInfiniteTransition(label = "TarazinoMasterAmbientClock")
-        val pulseState = masterAmbient.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "MasterPulse"
-        )
-        val haloState = masterAmbient.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "MasterHaloDegrees"
-        )
-        val waveState = masterAmbient.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "MasterWavePhase"
-        )
-        controller.pulseSource = pulseState
-        controller.haloDegreesSource = haloState
-        controller.wavePhaseSource = waveState
-    } else {
-        controller.pulseSource = staticZero
-        controller.haloDegreesSource = staticZero
-        controller.wavePhaseSource = staticZero
-    }
-
-    return controller
 }

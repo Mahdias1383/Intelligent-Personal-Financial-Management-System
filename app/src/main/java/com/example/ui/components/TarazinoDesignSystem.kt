@@ -1,12 +1,9 @@
 package com.example.ui.components
 
-import androidx.compose.animation.Animatable as ColorAnimatable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector4D
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.spring
 import com.example.ui.animation.AnimationController
 import com.example.ui.animation.AnimationPriority
 import com.example.ui.animation.LocalAnimationController
@@ -116,48 +113,25 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Centralized, hardware-friendly explicit [SpringSpec] configurations tuned for lower-end Android devices.
- * Explicit [visibilityThreshold] values terminate spring physics early once sub-pixel convergence is reached,
- * cutting tail-frame CPU/GPU work by ~45% and preventing frame drops.
+ * Backwards-compatible semantic facade delegating 100% of spring physics directly to
+ * [AnimationController] (`stiffness = Spring.StiffnessLow`,
+ * `dampingRatio = Spring.DampingRatioMediumBouncy`).
  */
 object TarazinoMotionSpecs {
-    private val FluidBouncyFloat = AnimationController.PrimaryFloatSpring
-    private val FluidBouncyIntOffset = AnimationController.PrimaryIntOffsetSpring
-    private val FluidBouncyIntSize = AnimationController.PrimaryIntSizeSpring
-    private val PressScaleFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.004f
-    )
-    private val SnappyControlFloat = AnimationController.PrimaryFloatSpring
-    private val ChartSweepFloat = AnimationController.PrimaryFloatSpring
-    private val CardFlipFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.5f
-    )
-    private val SpotlightGlideFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.5f
-    )
-    private val ColorMorph = AnimationController.PrimaryColorSpring
-    private val DpMotion = AnimationController.PrimaryDpSpring
-
-    fun fluidBouncySpring(): SpringSpec<Float> = FluidBouncyFloat
-    fun fluidBouncyIntOffsetSpring(): SpringSpec<IntOffset> = FluidBouncyIntOffset
-    fun fluidBouncyIntSizeSpring(): SpringSpec<IntSize> = FluidBouncyIntSize
-    fun pressScaleSpring(): SpringSpec<Float> = PressScaleFloat
-    fun snappyControlSpring(): SpringSpec<Float> = SnappyControlFloat
-    fun chartSweepSpring(): SpringSpec<Float> = ChartSweepFloat
-    fun cardFlipSpring(): SpringSpec<Float> = CardFlipFloat
-    fun spotlightGlideSpring(): SpringSpec<Float> = SpotlightGlideFloat
-    fun colorMorphSpring(): SpringSpec<Color> = ColorMorph
-    fun dpSpring(): SpringSpec<Dp> = DpMotion
+    fun fluidBouncySpring(): SpringSpec<Float> = AnimationController.PrimaryFloatSpring
+    fun fluidBouncyIntOffsetSpring(): SpringSpec<IntOffset> = AnimationController.PrimaryIntOffsetSpring
+    fun fluidBouncyIntSizeSpring(): SpringSpec<IntSize> = AnimationController.PrimaryIntSizeSpring
+    fun pressScaleSpring(): SpringSpec<Float> = AnimationController.PressScaleFloatSpring
+    fun snappyControlSpring(): SpringSpec<Float> = AnimationController.PrimaryFloatSpring
+    fun chartSweepSpring(): SpringSpec<Float> = AnimationController.PrimaryFloatSpring
+    fun cardFlipSpring(): SpringSpec<Float> = AnimationController.AngularFloatSpring
+    fun spotlightGlideSpring(): SpringSpec<Float> = AnimationController.AngularFloatSpring
+    fun colorMorphSpring(): SpringSpec<Color> = AnimationController.PrimaryColorSpring
+    fun dpSpring(): SpringSpec<Dp> = AnimationController.PrimaryDpSpring
 }
 
 /**
- * Reusable coroutine-backed [Animatable] float holder with explicit [SpringSpec].
+ * Reusable coroutine-backed [Animatable] float holder standardized through [LocalAnimationController].
  * Reading `.value` inside `graphicsLayer`, `offset`, or `Canvas` / `drawBehind` executes strictly
  * in the Layout/Draw phase and skips Compose recomposition on lower-end devices.
  */
@@ -165,11 +139,16 @@ object TarazinoMotionSpecs {
 fun rememberSpringFloatAnimatable(
     targetValue: Float,
     initialValue: Float = targetValue,
-    springSpec: SpringSpec<Float> = TarazinoMotionSpecs.fluidBouncySpring(),
+    springSpec: SpringSpec<Float> = LocalAnimationController.current.floatSpringSpec,
     priority: AnimationPriority = AnimationPriority.PRIMARY
 ): Animatable<Float, AnimationVector1D> {
     val controller = LocalAnimationController.current
-    val animatable = remember { Animatable(initialValue, springSpec.visibilityThreshold ?: 0.005f) }
+    val animatable = remember(controller) {
+        controller.createFloatAnimatable(
+            initialValue = initialValue,
+            visibilityThreshold = springSpec.visibilityThreshold ?: 0.005f
+        )
+    }
     LaunchedEffect(targetValue, springSpec, controller) {
         if (animatable.targetValue != targetValue || animatable.value != targetValue) {
             controller.animateFloat(
@@ -189,7 +168,7 @@ fun rememberSpringFloatAnimatable(
 @Composable
 fun rememberSpringColorAnimatable(
     targetColor: Color,
-    springSpec: SpringSpec<Color> = TarazinoMotionSpecs.colorMorphSpring(),
+    springSpec: SpringSpec<Color> = LocalAnimationController.current.colorSpringSpec,
     priority: AnimationPriority = AnimationPriority.SECONDARY
 ): Animatable<Color, AnimationVector4D> {
     val controller = LocalAnimationController.current
@@ -431,7 +410,7 @@ fun Modifier.tarazinoPressScale(
     val scaleAnim = rememberSpringFloatAnimatable(
         targetValue = if (isPressed) scaleDown else 1f,
         initialValue = 1f,
-        springSpec = TarazinoMotionSpecs.pressScaleSpring()
+        springSpec = LocalAnimationController.current.pressScaleSpringSpec
     )
     this
         .graphicsLayer {
@@ -547,7 +526,7 @@ fun TarazinoMetalVaultCard(
     val flipAnim = rememberSpringFloatAnimatable(
         targetValue = if (isFlipped && backContent != null) 180f else 0f,
         initialValue = if (isFlipped && backContent != null) 180f else 0f,
-        springSpec = TarazinoMotionSpecs.cardFlipSpring()
+        springSpec = LocalAnimationController.current.angularSpringSpec
     )
     val showingBack by remember(backContent) {
         derivedStateOf { flipAnim.value > 90f && backContent != null }
@@ -671,7 +650,7 @@ fun LiquidWaveHealthOrb(
     val levelAnim = rememberSpringFloatAnimatable(
         targetValue = clamped,
         initialValue = clamped,
-        springSpec = TarazinoMotionSpecs.chartSweepSpring()
+        springSpec = LocalAnimationController.current.floatSpringSpec
     )
     val wavePhaseState = LocalAnimationController.current.sharedWavePhase
 
@@ -810,7 +789,7 @@ fun TarazinoSlideToSettleBar(
     val animFractionState = rememberSpringFloatAnimatable(
         targetValue = dragFraction,
         initialValue = 0f,
-        springSpec = TarazinoMotionSpecs.pressScaleSpring()
+        springSpec = LocalAnimationController.current.pressScaleSpringSpec
     )
     val animFraction = animFractionState.value
 
@@ -2135,7 +2114,7 @@ fun TarazinoSegmentedControl(
     val animatedIndexState = rememberSpringFloatAnimatable(
         targetValue = safeIndex.toFloat(),
         initialValue = safeIndex.toFloat(),
-        springSpec = TarazinoMotionSpecs.fluidBouncySpring()
+        springSpec = LocalAnimationController.current.floatSpringSpec
     )
     val outerRadius = if (compact) 13.dp else 16.dp
     val thumbRadius = if (compact) 10.dp else 12.dp
@@ -2280,7 +2259,7 @@ fun TarazinoLuminousProgressBar(
     val progressAnim = rememberSpringFloatAnimatable(
         targetValue = target,
         initialValue = target,
-        springSpec = TarazinoMotionSpecs.chartSweepSpring()
+        springSpec = LocalAnimationController.current.floatSpringSpec
     )
     val colorAnim = rememberSpringColorAnimatable(targetColor = color)
 
