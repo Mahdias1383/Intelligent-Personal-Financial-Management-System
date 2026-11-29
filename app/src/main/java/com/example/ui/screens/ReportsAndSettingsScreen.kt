@@ -102,6 +102,8 @@ import com.example.domain.DebtCategoryTag
 import com.example.export.A4ReportPayload
 import com.example.export.ReportExportEngine
 import com.example.ui.TarazinoUiState
+import com.example.ui.animation.controllerScreenTransitionLayer
+import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.ui.components.CounterpartyMonogramAvatar
 import com.example.ui.components.DetailedCategorySpendingReportSection
 import com.example.ui.components.PrintableFinancialSummaryPdfStudioCard
@@ -165,46 +167,28 @@ fun ReportsAndSettingsScreen(
     }
 
     val animationController = com.example.ui.animation.LocalAnimationController.current
-    val sectionTransitionAnim = remember(animationController) {
-        animationController.acquireFloatChannel(
-            channelKey = "reports_section",
-            initialValue = 1f
-        )
-    }
-    var previousSectionIndex by remember { mutableIntStateOf(activeSectionIndex) }
-    var sectionSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(activeSectionIndex, animationController) {
-        if (activeSectionIndex != previousSectionIndex) {
-            sectionSlideDir = if (activeSectionIndex >= previousSectionIndex) -1f else 1f
-            previousSectionIndex = activeSectionIndex
-            animationController.animateFloat(
-                animatable = sectionTransitionAnim,
-                targetValue = 1f,
-                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
-                springSpec = animationController.floatSpringSpec,
-                snapFrom = 0f
-            )
-        }
-    }
+    val sectionChannel = animationController.rememberScreenNavigationTransition(
+        targetState = activeSectionIndex,
+        channelKey = com.example.ui.animation.AnimationController.CHANNEL_REPORTS_SECTION_NAV,
+        directionResolver = { prev, curr -> if (curr >= prev) -1 else 1 }
+    )
 
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val p = sectionTransitionAnim.value
-                alpha = (0.45f + 0.55f * p).coerceIn(0f, 1f)
-                translationX = (1f - p) * 32f * sectionSlideDir
-                val s = 0.985f + (0.015f * p)
-                scaleX = s
-                scaleY = s
-            }
+            .controllerScreenTransitionLayer(
+                channel = sectionChannel,
+                slideOffsetPx = 32f,
+                minAlpha = 0.45f,
+                minScale = 0.985f
+            )
             .testTag("reports_and_settings_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 3-Column Symmetrical Segmented Section Selector
-        item {
+        item(key = "reports_section_selector", contentType = "segmented_control") {
             TarazinoSegmentedControl(
                 options = sectionTabs,
                 selectedIndex = activeSectionIndex,
@@ -214,7 +198,7 @@ fun ReportsAndSettingsScreen(
         }
 
         // Centralized Connectivity & Privacy Control Center Entry Card (Always Accessible)
-        item {
+        item(key = "reports_connectivity_privacy_entry", contentType = "entry_card") {
             val privacyPolicy = uiState.preferences.connectivityPrivacy
             val isFullyOffline = ConnectivityPrivacyEngine.isFullyOffline(privacyPolicy)
             val posture = remember(
@@ -312,7 +296,7 @@ fun ReportsAndSettingsScreen(
         // SECTION 0: A4 PDF & RTL EXCEL EXPORT STUDIO
         // =========================================================================
         if (activeSectionIndex == 0) {
-            item {
+            item(key = "reports_printable_pdf_studio", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
                     PrintableFinancialSummaryPdfStudioCard(
                         obligations = uiState.obligations,
@@ -325,7 +309,7 @@ fun ReportsAndSettingsScreen(
                 }
             }
 
-            item {
+            item(key = "reports_a4_export_studio", contentType = "report_card") {
                 TarazinoGlassCard(
                     modifier = Modifier
                         .tourSpotlightTarget("reports_a4_export_studio")
@@ -504,7 +488,7 @@ fun ReportsAndSettingsScreen(
                 }
             }
 
-            item {
+            item(key = "reports_category_spending_breakdown", contentType = "report_card") {
                 DetailedCategorySpendingReportSection(
                     obligations = uiState.obligations,
                     installments = uiState.installments,
@@ -573,7 +557,7 @@ fun ReportsAndSettingsScreen(
         // SECTION 1: VISUAL THEME SWATCHES, DISPLAY & SECURITY VAULT
         // =========================================================================
         if (activeSectionIndex == 1) {
-            item {
+            item(key = "settings_theme_and_appearance_card", contentType = "settings_card") {
                 TarazinoGlassCard {
                     Column(modifier = Modifier.padding(16.dp)) {
                         TarazinoSectionHeader(
@@ -925,6 +909,7 @@ fun ReportsAndSettingsScreen(
                                         Spacer(modifier = Modifier.height(3.dp))
                                         com.example.ui.components.TarazinoSpringScreenTransition(
                                             targetState = ext.moodTagFa,
+                                            channelKey = "nav_reports_theme_mood",
                                             slideOffsetPx = 14f
                                         ) { moodText ->
                                             Text(
@@ -1159,7 +1144,7 @@ fun ReportsAndSettingsScreen(
             }
 
             // Home Screen Quick-Log Widget Pinning & Instant Preview Card
-            item {
+            item(key = "settings_home_widget_pin_card", contentType = "settings_card") {
                 TarazinoGlassCard(
                     accentBorderColor = ext.positive.copy(alpha = 0.4f),
                     modifier = Modifier.testTag("settings_home_widget_card")
@@ -1236,7 +1221,7 @@ fun ReportsAndSettingsScreen(
             }
 
             // Security Vault Configuration Card
-            item {
+            item(key = "settings_security_vault_card", contentType = "settings_card") {
                 var newPinInput by remember { mutableStateOf("") }
                 var selectedPinLength by remember { mutableIntStateOf(uiState.preferences.pinLength) }
                 var bioEnabled by remember { mutableStateOf(uiState.preferences.biometricEnabled) }
@@ -1473,7 +1458,7 @@ fun ReportsAndSettingsScreen(
             }
 
             // Shamsi Installment Due-Date Background Worker & Local Notification Card
-            item {
+            item(key = "settings_shamsi_notifications_card", contentType = "settings_card") {
                 var bgReminderEnabled by remember {
                     mutableStateOf(ShamsiInstallmentNotificationManager.isBackgroundReminderEnabled(context))
                 }
@@ -1644,7 +1629,7 @@ fun ReportsAndSettingsScreen(
                 }
             }
 
-            item {
+            item(key = "settings_goal_threshold_notifications_card", contentType = "settings_card") {
                 var autoThresholdEnabled by remember {
                     mutableStateOf(
                         GoalThresholdNotificationManager.isAutoThresholdNotificationEnabled(context)
@@ -1744,7 +1729,7 @@ fun ReportsAndSettingsScreen(
                                         enabled
                                     )
                                     if (enabled) {
-                                        GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+                                        GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
                                             context = context,
                                             forceEvenIfBelowThreshold = false
                                         )
@@ -1794,7 +1779,7 @@ fun ReportsAndSettingsScreen(
                                                 context,
                                                 pct
                                             )
-                                            GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+                                            GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
                                                 context = context,
                                                 forceEvenIfBelowThreshold = false
                                             )
@@ -1854,7 +1839,7 @@ fun ReportsAndSettingsScreen(
                                                 context,
                                                 pct
                                             )
-                                            GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+                                            GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
                                                 context = context,
                                                 forceEvenIfBelowThreshold = false
                                             )
@@ -1959,7 +1944,7 @@ fun ReportsAndSettingsScreen(
         // SECTION 2: OFFLINE DATA MANAGEMENT, DEMO SEED RESET & JSON BACKUP
         // =========================================================================
         if (activeSectionIndex == 2) {
-            item {
+            item(key = "data_backup_and_reset_card", contentType = "data_card") {
                 TarazinoGlassCard {
                     Column(modifier = Modifier.padding(16.dp)) {
                         TarazinoSectionHeader(

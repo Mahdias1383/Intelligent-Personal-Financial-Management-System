@@ -247,7 +247,7 @@ fun ConnectivityPrivacyScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // 1. Hero Privacy Posture & Master Offline Kill-Switch Card
-                    item {
+                    item(key = "privacy_posture_hero_card", contentType = "hero_card") {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -407,7 +407,7 @@ fun ConnectivityPrivacyScreen(
                     }
 
                     // 2. Online Features Toggles + User-Entered Required Inputs Card
-                    item {
+                    item(key = "privacy_online_features_card", contentType = "settings_card") {
                         TarazinoGlassCard(
                             accentBorderColor = if (policy.masterOnlineAccessEnabled) {
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
@@ -1001,7 +1001,7 @@ fun ConnectivityPrivacyScreen(
                     }
 
                     // 3. Thresholds & Network Guardrails Card
-                    item {
+                    item(key = "privacy_thresholds_guardrails_card", contentType = "settings_card") {
                         TarazinoGlassCard {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -1079,7 +1079,7 @@ fun ConnectivityPrivacyScreen(
                     }
 
                     // 4. Data Minimization & Device Privacy Permissions Card
-                    item {
+                    item(key = "privacy_data_minimization_card", contentType = "settings_card") {
                         TarazinoGlassCard(
                             accentBorderColor = ext.positive.copy(alpha = 0.32f)
                         ) {
@@ -1150,7 +1150,7 @@ fun ConnectivityPrivacyScreen(
                     }
 
                     // 5. Instant Strict Offline Reset & Secret Cleanup Card
-                    item {
+                    item(key = "privacy_offline_reset_card", contentType = "action_card") {
                         TarazinoGlassCard(
                             accentBorderColor = ext.positive.copy(alpha = 0.4f)
                         ) {
@@ -1228,7 +1228,9 @@ fun ConnectivityPrivacyScreen(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "privacy_bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
                 }
             }
         }

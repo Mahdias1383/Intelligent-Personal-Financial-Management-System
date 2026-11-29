@@ -96,6 +96,8 @@ import com.example.domain.DashboardFocusPreset
 import com.example.domain.DashboardModuleId
 import com.example.domain.EnrichedInstallmentAlert
 import com.example.ui.TarazinoUiState
+import com.example.ui.animation.controllerScreenTransitionLayer
+import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.domain.MonthlySavingsGoalEngine
 import com.example.ui.components.AiDailyFinancialTipCard
 import com.example.ui.components.AnimatedOdometerMoneyText
@@ -277,27 +279,11 @@ fun DashboardScreen(
     }
 
     val animationController = com.example.ui.animation.LocalAnimationController.current
-    val subTabAnim = remember(animationController) {
-        animationController.acquireFloatChannel(
-            channelKey = "dashboard_subtab",
-            initialValue = 1f
-        )
-    }
-    var previousSubTab by remember { mutableStateOf(selectedSubTab) }
-    var subTabSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(selectedSubTab, animationController) {
-        if (selectedSubTab != previousSubTab) {
-            subTabSlideDir = if (selectedSubTab.ordinal >= previousSubTab.ordinal) -1f else 1f
-            previousSubTab = selectedSubTab
-            animationController.animateFloat(
-                animatable = subTabAnim,
-                targetValue = 1f,
-                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
-                springSpec = animationController.floatSpringSpec,
-                snapFrom = 0f
-            )
-        }
-    }
+    val subTabChannel = animationController.rememberScreenNavigationTransition(
+        targetState = selectedSubTab,
+        channelKey = com.example.ui.animation.AnimationController.CHANNEL_DASHBOARD_SUBTAB_NAV,
+        directionResolver = { prev, curr -> if (curr.ordinal >= prev.ordinal) -1 else 1 }
+    )
 
     LazyColumn(
         state = listState,
@@ -415,14 +401,12 @@ fun DashboardScreen(
                             placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
                             fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
                         )
-                        .graphicsLayer {
-                            val p = subTabAnim.value
-                            alpha = p.coerceIn(0f, 1f)
-                            translationX = (1f - p) * 32f * subTabSlideDir
-                            val s = 0.97f + (0.03f * p)
-                            scaleX = s
-                            scaleY = s
-                        }
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 32f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
                 ) {
                     DashboardStrategyTabContent(
                         obligations = uiState.obligations,
@@ -456,11 +440,12 @@ fun DashboardScreen(
                         placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
                         fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
                     )
-                    .graphicsLayer {
-                        val p = subTabAnim.value
-                        alpha = p.coerceIn(0f, 1f)
-                        translationX = (1f - p) * 24f * subTabSlideDir
-                    }
+                    .controllerScreenTransitionLayer(
+                        channel = subTabChannel,
+                        slideOffsetPx = 24f,
+                        minAlpha = 0f,
+                        minScale = 1f
+                    )
             ) {
                 DashboardGlobalSearchAndFilterBar(
                     obligations = uiState.obligations,
@@ -485,11 +470,12 @@ fun DashboardScreen(
                         placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
                         fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
                     )
-                    .graphicsLayer {
-                        val p = subTabAnim.value
-                        alpha = p.coerceIn(0f, 1f)
-                        translationX = (1f - p) * 28f * subTabSlideDir
-                    }
+                    .controllerScreenTransitionLayer(
+                        channel = subTabChannel,
+                        slideOffsetPx = 28f,
+                        minAlpha = 0f,
+                        minScale = 1f
+                    )
             ) {
                 DashboardLayoutCustomizeToolbar(
                     layoutConfig = layoutConfig,
@@ -516,10 +502,12 @@ fun DashboardScreen(
                         placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
                         fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
                     )
-                    .graphicsLayer {
-                        val p = subTabAnim.value
-                        translationX = (1f - p) * 32f * subTabSlideDir
-                    }
+                    .controllerScreenTransitionLayer(
+                        channel = subTabChannel,
+                        slideOffsetPx = 32f,
+                        minAlpha = 1f,
+                        minScale = 1f
+                    )
             ) {
                 InlineReorderableModuleWrapper(
                     moduleId = moduleId,
@@ -848,6 +836,7 @@ fun DashboardScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 com.example.ui.components.TarazinoSpringScreenTransition(
                                                     targetState = displayedSubtitle,
+                                                    channelKey = "nav_dashboard_hero_subtitle",
                                                     slideOffsetPx = 18f
                                                 ) { sub ->
                                                     TarazinoAutoSizeText(
@@ -1307,6 +1296,7 @@ fun DashboardScreen(
                                             }
                                             com.example.ui.components.TarazinoSpringScreenTransition(
                                                 targetState = activeSlice,
+                                                channelKey = "nav_dashboard_donut_focus",
                                                 slideOffsetPx = 12f
                                             ) { focused ->
                                                 if (focused != null) {

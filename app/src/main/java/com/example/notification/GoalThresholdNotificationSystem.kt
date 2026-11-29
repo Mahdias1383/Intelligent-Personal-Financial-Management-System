@@ -11,6 +11,16 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.example.MainActivity
 import com.example.R
 import com.example.core.CurrencyUnit
@@ -18,6 +28,8 @@ import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.domain.RecurringCashflowHealthEngine
 import com.example.domain.RecurringCashflowType
+import com.example.work.TarazinoWorkConstraints
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -278,7 +290,10 @@ object GoalThresholdNotificationManager {
     const val CHANNEL_ID = "tarazino_goal_threshold_alerts"
     const val CHANNEL_NAME_FA = "هشدار آستانه هدف پس‌انداز و سقف هزینه"
     const val CHANNEL_DESC_FA = "اعلان خودکار هنگام عبور از درصد تعیین‌شده (۸۰٪ یا ۹۰٪) هدف پس‌انداز یا سقف هزینه‌های ماهانه"
+    const val PERIODIC_WORK_NAME = "tarazino_goal_threshold_periodic_worker"
+    const val IMMEDIATE_WORK_NAME = "tarazino_goal_threshold_immediate_worker"
     const val NOTIFICATION_ID_GOAL_THRESHOLD = 140302
+    internal const val WORK_KEY_FORCE_NOTIFY = "goal_threshold_force_notify"
 
     private const val PREFS_NAME = "tarazino_prefs_v1"
     private const val KEY_AUTO_THRESHOLD_ENABLED = "goal_threshold_auto_notifications_enabled"
@@ -305,6 +320,73 @@ object GoalThresholdNotificationManager {
     fun setAutoThresholdNotificationEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_AUTO_THRESHOLD_ENABLED, enabled).apply()
+        if (enabled) {
+            ensureChannelAndSchedulePeriodicWork(context)
+        } else {
+            runCatching {
+                WorkManager.getInstance(context.applicationContext)
+                    .cancelUniqueWork(PERIODIC_WORK_NAME)
+            }
+        }
+    }
+
+    fun buildPeriodicWorkRequest(): PeriodicWorkRequest {
+        return PeriodicWorkRequestBuilder<GoalThresholdNotificationWorker>(
+            TarazinoWorkConstraints.DEFAULT_PERIODIC_INTERVAL_HOURS,
+            TimeUnit.HOURS,
+            TarazinoWorkConstraints.DEFAULT_PERIODIC_FLEX_HOURS,
+            TimeUnit.HOURS
+        )
+            .setConstraints(TarazinoWorkConstraints.localBackgroundConstraints())
+            .setBackoffCriteria(
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_POLICY,
+                TarazinoWorkConstraints.PERIODIC_BACKOFF_DELAY_MINUTES,
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_TIME_UNIT
+            )
+            .build()
+    }
+
+    fun buildImmediateWorkRequest(forceEvenIfBelowThreshold: Boolean = false): OneTimeWorkRequest {
+        return OneTimeWorkRequestBuilder<GoalThresholdNotificationWorker>()
+            .setConstraints(TarazinoWorkConstraints.localBackgroundConstraints())
+            .setInputData(workDataOf(WORK_KEY_FORCE_NOTIFY to forceEvenIfBelowThreshold))
+            .setBackoffCriteria(
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_POLICY,
+                TarazinoWorkConstraints.ONE_TIME_BACKOFF_DELAY_MINUTES,
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_TIME_UNIT
+            )
+            .build()
+    }
+
+    fun ensureChannelAndSchedulePeriodicWork(context: Context) {
+        runCatching {
+            ensureNotificationChannel(context)
+            val workManager = WorkManager.getInstance(context.applicationContext)
+            if (!isAutoThresholdNotificationEnabled(context)) {
+                workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
+                return
+            }
+            workManager.enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                buildPeriodicWorkRequest()
+            )
+        }
+    }
+
+    fun enqueueBackgroundThresholdCheck(
+        context: Context,
+        forceEvenIfBelowThreshold: Boolean = false
+    ) {
+        runCatching {
+            ensureNotificationChannel(context)
+            if (!forceEvenIfBelowThreshold && !isAutoThresholdNotificationEnabled(context)) return
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                buildImmediateWorkRequest(forceEvenIfBelowThreshold = forceEvenIfBelowThreshold)
+            )
+        }
     }
 
     fun getSavingsThresholdPercent(context: Context): Int {
@@ -449,6 +531,34 @@ object GoalThresholdNotificationManager {
             true
         } catch (_: SecurityException) {
             false
+        }
+    }
+}
+
+/**
+ * Jetpack WorkManager background worker dedicated to evaluating monthly savings and expense
+ * threshold alerts (80%/90%) under explicit battery-not-low and storage-not-low constraints.
+ */
+class GoalThresholdNotificationWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            val forceNotify = inputData.getBoolean(
+                GoalThresholdNotificationManager.WORK_KEY_FORCE_NOTIFY,
+                false
+            )
+            if (forceNotify || GoalThresholdNotificationManager.isAutoThresholdNotificationEnabled(applicationContext)) {
+                GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+                    context = applicationContext,
+                    forceEvenIfBelowThreshold = forceNotify
+                )
+            }
+            Result.success()
+        } catch (_: Exception) {
+            if (runAttemptCount >= 2) Result.failure() else Result.retry()
         }
     }
 }

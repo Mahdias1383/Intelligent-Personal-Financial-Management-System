@@ -10,10 +10,9 @@ import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -22,9 +21,9 @@ import com.example.R
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.TarazinoDatabase
+import com.example.work.TarazinoWorkConstraints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 /**
  * Android Home Screen Widget provider (`Tarazino • ثبت سریع`) enabling users to:
@@ -47,8 +46,7 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         enqueueWidgetWork(
             context = context.applicationContext,
-            action = ACTION_REFRESH_WIDGET,
-            isPassiveSystemUpdate = true
+            action = ACTION_REFRESH_WIDGET
         )
     }
 
@@ -61,16 +59,14 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
                 enqueueWidgetWork(
                     context = appCtx,
                     action = ACTION_QUICK_PAY_NEXT_INSTALLMENT,
-                    installmentId = targetInstallmentId,
-                    isPassiveSystemUpdate = false
+                    installmentId = targetInstallmentId
                 )
             }
 
             ACTION_REFRESH_WIDGET -> {
                 enqueueWidgetWork(
                     context = appCtx,
-                    action = ACTION_REFRESH_WIDGET,
-                    isPassiveSystemUpdate = false
+                    action = ACTION_REFRESH_WIDGET
                 )
             }
         }
@@ -102,34 +98,40 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
 
             enqueueWidgetWork(
                 context = appCtx,
-                action = ACTION_REFRESH_WIDGET,
-                isPassiveSystemUpdate = true
+                action = ACTION_REFRESH_WIDGET
             )
+        }
+
+        fun buildWidgetSyncWorkRequest(
+            action: String,
+            installmentId: Long = -1L
+        ): OneTimeWorkRequest {
+            return OneTimeWorkRequestBuilder<TarazinoWidgetSyncWorker>()
+                .setConstraints(TarazinoWorkConstraints.localBackgroundConstraints())
+                .setInputData(
+                    workDataOf(
+                        WORK_KEY_ACTION to action,
+                        WORK_KEY_INSTALLMENT_ID to installmentId
+                    )
+                )
+                .setBackoffCriteria(
+                    TarazinoWorkConstraints.DEFAULT_BACKOFF_POLICY,
+                    TarazinoWorkConstraints.ONE_TIME_BACKOFF_DELAY_MINUTES,
+                    TarazinoWorkConstraints.DEFAULT_BACKOFF_TIME_UNIT
+                )
+                .build()
         }
 
         private fun enqueueWidgetWork(
             context: Context,
             action: String,
-            installmentId: Long = -1L,
-            isPassiveSystemUpdate: Boolean
+            installmentId: Long = -1L
         ) {
             runCatching {
-                val constraintsBuilder = Constraints.Builder()
-                    .setRequiresStorageNotLow(true)
-                if (isPassiveSystemUpdate) {
-                    constraintsBuilder.setRequiresBatteryNotLow(true)
-                }
-
-                val workRequest = OneTimeWorkRequestBuilder<TarazinoWidgetSyncWorker>()
-                    .setConstraints(constraintsBuilder.build())
-                    .setInputData(
-                        workDataOf(
-                            WORK_KEY_ACTION to action,
-                            WORK_KEY_INSTALLMENT_ID to installmentId
-                        )
-                    )
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
-                    .build()
+                val workRequest = buildWidgetSyncWorkRequest(
+                    action = action,
+                    installmentId = installmentId
+                )
 
                 val uniqueName = if (action == ACTION_QUICK_PAY_NEXT_INSTALLMENT) {
                     WIDGET_QUICK_PAY_WORK_NAME
@@ -137,7 +139,7 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
                     WIDGET_REFRESH_WORK_NAME
                 }
 
-                WorkManager.getInstance(context).enqueueUniqueWork(
+                WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                     uniqueName,
                     ExistingWorkPolicy.REPLACE,
                     workRequest

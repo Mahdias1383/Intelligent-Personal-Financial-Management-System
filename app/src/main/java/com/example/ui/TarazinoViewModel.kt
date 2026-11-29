@@ -34,11 +34,13 @@ import com.example.domain.ScannedContractExtraction
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.example.ai.FirebaseAiFinancialTipService
-import com.example.ai.RemoteCloudBackupSyncService
 import com.example.domain.AiProviderMode
 import com.example.domain.ConnectivityPrivacyEngine
 import com.example.domain.ConnectivityPrivacyPolicy
+import com.example.work.CloudBackupWorkScheduler
 import com.example.domain.DailyAiFinancialTipEngine
 import com.example.domain.DailyAiTipUiState
 import com.example.domain.OnlineFeatureGateDecision
@@ -152,8 +154,8 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _celebrationMessage = MutableStateFlow<String?>(null)
 
     private val aiFinancialTipService by lazy { FirebaseAiFinancialTipService() }
-    private val remoteCloudBackupSyncService by lazy { RemoteCloudBackupSyncService() }
     private var dailyAiTipJob: Job? = null
+    private var cloudSyncObserverJob: Job? = null
 
     val guidedTourSteps: List<InteractiveTourStep> = listOf(
         InteractiveTourStep(
@@ -1119,7 +1121,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                 alertAdvanceDays = alertDays.coerceIn(1, 30)
             )
         }
-        com.example.notification.GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+        com.example.notification.GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
             getApplication()
         )
         showToast("برنامه بودجه ماهانه و سقف مجاز اقساط به‌روزرسانی شد.")
@@ -1140,7 +1142,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                 monthlySavingsSavedToman = safeSaved
             )
         }
-        com.example.notification.GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+        com.example.notification.GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
             getApplication()
         )
         val thresholdPct = com.example.notification.GoalThresholdNotificationManager.getSavingsThresholdPercent(
@@ -1163,7 +1165,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         repository.updatePreferences {
             it.copy(monthlySavingsSavedToman = newSaved)
         }
-        com.example.notification.GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
+        com.example.notification.GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
             getApplication()
         )
         val thresholdPct = com.example.notification.GoalThresholdNotificationManager.getSavingsThresholdPercent(
@@ -1528,6 +1530,12 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             repository.refreshHomeWidgets()
         }
 
+        CloudBackupWorkScheduler.syncPeriodicSchedule(
+            context = getApplication(),
+            policy = updatedPolicy,
+            inputs = repository.preferencesState.value.onlineInputs
+        )
+
         val today = JalaliCalendarEngine.todayJalali()
         if (!ConnectivityPrivacyEngine.effectiveAiTipsEnabled(updatedPolicy)) {
             dailyAiTipJob?.cancel()
@@ -1554,6 +1562,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     fun resetConnectivityPrivacyToStrictOffline() {
         dailyAiTipJob?.cancel()
+        cloudSyncObserverJob?.cancel()
+        _isCloudSyncRunning.value = false
+        CloudBackupWorkScheduler.cancelAllCloudSyncWork(getApplication())
         repository.clearCachedDailyAiTip()
         repository.updatePreferences { prefs ->
             prefs.copy(connectivityPrivacy = ConnectivityPrivacyEngine.defaultOfflinePolicy())
@@ -1618,10 +1629,18 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         repository.updatePreferences { prefs ->
             prefs.copy(onlineInputs = candidate)
         }
+        CloudBackupWorkScheduler.syncPeriodicSchedule(
+            context = getApplication(),
+            policy = repository.preferencesState.value.connectivityPrivacy,
+            inputs = candidate
+        )
         showToast("آدرس سرور و توکن همگام‌سازی ابری به صورت رمزنگاری‌شده ذخیره شد.")
     }
 
     fun clearStoredOnlineSecrets() {
+        cloudSyncObserverJob?.cancel()
+        _isCloudSyncRunning.value = false
+        CloudBackupWorkScheduler.cancelAllCloudSyncWork(getApplication())
         repository.clearStoredOnlineSecrets()
         showToast("تمامی کلیدهای API و توکن‌های ذخیره‌شده به صورت ایمن پاک شدند.")
     }
@@ -1641,33 +1660,64 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        viewModelScope.launch {
+        val appCtx = getApplication<Application>()
+        val workId = CloudBackupWorkScheduler.enqueueOneTimeBackupSync(
+            context = appCtx,
+            wifiOnly = prefs.connectivityPrivacy.wifiOnlyForOnlineFeatures
+        )
+
+        cloudSyncObserverJob?.cancel()
+        cloudSyncObserverJob = viewModelScope.launch {
             _isCloudSyncRunning.value = true
             try {
-                val backupJson = repository.exportFullBackupJson()
-                val todayJalali = JalaliCalendarEngine.todayJalali()
-                val outcome = remoteCloudBackupSyncService.uploadEncryptedBackupPayload(
-                    inputs = prefs.onlineInputs,
-                    backupJson = backupJson,
-                    timestampJalali = todayJalali
-                )
-                if (outcome.success) {
-                    repository.updatePreferences { current ->
-                        current.copy(
-                            onlineInputs = current.onlineInputs.copy(
-                                lastCloudSyncJalali = todayJalali
-                            )
-                        )
+                WorkManager.getInstance(appCtx)
+                    .getWorkInfoByIdFlow(workId)
+                    .collect { info ->
+                        if (info == null) return@collect
+                        when (info.state) {
+                            WorkInfo.State.SUCCEEDED -> {
+                                val lastSync = info.outputData.getString(
+                                    CloudBackupWorkScheduler.OUT_LAST_SYNC_JALALI
+                                )
+                                if (!lastSync.isNullOrBlank()) {
+                                    repository.updatePreferences { current ->
+                                        current.copy(
+                                            onlineInputs = current.onlineInputs.copy(
+                                                lastCloudSyncJalali = lastSync
+                                            )
+                                        )
+                                    }
+                                }
+                                val msg = info.outputData.getString(
+                                    CloudBackupWorkScheduler.OUT_MESSAGE_FA
+                                ) ?: "پشتیبان کامل با موفقیت به سرور اختصاصی شما ارسال و همگام‌سازی شد."
+                                showToast(msg)
+                                _isCloudSyncRunning.value = false
+                                throw CancellationException("Cloud sync work finished")
+                            }
+
+                            WorkInfo.State.FAILED -> {
+                                val msg = info.outputData.getString(
+                                    CloudBackupWorkScheduler.OUT_MESSAGE_FA
+                                ) ?: "ارسال پشتیبان به سرور ابری ناموفق بود. آدرس سرور و اتصال را بررسی کنید."
+                                showToast(msg)
+                                _isCloudSyncRunning.value = false
+                                throw CancellationException("Cloud sync work failed")
+                            }
+
+                            WorkInfo.State.CANCELLED -> {
+                                _isCloudSyncRunning.value = false
+                                throw CancellationException("Cloud sync work cancelled")
+                            }
+
+                            else -> Unit
+                        }
                     }
-                }
-                showToast(outcome.messageFa)
-            } catch (e: TimeoutCancellationException) {
-                showToast("زمان اتصال به سرور همگام‌سازی به پایان رسید. آدرس سرور و اینترنت را بررسی کنید.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(AI_TIP_TAG, "Remote cloud backup sync failed", e)
-                showToast("ارسال پشتیبان به سرور ابری ناموفق بود. آدرس سرور و اتصال را بررسی کنید.")
+                Log.e(AI_TIP_TAG, "CloudBackupSyncWorker observation failed", e)
+                showToast("زمان‌بندی همگام‌سازی ابری با خطا مواجه شد.")
             } finally {
                 _isCloudSyncRunning.value = false
             }

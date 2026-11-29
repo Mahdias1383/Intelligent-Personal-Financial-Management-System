@@ -109,6 +109,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.graphics.Brush
 import com.example.core.CurrencyUnit
 import com.example.ui.TarazinoUiState
+import com.example.ui.animation.controllerScreenTransitionLayer
+import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.ui.components.CounterpartyMonogramAvatar
 import com.example.ui.components.FormattedMoneyText
 import com.example.ui.components.JalaliDateSelectorField
@@ -234,49 +236,30 @@ fun TreePortfolioScreen(
         else -> 0
     }
     val drillKey = "${searchQuery.isNotBlank()}_${drill.selectedCategory?.name}_${drill.selectedCounterpartyId}_${drill.selectedObligationId}"
+    val drillState = drillDepth to drillKey
     val animationController = com.example.ui.animation.LocalAnimationController.current
-    val drillTransitionAnim = remember(animationController) {
-        animationController.acquireFloatChannel(
-            channelKey = "tree_portfolio_drill",
-            initialValue = 1f
-        )
-    }
-    var previousDrillKey by remember { mutableStateOf(drillKey) }
-    var previousDrillDepth by remember { mutableStateOf(drillDepth) }
-    var drillSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(drillKey, animationController) {
-        if (drillKey != previousDrillKey) {
-            drillSlideDir = if (drillDepth >= previousDrillDepth) -1f else 1f
-            previousDrillKey = drillKey
-            previousDrillDepth = drillDepth
-            animationController.animateFloat(
-                animatable = drillTransitionAnim,
-                targetValue = 1f,
-                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
-                springSpec = animationController.floatSpringSpec,
-                snapFrom = 0f
-            )
-        }
-    }
+    val drillChannel = animationController.rememberScreenNavigationTransition(
+        targetState = drillState,
+        channelKey = com.example.ui.animation.AnimationController.CHANNEL_TREE_DRILL_NAV,
+        directionResolver = { prev, curr -> if (curr.first >= prev.first) -1 else 1 }
+    )
 
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val p = drillTransitionAnim.value
-                alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
-                translationX = (1f - p) * 34f * drillSlideDir
-                val s = 0.98f + (0.02f * p)
-                scaleX = s
-                scaleY = s
-            }
+            .controllerScreenTransitionLayer(
+                channel = drillChannel,
+                slideOffsetPx = 34f,
+                minAlpha = 0.35f,
+                minScale = 0.98f
+            )
             .testTag("tree_portfolio_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Sleek Floating Glass Search Bar & Contextual Quick Add + Dynamic Breadcrumb
-        item {
+        item(key = "tree_command_and_breadcrumb_bar", contentType = "header_bar") {
             val ext = LocalTarazinoColors.current
             Column(
                 modifier = Modifier
@@ -487,7 +470,7 @@ fun TreePortfolioScreen(
                     cpName.contains(q, ignoreCase = true)
             }
 
-            item {
+            item(key = "tree_search_summary_header", contentType = "section_header") {
                 Text(
                     text = "نتایج جستجو برای «$q» (${PersianCurrencyEngine.toPersianDigits((matchedCounterparties.size + matchedObligations.size).toString())} مورد)",
                     style = MaterialTheme.typography.titleSmall,
@@ -579,7 +562,7 @@ fun TreePortfolioScreen(
 
                     val obSubRecords = uiState.subRecords.filter { it.obligationId == ob.id }
 
-                    item {
+                    item(key = "tree_ob_header_${ob.id}", contentType = "detail_header") {
                         ObligationGranularHeaderCard(
                             obligation = ob,
                             counterparty = cp,
@@ -596,7 +579,7 @@ fun TreePortfolioScreen(
 
                     // Batch Multi-Installment Settlement Banner (تسویه گروهی چند قسط با هم)
                     if (unpaidIds.isNotEmpty()) {
-                        item {
+                        item(key = "tree_ob_batch_pay_${ob.id}", contentType = "action_card") {
                             val ext = LocalTarazinoColors.current
                             val selectedTotalToman = rawInstallments
                                 .filter { it.id in batchSelectionIds && it.statusEnum != InstallmentStatus.PAID }
@@ -731,7 +714,7 @@ fun TreePortfolioScreen(
 
                     // Running Ledger Sub-Records Section (if any exist)
                     if (obSubRecords.isNotEmpty()) {
-                        item {
+                        item(key = "tree_ob_subrecords_${ob.id}", contentType = "subrecords_card") {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(
@@ -795,7 +778,7 @@ fun TreePortfolioScreen(
                     }
 
                     // Clean Separated Segmented Filter + Sort Cycle Bar for Installments
-                    item {
+                    item(key = "tree_ob_inst_filter_bar_${ob.id}", contentType = "filter_bar") {
                         val ext = LocalTarazinoColors.current
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -950,7 +933,7 @@ fun TreePortfolioScreen(
                         }
                     }
 
-                    item {
+                    item(key = "tree_cp_header_${cp.id}", contentType = "detail_header") {
                         SubProviderDetailHubHeaderCard(
                             counterparty = cp,
                             obligationsCount = cpObligations.size,
@@ -968,7 +951,7 @@ fun TreePortfolioScreen(
                         )
                     }
 
-                    item {
+                    item(key = "tree_cp_obligations_header_${cp.id}", contentType = "section_header") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1005,7 +988,7 @@ fun TreePortfolioScreen(
                     }
 
                     if (sortedCpObligations.isEmpty()) {
-                        item {
+                        item(key = "tree_cp_empty_obligations_${cp.id}", contentType = "empty_state") {
                             Card(
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(
@@ -1074,7 +1057,7 @@ fun TreePortfolioScreen(
                     val cat = drill.selectedCategory
                     val subProviders = uiState.counterparties.filter { it.categoryEnum == cat }
 
-                    item {
+                    item(key = "tree_cat_header_${cat.name}", contentType = "detail_header") {
                         val catAccent = Color(cat.defaultColorHex)
                         TarazinoGlassCard(
                             cornerRadius = 22.dp,
@@ -1165,7 +1148,7 @@ fun TreePortfolioScreen(
                 // LEVEL 1 (ROOT): Executive 3-KPI Vault Strip + 2x2 Visual Bento Category Grid + Quick-Jump Deck
                 else -> {
                     // Executive 3-KPI Portfolio Vault Strip
-                    item {
+                    item(key = "tree_root_executive_kpi_strip", contentType = "hero_card") {
                         val totalObligationsCount = uiState.obligations.size
                         val unpaidInstCount = uiState.installments.count { it.statusEnum != InstallmentStatus.PAID }
                         val totalPayableAll = uiState.installments.sumOf { it.effectiveTotalToman }
@@ -1290,7 +1273,7 @@ fun TreePortfolioScreen(
                         }
                     }
 
-                    item {
+                    item(key = "tree_root_categories_header", contentType = "section_header") {
                         TarazinoSectionHeader(
                             title = "دسته‌بندی طرف‌های پرداخت",
                             subtitle = "دسته اصلی ← زیرمجموعه (اسنپ‌پی، بانک‌ها...) ← اقساط",
@@ -1344,7 +1327,7 @@ fun TreePortfolioScreen(
                     }
 
                     // Direct Branded Counterparty Quick-Jump Deck (اسنپ‌پی، دیجی‌پی، بانک مهر...)
-                    item {
+                    item(key = "tree_root_quick_jump_deck", contentType = "quick_jump_deck") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

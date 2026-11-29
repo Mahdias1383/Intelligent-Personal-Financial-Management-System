@@ -11,12 +11,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -30,6 +30,7 @@ import com.example.data.InstallmentEntity
 import com.example.data.InstallmentStatus
 import com.example.data.ObligationEntity
 import com.example.data.TarazinoDatabase
+import com.example.work.TarazinoWorkConstraints
 import java.util.concurrent.TimeUnit
 
 data class ShamsiDueAlertLine(
@@ -267,52 +268,62 @@ object ShamsiInstallmentNotificationManager {
         }
     }
 
+    fun buildPeriodicWorkRequest(): PeriodicWorkRequest {
+        // 12-hour interval with a 3-hour flex window lets Android JobScheduler and OEM
+        // power managers (such as Xiaomi MIUI/HyperOS) batch wakeups cleanly with system jobs.
+        return PeriodicWorkRequestBuilder<ShamsiInstallmentReminderWorker>(
+            TarazinoWorkConstraints.DEFAULT_PERIODIC_INTERVAL_HOURS,
+            TimeUnit.HOURS,
+            TarazinoWorkConstraints.DEFAULT_PERIODIC_FLEX_HOURS,
+            TimeUnit.HOURS
+        )
+            .setConstraints(TarazinoWorkConstraints.localBackgroundConstraints())
+            .setBackoffCriteria(
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_POLICY,
+                TarazinoWorkConstraints.PERIODIC_BACKOFF_DELAY_MINUTES,
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_TIME_UNIT
+            )
+            .build()
+    }
+
+    fun buildImmediateWorkRequest(): OneTimeWorkRequest {
+        return OneTimeWorkRequestBuilder<ShamsiInstallmentReminderWorker>()
+            .setConstraints(TarazinoWorkConstraints.localBackgroundConstraints())
+            .setBackoffCriteria(
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_POLICY,
+                TarazinoWorkConstraints.ONE_TIME_BACKOFF_DELAY_MINUTES,
+                TarazinoWorkConstraints.DEFAULT_BACKOFF_TIME_UNIT
+            )
+            .build()
+    }
+
     fun ensureChannelAndSchedulePeriodicWork(context: Context) {
         runCatching {
             ensureNotificationChannel(context)
             GoalThresholdNotificationManager.ensureNotificationChannel(context)
-            if (!isBackgroundReminderEnabled(context)) return
+            if (!isBackgroundReminderEnabled(context)) {
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(PERIODIC_WORK_NAME)
+                return
+            }
 
-            val systemFriendlyConstraints = Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
-                .setRequiresStorageNotLow(true)
-                .build()
-
-            // 12-hour interval with a 3-hour flex window lets Android JobScheduler and OEM
-            // power managers (such as Xiaomi MIUI/HyperOS) batch wakeups cleanly with system jobs.
-            val periodicRequest = PeriodicWorkRequestBuilder<ShamsiInstallmentReminderWorker>(
-                12,
-                TimeUnit.HOURS,
-                3,
-                TimeUnit.HOURS
-            )
-                .setConstraints(systemFriendlyConstraints)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-                .build()
-
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
-                periodicRequest
+                buildPeriodicWorkRequest()
             )
         }
     }
 
     fun triggerImmediateWorkerCheck(context: Context) {
-        ensureNotificationChannel(context)
-        GoalThresholdNotificationManager.ensureNotificationChannel(context)
-        val constraints = Constraints.Builder()
-            .setRequiresStorageNotLow(true)
-            .build()
-        val oneTimeRequest = OneTimeWorkRequestBuilder<ShamsiInstallmentReminderWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            IMMEDIATE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            oneTimeRequest
-        )
+        runCatching {
+            ensureNotificationChannel(context)
+            GoalThresholdNotificationManager.ensureNotificationChannel(context)
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                buildImmediateWorkRequest()
+            )
+        }
     }
 
     suspend fun evaluateFromDatabase(context: Context): ShamsiDueNotificationSummary {

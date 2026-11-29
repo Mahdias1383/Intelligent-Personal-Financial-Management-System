@@ -473,9 +473,10 @@ fun StepByStepObligationWizardModal(
                     }
                 }
 
-                // Animated Wizard Step Body powered by Animatable + spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                // Animated Wizard Step Body powered by AnimationController + spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
                 TarazinoSpringScreenTransition(
                     targetState = currentStep,
+                    channelKey = com.example.ui.animation.AnimationController.CHANNEL_WIZARD_STEP_NAV,
                     slideOffsetPx = 34f,
                     directionResolver = { prev, curr -> if (curr >= prev) -1 else 1 },
                     modifier = Modifier
@@ -891,7 +892,7 @@ private fun WizardStep1CategoryAndProvider(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Select Parent Category (2x2 Tactile Bento Cards)
-        item {
+        item(key = "wizard_step1_parent_category", contentType = "wizard_card") {
             Text(
                 text = "۱. انتخاب دسته اصلی",
                 style = MaterialTheme.typography.titleSmall,
@@ -949,7 +950,7 @@ private fun WizardStep1CategoryAndProvider(
         }
 
         // 2. Select or Create Sub-Category Provider with Branded Monogram Pills
-        item {
+        item(key = "wizard_step1_sub_provider", contentType = "wizard_card") {
             TarazinoGlassCard(cornerRadius = 22.dp) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -1100,7 +1101,7 @@ private fun WizardStep1CategoryAndProvider(
         }
 
         // 3. Obligation Title, Type & Priority (Sliding Segmented Controls)
-        item {
+        item(key = "wizard_step1_obligation_meta", contentType = "wizard_card") {
             TarazinoGlassCard(cornerRadius = 22.dp) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1246,7 +1247,7 @@ private fun WizardStep2AmountAndTemplate(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "wizard_step2_amount_inputs", contentType = "wizard_card") {
             TarazinoGlassCard(cornerRadius = 22.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     MoneyInputField(
@@ -1291,7 +1292,7 @@ private fun WizardStep2AmountAndTemplate(
             }
         }
 
-        item {
+        item(key = "wizard_step2_schedule_params", contentType = "wizard_card") {
             TarazinoGlassCard(cornerRadius = 22.dp) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1443,7 +1444,7 @@ private fun WizardStep3GranularInstallmentTable(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Summary & Quick Table Controls Card
-        item {
+        item(key = "wizard_step3_summary_controls", contentType = "wizard_card") {
             TarazinoGlassCard(
                 cornerRadius = 22.dp,
                 accentBorderColor = if (diffToman == 0L) ext.positive else ext.warning

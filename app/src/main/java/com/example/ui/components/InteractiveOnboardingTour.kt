@@ -1,20 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -361,6 +346,8 @@ fun InteractiveOnboardingTourOverlay(
         // 3. Single Unified Theme-Adaptive Coach-Mark Card (Dynamic height cap + safe insets)
         TarazinoSpringScreenTransition(
             targetState = step,
+            channelKey = com.example.ui.animation.AnimationController.CHANNEL_TOUR_STEP_NAV,
+            directionResolver = { prev, curr -> if (curr.stepIndex >= prev.stepIndex) -1 else 1 },
             modifier = Modifier
                 .fillMaxWidth()
                 .then(

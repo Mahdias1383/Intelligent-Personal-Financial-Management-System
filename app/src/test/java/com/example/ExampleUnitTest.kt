@@ -114,10 +114,137 @@ class ExampleUnitTest {
         assertTrue(ch1 === ch2)
         assertEquals(1f, ch1.value, 0.0001f)
 
+        val navCh1 = controller.acquireNavigationChannel(
+            com.example.ui.animation.AnimationController.CHANNEL_MAIN_TAB_NAV
+        )
+        val navCh2 = controller.acquireNavigationChannel(
+            com.example.ui.animation.AnimationController.CHANNEL_MAIN_TAB_NAV
+        )
+        assertTrue(navCh1 === navCh2)
+        assertEquals(1f, navCh1.progress.value, 0.0001f)
+
+        val tabSelActive = controller.acquireTabSelectionChannel("DASHBOARD", initialSelected = true)
+        val tabSelActiveReused = controller.acquireTabSelectionChannel("DASHBOARD", initialSelected = false)
+        assertTrue(tabSelActive === tabSelActiveReused)
+        assertEquals(1f, tabSelActive.value, 0.0001f)
+
+        val tabSelInactive = controller.acquireTabSelectionChannel("INTELLIGENCE", initialSelected = false)
+        assertEquals(0f, tabSelInactive.value, 0.0001f)
+
         val reducedController = com.example.ui.animation.AnimationController(
             initialReducedMotion = true
         )
         assertTrue(!reducedController.shouldAnimate(com.example.ui.animation.AnimationPriority.PRIMARY))
         assertTrue(!reducedController.shouldAnimate(com.example.ui.animation.AnimationPriority.SECONDARY))
+
+        kotlinx.coroutines.runBlocking {
+            reducedController.triggerScreenTransition(
+                channelKey = com.example.ui.animation.AnimationController.CHANNEL_TREE_DRILL_NAV,
+                direction = 1,
+                snapFrom = 0f,
+                targetValue = 1f
+            )
+            val reducedNav = reducedController.acquireNavigationChannel(
+                com.example.ui.animation.AnimationController.CHANNEL_TREE_DRILL_NAV
+            )
+            assertEquals(1f, reducedNav.progress.value, 0.0001f)
+            assertEquals(1f, reducedNav.slideDirection, 0.0001f)
+
+            reducedController.animateOverlayTransition(
+                channelKey = com.example.ui.animation.AnimationController.CHANNEL_OVERLAY_CONNECTIVITY,
+                visible = true
+            )
+            assertEquals(
+                1f,
+                reducedController.acquireFloatChannel(
+                    com.example.ui.animation.AnimationController.CHANNEL_OVERLAY_CONNECTIVITY
+                ).value,
+                0.0001f
+            )
+            reducedController.animateOverlayTransition(
+                channelKey = com.example.ui.animation.AnimationController.CHANNEL_OVERLAY_CONNECTIVITY,
+                visible = false
+            )
+            assertEquals(
+                0f,
+                reducedController.acquireFloatChannel(
+                    com.example.ui.animation.AnimationController.CHANNEL_OVERLAY_CONNECTIVITY
+                ).value,
+                0.0001f
+            )
+        }
+    }
+
+    @Test
+    fun verifyAllBackgroundWorkManagerConstraints() {
+        val localConstraints = com.example.work.TarazinoWorkConstraints.localBackgroundConstraints()
+        assertTrue(localConstraints.requiresBatteryNotLow())
+        assertTrue(localConstraints.requiresStorageNotLow())
+
+        val connectedConstraints =
+            com.example.work.TarazinoWorkConstraints.networkBackgroundConstraints(wifiOnly = false)
+        assertTrue(connectedConstraints.requiresBatteryNotLow())
+        assertTrue(connectedConstraints.requiresStorageNotLow())
+        assertEquals(androidx.work.NetworkType.CONNECTED, connectedConstraints.requiredNetworkType)
+
+        val wifiConstraints =
+            com.example.work.TarazinoWorkConstraints.networkBackgroundConstraints(wifiOnly = true)
+        assertTrue(wifiConstraints.requiresBatteryNotLow())
+        assertTrue(wifiConstraints.requiresStorageNotLow())
+        assertEquals(androidx.work.NetworkType.UNMETERED, wifiConstraints.requiredNetworkType)
+
+        // Verify every WorkRequest builder across notifications, widgets, and cloud backup
+        val shamsiPeriodic =
+            com.example.notification.ShamsiInstallmentNotificationManager.buildPeriodicWorkRequest()
+        assertTrue(shamsiPeriodic.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(shamsiPeriodic.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, shamsiPeriodic.workSpec.backoffPolicy)
+
+        val shamsiImmediate =
+            com.example.notification.ShamsiInstallmentNotificationManager.buildImmediateWorkRequest()
+        assertTrue(shamsiImmediate.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(shamsiImmediate.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, shamsiImmediate.workSpec.backoffPolicy)
+
+        val goalPeriodic =
+            com.example.notification.GoalThresholdNotificationManager.buildPeriodicWorkRequest()
+        assertTrue(goalPeriodic.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(goalPeriodic.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, goalPeriodic.workSpec.backoffPolicy)
+
+        val goalImmediate =
+            com.example.notification.GoalThresholdNotificationManager.buildImmediateWorkRequest()
+        assertTrue(goalImmediate.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(goalImmediate.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, goalImmediate.workSpec.backoffPolicy)
+
+        val widgetSync =
+            com.example.widget.TarazinoQuickLogWidgetProvider.buildWidgetSyncWorkRequest(
+                action = com.example.widget.TarazinoQuickLogWidgetProvider.ACTION_QUICK_PAY_NEXT_INSTALLMENT,
+                installmentId = 42L
+            )
+        assertTrue(widgetSync.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(widgetSync.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, widgetSync.workSpec.backoffPolicy)
+
+        val cloudOneTime =
+            com.example.work.CloudBackupWorkScheduler.buildOneTimeWorkRequest(wifiOnly = false)
+        assertTrue(cloudOneTime.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(cloudOneTime.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(
+            androidx.work.NetworkType.CONNECTED,
+            cloudOneTime.workSpec.constraints.requiredNetworkType
+        )
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, cloudOneTime.workSpec.backoffPolicy)
+
+        val cloudPeriodicWifi =
+            com.example.work.CloudBackupWorkScheduler.buildPeriodicWorkRequest(wifiOnly = true)
+        assertTrue(cloudPeriodicWifi.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(cloudPeriodicWifi.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(
+            androidx.work.NetworkType.UNMETERED,
+            cloudPeriodicWifi.workSpec.constraints.requiredNetworkType
+        )
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, cloudPeriodicWifi.workSpec.backoffPolicy)
     }
 }

@@ -10,12 +10,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import com.example.ui.animation.LocalAnimationController
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -540,18 +535,12 @@ private fun ScannerViewfinderOverlay(
     goldColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ScannerLaserSweep")
-    val sweepProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "LaserLineY"
-    )
+    // Reuse the single lifecycle-aware foreground ambient clock from AnimationController
+    // strictly inside Canvas draw scope (zero recompositions & auto-paused in background).
+    val pulseState = LocalAnimationController.current.sharedPulseProgress
 
     Canvas(modifier = modifier) {
+        val sweepProgress = pulseState.value
         val frameWidth = size.width * 0.84f
         val frameHeight = size.height * 0.54f
         val left = (size.width - frameWidth) / 2f

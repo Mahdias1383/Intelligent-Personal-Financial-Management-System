@@ -570,7 +570,8 @@ fun FinancialHealthRadarChartCard(
 
             // 5. Focused Axis Spotlight Card OR Executive Radar Summary Banner
             TarazinoSpringScreenTransition(
-                targetState = focusedAxis
+                targetState = focusedAxis,
+                channelKey = "nav_radar_focused_axis"
             ) { selectedAxis ->
                 if (selectedAxis != null) {
                     FocusedRadarAxisDetailBanner(

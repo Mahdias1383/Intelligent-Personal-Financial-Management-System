@@ -72,6 +72,11 @@ import com.example.data.ObligationCategory
 import com.example.data.ObligationEntity
 import com.example.data.TarazinoDatabase
 import com.example.data.TarazinoRepository
+import com.example.ui.animation.AnimationController
+import com.example.ui.animation.LocalAnimationController
+import com.example.ui.animation.controllerOverlayTransitionLayer
+import com.example.ui.animation.controllerScreenTransitionLayer
+import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.ui.theme.LocalTarazinoColors
 import com.example.ui.theme.TarazinoTheme
 import kotlinx.coroutines.Dispatchers
@@ -200,22 +205,23 @@ private fun QuickLogOverlaySheet(
         normalized.toLongOrNull() ?: 0L
     }
 
-    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val animationController = LocalAnimationController.current
     val enterAnim = remember(animationController) {
         animationController.acquireFloatChannel(
-            channelKey = "quick_log_enter",
+            channelKey = AnimationController.CHANNEL_WIDGET_SHEET_ENTRANCE,
             initialValue = 0f
         )
     }
     LaunchedEffect(animationController) {
-        animationController.animateFloat(
-            animatable = enterAnim,
-            targetValue = 1f,
-            priority = com.example.ui.animation.AnimationPriority.PRIMARY,
-            springSpec = animationController.floatSpringSpec,
-            snapFrom = 0f
+        animationController.animateModalEntrance(
+            channelKey = AnimationController.CHANNEL_WIDGET_SHEET_ENTRANCE
         )
     }
+    val modeChannel = animationController.rememberScreenNavigationTransition(
+        targetState = mode,
+        channelKey = AnimationController.CHANNEL_WIDGET_MODE_NAV,
+        directionResolver = { prev, curr -> if (curr.ordinal >= prev.ordinal) -1 else 1 }
+    )
 
     Box(
         modifier = Modifier
@@ -233,14 +239,11 @@ private fun QuickLogOverlaySheet(
             shadowElevation = 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    val p = enterAnim.value.coerceIn(0f, 1.08f)
-                    alpha = p.coerceIn(0f, 1f)
-                    translationY = (1f - p) * 28f
-                    val s = 0.94f + (0.06f * p)
-                    scaleX = s
-                    scaleY = s
-                }
+                .controllerOverlayTransitionLayer(
+                    progressAnim = enterAnim,
+                    slideOffsetPx = 28f,
+                    minScale = 0.94f
+                )
                 .clickable(enabled = false) {}
                 .testTag("widget_quick_log_overlay_card")
         ) {
@@ -369,7 +372,15 @@ private fun QuickLogOverlaySheet(
 
                 if (mode == WidgetQuickLogMode.EXPENSE) {
                     item(key = "widget_expense_fields") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.controllerScreenTransitionLayer(
+                            channel = modeChannel,
+                            slideOffsetPx = 24f,
+                            minAlpha = 0.2f,
+                            minScale = 0.98f
+                        )
+                    ) {
                     // Expense Title + Quick Preset Chips
                     OutlinedTextField(
                         value = expenseTitle,
@@ -455,7 +466,14 @@ private fun QuickLogOverlaySheet(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = tealAccent.copy(alpha = 0.12f),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .controllerScreenTransitionLayer(
+                                    channel = modeChannel,
+                                    slideOffsetPx = 24f,
+                                    minAlpha = 0.2f,
+                                    minScale = 0.98f
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),

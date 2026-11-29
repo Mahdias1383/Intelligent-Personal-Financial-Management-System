@@ -149,7 +149,7 @@ fun IntelligenceScreen(
         // 1. MONTHLY BUDGET PLANNER & SAFE NEW INSTALLMENT CAPACITY
         // =========================================================================
         uiState.dtiHealthReport?.let { dti ->
-            item {
+            item(key = "intel_dti_health_card", contentType = "intel_hero_card") {
                 val hasCapacity = dti.safeNewInstallmentCapacityToman > 0L
                 val capAccent = if (hasCapacity) ext.positive else ext.danger
                 val statusColor = Color(dti.statusColorHex)
@@ -479,7 +479,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 1A. D3 FINANCIAL HEALTH RADAR (DEBT CATEGORIES & MONTHLY BUDGET CAPACITY IMPACT)
         // =========================================================================
-        item {
+        item(key = "intel_radar_chart_card", contentType = "intel_chart_card") {
             com.example.ui.components.TarazinoStaggeredReveal(index = 1) {
                 FinancialHealthRadarChartCard(
                     obligations = uiState.obligations,
@@ -497,7 +497,7 @@ fun IntelligenceScreen(
         // 1B. MACHINE LEARNING FINANCIAL HEALTH FORECASTING & DEFICIT WARNINGS
         // =========================================================================
         uiState.mlForecastReport?.let { mlReport ->
-            item {
+            item(key = "intel_ml_forecast_card", contentType = "intel_chart_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
                     MlFinancialForecastSection(
                         baselineReport = mlReport,
@@ -515,7 +515,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 1.9. RECURRING MONTHLY INCOME & NON-LOAN EXPENSE TRACKER (Holistic Financial Health)
         // =========================================================================
-        item {
+        item(key = "intel_recurring_cashflow_card", contentType = "intel_section_card") {
             com.example.ui.components.TarazinoStaggeredReveal(index = 3) {
                 RecurringCashflowHealthSection(
                     currencyUnit = unit,
@@ -537,7 +537,7 @@ fun IntelligenceScreen(
         // 2. INTERACTIVE PERSIAN (SHAMSI) INSTALLMENT INTENSITY CALENDAR HEATMAP
         //    (5-Tier Thermal Heat Scale, High-Pressure Period Detection & Decade Strips)
         // =========================================================================
-        item {
+        item(key = "intel_shamsi_heatmap_card", contentType = "intel_chart_card") {
             com.example.ui.components.TarazinoStaggeredReveal(index = 4) {
                 PersianInstallmentHeatmapSection(
                     heatmapYear = uiState.heatmapYear,
@@ -558,7 +558,7 @@ fun IntelligenceScreen(
         // 3. INTERACTIVE DIRECT-TAP 12-MONTH FORWARD INSTALLMENT LOAD BAR CHART
         // =========================================================================
         if (uiState.forward12MonthBars.isNotEmpty()) {
-            item {
+            item(key = "intel_forward_12m_bars_card", contentType = "intel_chart_card") {
                 val safeBarIdx = selectedForwardBarIndex.coerceIn(0, uiState.forward12MonthBars.lastIndex)
                 val focusedBar = uiState.forward12MonthBars[safeBarIdx]
 
@@ -808,7 +808,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 4. INTERACTIVE SLIDER-BASED DEBT-FREE ACCELERATOR & STRATEGY COMPARISON
         // =========================================================================
-        item {
+        item(key = "intel_debt_free_accelerator_card", contentType = "intel_simulator_card") {
             DebtFreeAcceleratorSliderCard(
                 obligations = uiState.obligations,
                 installments = uiState.installments,
@@ -821,7 +821,7 @@ fun IntelligenceScreen(
         }
 
         uiState.payoffSimulation?.let { sim ->
-            item {
+            item(key = "intel_payoff_simulator_card", contentType = "intel_simulator_card") {
                 TarazinoGlassCard(
                     modifier = Modifier.testTag("intel_payoff_simulator_card")
                 ) {
@@ -930,6 +930,7 @@ fun IntelligenceScreen(
 
                         com.example.ui.components.TarazinoSpringScreenTransition(
                             targetState = selectedStrategyTab,
+                            channelKey = "nav_intelligence_strategy_tab",
                             slideOffsetPx = 22f,
                             directionResolver = { prev, curr -> if (curr >= prev) -1 else 1 }
                         ) { activeTab ->
@@ -1013,7 +1014,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 5. DEDICATED DEBT SNOWBALL CALCULATOR MODULE (ماشین‌حساب استراتژی گلوله برفی)
         // =========================================================================
-        item {
+        item(key = "intel_snowball_calculator_card", contentType = "intel_simulator_card") {
             DebtSnowballCalculatorSection(
                 obligations = uiState.obligations,
                 installments = uiState.installments,
@@ -1027,7 +1028,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 6. DEBT CONSOLIDATION SIMULATOR (شبیه‌ساز تجمیع بدهی‌ها با وام کم‌بهره)
         // =========================================================================
-        item {
+        item(key = "intel_consolidation_simulator_card", contentType = "intel_simulator_card") {
             DebtConsolidationSimulatorSection(
                 obligations = uiState.obligations,
                 installments = uiState.installments,
@@ -1041,7 +1042,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 7. SHAMSI DEBT AMORTIZATION CALCULATOR (ماشین‌حساب استهلاک وام و اقساط شمسی)
         // =========================================================================
-        item {
+        item(key = "intel_amortization_calculator_card", contentType = "intel_simulator_card") {
             DebtAmortizationCalculatorSection(
                 currencyUnit = unit,
                 privacyMasked = masked
@@ -1051,7 +1052,7 @@ fun IntelligenceScreen(
         // =========================================================================
         // 7. OFFLINE MULTI-CURRENCY DEBT CONVERTER & TRACKER (مبدل آفلاین ارز و بدهی چندارزی)
         // =========================================================================
-        item {
+        item(key = "intel_fx_debt_converter_card", contentType = "intel_simulator_card") {
             OfflineCurrencyDebtConverterSection(
                 currencyUnit = unit,
                 privacyMasked = masked,

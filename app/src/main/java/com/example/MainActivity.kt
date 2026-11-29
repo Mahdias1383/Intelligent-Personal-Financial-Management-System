@@ -86,6 +86,8 @@ import com.example.export.ReportExportEngine
 import com.example.ui.TarazinoNavTab
 import com.example.ui.TarazinoUiState
 import com.example.ui.TarazinoViewModel
+import com.example.ui.animation.AnimationController
+import com.example.ui.animation.AnimationPriority
 import com.example.ui.animation.LocalAnimationController
 import com.example.data.InstallmentStatus
 import com.example.ui.components.A4ReportPreviewModal
@@ -116,7 +118,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import com.example.ai.configureAppCheck
+import com.example.notification.GoalThresholdNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
+import com.example.work.CloudBackupWorkScheduler
 
 private data class NavBarDestination(
     val tab: TarazinoNavTab,
@@ -141,6 +145,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
                 }
             }
 
@@ -180,6 +186,7 @@ fun TarazinoAppRoot(
     ) { granted ->
         if (granted) {
             ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
         }
     }
     LaunchedEffect(Unit) {
@@ -378,6 +385,7 @@ fun TarazinoAppRoot(
                                     ) {
                                         com.example.ui.components.TarazinoSpringScreenTransition(
                                             targetState = isDarkNow,
+                                            channelKey = AnimationController.CHANNEL_THEME_ICON_NAV,
                                             slideOffsetPx = 10f
                                         ) { darkActive ->
                                             Icon(
@@ -623,7 +631,8 @@ fun TarazinoAppRoot(
                 ) {
                     // Celebratory Banner on Installment Settlement
                     com.example.ui.components.TarazinoSpringVisibility(
-                        visible = uiState.celebrationMessageFa != null
+                        visible = uiState.celebrationMessageFa != null,
+                        channelKey = AnimationController.CHANNEL_BANNER_CELEBRATION
                     ) {
                         uiState.celebrationMessageFa?.let { msg ->
                             Surface(
@@ -683,7 +692,8 @@ fun TarazinoAppRoot(
 
                     // Toast Feedback Banner
                     com.example.ui.components.TarazinoSpringVisibility(
-                        visible = uiState.toastMessageFa != null
+                        visible = uiState.toastMessageFa != null,
+                        channelKey = AnimationController.CHANNEL_BANNER_TOAST
                     ) {
                         uiState.toastMessageFa?.let { toast ->
                             Surface(
@@ -710,10 +720,11 @@ fun TarazinoAppRoot(
                         }
                     }
 
-                    // Active Tab Screen Content powered by Animatable + spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                    // Active Tab Screen Content powered by centralized AnimationController + spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
                     Box(modifier = Modifier.weight(1f)) {
                         com.example.ui.components.TarazinoSpringScreenTransition(
                             targetState = uiState.activeTab,
+                            channelKey = AnimationController.CHANNEL_MAIN_TAB_NAV,
                             slideOffsetPx = 38f,
                             directionResolver = { prev, curr -> if (curr.ordinal >= prev.ordinal) -1 else 1 },
                             modifier = Modifier.fillMaxSize()
@@ -943,8 +954,12 @@ fun TarazinoAppRoot(
                 )
             }
 
-            // Interactive Graphical Spotlight Onboarding Tour Overlay (First Launch & On-Demand)
-            if (uiState.isTourActive && !uiState.isVaultLocked) {
+            // Interactive Graphical Spotlight Onboarding Tour Overlay coordinated by AnimationController
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isTourActive && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_ONBOARDING_TOUR,
+                slideOffsetPx = 24f
+            ) {
                 InteractiveOnboardingTourOverlay(
                     steps = viewModel.guidedTourSteps,
                     currentStepIndex = uiState.currentTourStepIndex,
@@ -959,9 +974,10 @@ fun TarazinoAppRoot(
                 TarazinoCelebrationConfettiBurst(triggerKey = msg)
             }
 
-            // Centralized Connectivity & Privacy Control Center Full-Screen Overlay (Animatable + fluid spring)
+            // Centralized Connectivity & Privacy Control Center Full-Screen Overlay (AnimationController + fluid spring)
             com.example.ui.components.TarazinoSpringOverlayTransition(
-                visible = uiState.isConnectivityPrivacyOpen && !uiState.isVaultLocked
+                visible = uiState.isConnectivityPrivacyOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_CONNECTIVITY
             ) {
                 ConnectivityPrivacyScreen(
                     policy = uiState.preferences.connectivityPrivacy,
@@ -985,9 +1001,10 @@ fun TarazinoAppRoot(
                 )
             }
 
-            // Security Vault Lock Gate Overlay (Animatable + fluid spring)
+            // Security Vault Lock Gate Overlay (AnimationController + fluid spring)
             com.example.ui.components.TarazinoSpringOverlayTransition(
                 visible = uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_SECURITY_LOCK,
                 slideOffsetPx = 28f
             ) {
                 SecurityLockOverlay(
@@ -1011,19 +1028,25 @@ private fun DockTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = com.example.ui.components.rememberSpringColorAnimatable(
-        targetColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        springSpec = com.example.ui.components.TarazinoMotionSpecs.colorMorphSpring()
-    ).value
-    val pillBg = com.example.ui.components.rememberSpringColorAnimatable(
-        targetColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
-        springSpec = com.example.ui.components.TarazinoMotionSpecs.colorMorphSpring()
-    ).value
-    val selectionAnim = com.example.ui.components.rememberSpringFloatAnimatable(
-        targetValue = if (selected) 1f else 0f,
-        initialValue = if (selected) 1f else 0f,
-        springSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
-    )
+    val controller = LocalAnimationController.current
+    val selectionAnim = remember(controller, dest.tab) {
+        controller.acquireTabSelectionChannel(
+            tabKey = dest.tab.name,
+            initialSelected = selected
+        )
+    }
+    LaunchedEffect(selected, controller, dest.tab) {
+        controller.animateFloat(
+            animatable = selectionAnim,
+            targetValue = if (selected) 1f else 0f,
+            priority = AnimationPriority.PRIMARY,
+            springSpec = controller.floatSpringSpec
+        )
+    }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val contentColor = if (selected) primaryColor else inactiveColor
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1031,7 +1054,18 @@ private fun DockTabItem(
         modifier = modifier
             .height(50.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(pillBg)
+            .drawWithCache {
+                val corner = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx(), 18.dp.toPx())
+                onDrawBehind {
+                    val p = selectionAnim.value.coerceIn(0f, 1f)
+                    if (p > 0.01f) {
+                        drawRoundRect(
+                            color = primaryColor.copy(alpha = 0.14f * p),
+                            cornerRadius = corner
+                        )
+                    }
+                }
+            }
             .tarazinoPressScale(scaleDown = 0.92f, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 3.dp)
             .testTag("bottom_nav_${dest.tab.name.lowercase()}")

@@ -245,7 +245,9 @@ fun LoanContractScannerModal(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 TarazinoSpringScreenTransition(
-                    targetState = stage
+                    targetState = stage,
+                    channelKey = com.example.ui.animation.AnimationController.CHANNEL_SCANNER_STEP_NAV,
+                    directionResolver = { prev, curr -> if (curr.ordinal >= prev.ordinal) -1 else 1 }
                 ) { activeStage ->
                     when (activeStage) {
                         ScannerModalStage.CAMERA_CAPTURE -> {

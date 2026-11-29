@@ -18,6 +18,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -26,7 +27,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
@@ -60,17 +63,33 @@ enum class AnimationPriority {
 }
 
 /**
+ * Reusable screen/navigation transition channel managed by [AnimationController].
+ *
+ * Read [progress.value] and [slideDirection] strictly inside [graphicsLayer] or draw-phase
+ * scopes to guarantee zero recomposition overhead during transitions.
+ */
+@Stable
+class ScreenNavigationChannel internal constructor(
+    val channelKey: String,
+    val progress: Animatable<Float, AnimationVector1D>
+) {
+    var slideDirection: Float by mutableFloatStateOf(-1f)
+        internal set
+}
+
+/**
  * Central, shared animation coordinator for Tarazino.
  *
  * Responsibilities:
  * 1. **Unified Spring Physics**: Provides cached, zero-allocation [SpringSpec] instances configured
  *    strictly with `stiffness = Spring.StiffnessLow` and `dampingRatio = Spring.DampingRatioMediumBouncy`,
  *    with explicit `visibilityThreshold` cutoffs to eliminate tail-frame CPU work.
- * 2. **Concurrency Budgeting**: Tracks live running [Animatable] coroutines via [activeSpringCount]
+ * 2. **Screen & Navigation Transition Coordination**: Pools named [ScreenNavigationChannel] and
+ *    [Animatable] instances across tabs, hierarchical drill-downs, wizard steps, modals, and
+ *    full-screen overlays so navigation never churns animation objects or spawns competing springs.
+ * 3. **Concurrency Budgeting**: Tracks live running [Animatable] coroutines via [activeSpringCount]
  *    and gracefully snaps [AnimationPriority.SECONDARY] animations when [maxConcurrentSprings] is
  *    reached so tab switches or dense screens never cause CPU spikes.
- * 3. **Shared Named Channels**: Reuses [Animatable] instances across screen transitions, tabs, and
- *    overlays via [acquireFloatChannel], avoiding redundant per-transition object churn.
  * 4. **Single Lifecycle-Aware Ambient Clock**: Consolidates pulse, halo rotation, and wave phase
  *    into one shared foreground-only ticker that pauses automatically on `ON_PAUSE`/`ON_STOP`.
  */
@@ -84,6 +103,7 @@ class AnimationController(
     val activeSpringCount: StateFlow<Int> = _activeSpringCount.asStateFlow()
 
     private val floatChannels = ConcurrentHashMap<String, Animatable<Float, AnimationVector1D>>()
+    private val navigationChannels = ConcurrentHashMap<String, ScreenNavigationChannel>()
 
     var isReducedMotion: Boolean by mutableStateOf(initialReducedMotion)
         internal set
@@ -137,10 +157,98 @@ class AnimationController(
     }
 
     /**
+     * Acquires or reuses a named [ScreenNavigationChannel] for screen-level tab switches,
+     * hierarchical drill-downs, wizard steps, or section transitions.
+     */
+    fun acquireNavigationChannel(
+        channelKey: String,
+        initialValue: Float = 1f
+    ): ScreenNavigationChannel {
+        return navigationChannels.getOrPut(channelKey) {
+            ScreenNavigationChannel(
+                channelKey = channelKey,
+                progress = acquireFloatChannel(channelKey, initialValue = initialValue)
+            )
+        }
+    }
+
+    /**
+     * Acquires or reuses a shared selection progress channel (`0f` unselected, `1f` selected)
+     * for bottom navigation dock items and top-level segmented navigation controls.
+     */
+    fun acquireTabSelectionChannel(
+        tabKey: String,
+        initialSelected: Boolean
+    ): Animatable<Float, AnimationVector1D> {
+        return acquireFloatChannel(
+            channelKey = "tab_sel_$tabKey",
+            initialValue = if (initialSelected) 1f else 0f
+        )
+    }
+
+    /**
      * Releases a named channel when its owning feature is permanently disposed.
      */
     fun releaseFloatChannel(channelKey: String) {
         floatChannels.remove(channelKey)
+        navigationChannels.remove(channelKey)
+    }
+
+    /**
+     * Runs a screen-level navigation transition on the shared [ScreenNavigationChannel] using
+     * `spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy)`.
+     */
+    suspend fun triggerScreenTransition(
+        channelKey: String,
+        direction: Int = -1,
+        snapFrom: Float = 0f,
+        targetValue: Float = 1f
+    ) {
+        val channel = acquireNavigationChannel(channelKey, initialValue = targetValue)
+        channel.slideDirection = if (direction >= 0) 1f else -1f
+        animateFloat(
+            animatable = channel.progress,
+            targetValue = targetValue,
+            priority = AnimationPriority.PRIMARY,
+            springSpec = floatSpringSpec,
+            snapFrom = snapFrom
+        )
+    }
+
+    /**
+     * Drives a full-screen overlay or conditional screen banner (`0f <-> 1f`) on a shared channel
+     * using `spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy)`.
+     */
+    suspend fun animateOverlayTransition(
+        channelKey: String,
+        visible: Boolean
+    ) {
+        val anim = acquireFloatChannel(
+            channelKey = channelKey,
+            initialValue = if (visible) 1f else 0f
+        )
+        animateFloat(
+            animatable = anim,
+            targetValue = if (visible) 1f else 0f,
+            priority = AnimationPriority.PRIMARY,
+            springSpec = floatSpringSpec
+        )
+    }
+
+    /**
+     * Drives a modal/dialog entrance (`0f -> 1f`) on a shared controller channel.
+     */
+    suspend fun animateModalEntrance(
+        channelKey: String = CHANNEL_DIALOG_ENTRANCE
+    ) {
+        val anim = acquireFloatChannel(channelKey = channelKey, initialValue = 0f)
+        animateFloat(
+            animatable = anim,
+            targetValue = 1f,
+            priority = AnimationPriority.PRIMARY,
+            springSpec = floatSpringSpec,
+            snapFrom = 0f
+        )
     }
 
     /**
@@ -220,10 +328,29 @@ class AnimationController(
      */
     fun clearChannels() {
         floatChannels.clear()
+        navigationChannels.clear()
     }
 
     companion object {
         const val DEFAULT_MAX_CONCURRENT_SPRINGS = 6
+
+        // Canonical screen-level & navigation channel keys
+        const val CHANNEL_MAIN_TAB_NAV = "nav_main_tab"
+        const val CHANNEL_THEME_ICON_NAV = "nav_theme_icon"
+        const val CHANNEL_DASHBOARD_SUBTAB_NAV = "nav_dashboard_subtab"
+        const val CHANNEL_TREE_DRILL_NAV = "nav_tree_portfolio_drill"
+        const val CHANNEL_REPORTS_SECTION_NAV = "nav_reports_section"
+        const val CHANNEL_WIZARD_STEP_NAV = "nav_wizard_step"
+        const val CHANNEL_SCANNER_STEP_NAV = "nav_scanner_step"
+        const val CHANNEL_TOUR_STEP_NAV = "nav_tour_step"
+        const val CHANNEL_WIDGET_MODE_NAV = "nav_widget_mode"
+        const val CHANNEL_WIDGET_SHEET_ENTRANCE = "nav_widget_sheet_entrance"
+        const val CHANNEL_OVERLAY_CONNECTIVITY = "overlay_connectivity_privacy"
+        const val CHANNEL_OVERLAY_SECURITY_LOCK = "overlay_security_lock"
+        const val CHANNEL_OVERLAY_ONBOARDING_TOUR = "overlay_onboarding_tour"
+        const val CHANNEL_BANNER_CELEBRATION = "banner_celebration"
+        const val CHANNEL_BANNER_TOAST = "banner_toast"
+        const val CHANNEL_DIALOG_ENTRANCE = "dialog_entrance"
 
         val PrimaryFloatSpring: SpringSpec<Float> = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -254,6 +381,72 @@ class AnimationController(
             visibilityThreshold = 0.25.dp
         )
     }
+}
+
+/**
+ * Binds any screen or navigation state [targetState] to a shared [ScreenNavigationChannel] inside
+ * [AnimationController], automatically triggering a low-stiffness medium-bouncy spring transition
+ * whenever [targetState] changes.
+ */
+@Composable
+fun <T> AnimationController.rememberScreenNavigationTransition(
+    targetState: T,
+    channelKey: String,
+    directionResolver: (previous: T, current: T) -> Int = { _, _ -> -1 }
+): ScreenNavigationChannel {
+    val channel = remember(this, channelKey) {
+        acquireNavigationChannel(channelKey = channelKey, initialValue = 1f)
+    }
+    var previousState by remember(channelKey) { mutableStateOf(targetState) }
+
+    LaunchedEffect(targetState, this, channelKey) {
+        if (targetState != previousState) {
+            val dir = directionResolver(previousState, targetState)
+            previousState = targetState
+            triggerScreenTransition(
+                channelKey = channelKey,
+                direction = dir,
+                snapFrom = 0f,
+                targetValue = 1f
+            )
+        }
+    }
+    return channel
+}
+
+/**
+ * Applies a pure GPU-layer screen/navigation transition driven by [ScreenNavigationChannel].
+ * Reads [ScreenNavigationChannel.progress] strictly inside [graphicsLayer] so screen bodies never
+ * recompose during navigation animations.
+ */
+fun Modifier.controllerScreenTransitionLayer(
+    channel: ScreenNavigationChannel,
+    slideOffsetPx: Float = 36f,
+    minAlpha: Float = 0f,
+    minScale: Float = 0.97f
+): Modifier = this.graphicsLayer {
+    val p = channel.progress.value
+    alpha = (minAlpha + (1f - minAlpha) * p).coerceIn(0f, 1f)
+    translationX = (1f - p) * slideOffsetPx * channel.slideDirection
+    val s = minScale + ((1f - minScale) * p)
+    scaleX = s
+    scaleY = s
+}
+
+/**
+ * Applies a pure GPU-layer vertical entrance/exit transition for full-screen overlays and modals.
+ */
+fun Modifier.controllerOverlayTransitionLayer(
+    progressAnim: Animatable<Float, AnimationVector1D>,
+    slideOffsetPx: Float = 44f,
+    minScale: Float = 0.965f
+): Modifier = this.graphicsLayer {
+    val p = progressAnim.value.coerceIn(0f, 1.08f)
+    alpha = p.coerceIn(0f, 1f)
+    translationY = (1f - p) * slideOffsetPx
+    val s = minScale + ((1f - minScale) * p)
+    scaleX = s
+    scaleY = s
 }
 
 /**

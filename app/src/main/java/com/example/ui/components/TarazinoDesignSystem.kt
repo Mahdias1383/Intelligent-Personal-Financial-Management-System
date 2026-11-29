@@ -105,6 +105,9 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.example.core.CurrencyUnit
 import com.example.core.PersianCurrencyEngine
+import com.example.ui.animation.controllerOverlayTransitionLayer
+import com.example.ui.animation.controllerScreenTransitionLayer
+import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.ui.theme.LocalTarazinoColors
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -243,84 +246,92 @@ fun TarazinoStaggeredReveal(
 }
 
 /**
- * Single-composition, zero-lag navigation & screen transition container coordinated by [LocalAnimationController]
- * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Single-composition, zero-lag navigation & screen transition container coordinated by
+ * [LocalAnimationController] using pooled [Animatable] channels with explicit
+ * `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
  */
 @Composable
 fun <T> TarazinoSpringScreenTransition(
     targetState: T,
     modifier: Modifier = Modifier,
+    channelKey: String? = null,
     slideOffsetPx: Float = 36f,
+    minAlpha: Float = 0f,
+    minScale: Float = 0.97f,
     directionResolver: (previous: T, current: T) -> Int = { _, _ -> -1 },
     content: @Composable (T) -> Unit
 ) {
     val controller = LocalAnimationController.current
-    val transitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
-    var previousState by remember { mutableStateOf(targetState) }
-    var slideDirection by remember { mutableStateOf(-1) }
-
-    LaunchedEffect(targetState, controller) {
-        if (targetState != previousState) {
-            slideDirection = directionResolver(previousState, targetState)
-            previousState = targetState
-            controller.animateFloat(
-                animatable = transitionAnim,
-                targetValue = 1f,
-                priority = AnimationPriority.PRIMARY,
-                springSpec = controller.floatSpringSpec,
-                snapFrom = 0f
-            )
+    val resolvedKey = remember(channelKey) {
+        channelKey ?: "screen_tx_${java.util.UUID.randomUUID()}"
+    }
+    if (channelKey == null) {
+        androidx.compose.runtime.DisposableEffect(controller, resolvedKey) {
+            onDispose { controller.releaseFloatChannel(resolvedKey) }
         }
     }
+    val channel = controller.rememberScreenNavigationTransition(
+        targetState = targetState,
+        channelKey = resolvedKey,
+        directionResolver = directionResolver
+    )
 
     Box(
-        modifier = modifier.graphicsLayer {
-            val p = transitionAnim.value
-            alpha = p.coerceIn(0f, 1f)
-            translationX = (1f - p) * slideOffsetPx * slideDirection
-            val scale = 0.97f + (0.03f * p)
-            scaleX = scale
-            scaleY = scale
-        }
+        modifier = modifier.controllerScreenTransitionLayer(
+            channel = channel,
+            slideOffsetPx = slideOffsetPx,
+            minAlpha = minAlpha,
+            minScale = minScale
+        )
     ) {
         content(targetState)
     }
 }
 
 /**
- * Single-composition, zero-lag conditional visibility container coordinated by [LocalAnimationController]
- * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Single-composition, zero-lag conditional visibility container coordinated by
+ * [LocalAnimationController] using pooled [Animatable] channels with explicit
+ * `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
  */
 @Composable
 fun TarazinoSpringVisibility(
     visible: Boolean,
     modifier: Modifier = Modifier,
+    channelKey: String? = null,
     slideOffsetPx: Float = 16f,
     content: @Composable () -> Unit
 ) {
     val controller = LocalAnimationController.current
-    val visibilityAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(visible, controller) {
-        controller.animateFloat(
-            animatable = visibilityAnim,
-            targetValue = if (visible) 1f else 0f,
-            priority = AnimationPriority.PRIMARY,
-            springSpec = controller.floatSpringSpec
+    val resolvedKey = remember(channelKey) {
+        channelKey ?: "vis_tx_${java.util.UUID.randomUUID()}"
+    }
+    if (channelKey == null) {
+        androidx.compose.runtime.DisposableEffect(controller, resolvedKey) {
+            onDispose { controller.releaseFloatChannel(resolvedKey) }
+        }
+    }
+    val visibilityAnim = remember(controller, resolvedKey) {
+        controller.acquireFloatChannel(
+            channelKey = resolvedKey,
+            initialValue = if (visible) 1f else 0f
         )
     }
-    val isMounted by remember(visible) {
+    LaunchedEffect(visible, controller, resolvedKey) {
+        controller.animateOverlayTransition(
+            channelKey = resolvedKey,
+            visible = visible
+        )
+    }
+    val isMounted by remember(visible, visibilityAnim) {
         derivedStateOf { visible || visibilityAnim.value > 0.01f }
     }
     if (isMounted) {
         Box(
-            modifier = modifier.graphicsLayer {
-                val p = visibilityAnim.value.coerceIn(0f, 1.08f)
-                alpha = p.coerceIn(0f, 1f)
-                translationY = (1f - p) * slideOffsetPx
-                val scale = 0.96f + (0.04f * p)
-                scaleX = scale
-                scaleY = scale
-            }
+            modifier = modifier.controllerOverlayTransitionLayer(
+                progressAnim = visibilityAnim,
+                slideOffsetPx = slideOffsetPx,
+                minScale = 0.96f
+            )
         ) {
             content()
         }
@@ -328,41 +339,51 @@ fun TarazinoSpringVisibility(
 }
 
 /**
- * Full-screen overlay & secondary route navigation transition coordinated by [LocalAnimationController]
- * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Full-screen overlay & secondary route navigation transition coordinated by
+ * [LocalAnimationController] using pooled [Animatable] channels with explicit
+ * `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
  */
 @Composable
 fun TarazinoSpringOverlayTransition(
     visible: Boolean,
     modifier: Modifier = Modifier,
+    channelKey: String? = null,
     slideOffsetPx: Float = 44f,
     content: @Composable () -> Unit
 ) {
     val controller = LocalAnimationController.current
-    val overlayAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(visible, controller) {
-        controller.animateFloat(
-            animatable = overlayAnim,
-            targetValue = if (visible) 1f else 0f,
-            priority = AnimationPriority.PRIMARY,
-            springSpec = controller.floatSpringSpec
+    val resolvedKey = remember(channelKey) {
+        channelKey ?: "overlay_tx_${java.util.UUID.randomUUID()}"
+    }
+    if (channelKey == null) {
+        androidx.compose.runtime.DisposableEffect(controller, resolvedKey) {
+            onDispose { controller.releaseFloatChannel(resolvedKey) }
+        }
+    }
+    val overlayAnim = remember(controller, resolvedKey) {
+        controller.acquireFloatChannel(
+            channelKey = resolvedKey,
+            initialValue = if (visible) 1f else 0f
         )
     }
-    val isMounted by remember(visible) {
+    LaunchedEffect(visible, controller, resolvedKey) {
+        controller.animateOverlayTransition(
+            channelKey = resolvedKey,
+            visible = visible
+        )
+    }
+    val isMounted by remember(visible, overlayAnim) {
         derivedStateOf { visible || overlayAnim.value > 0.01f }
     }
     if (isMounted) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    val p = overlayAnim.value.coerceIn(0f, 1.08f)
-                    alpha = p.coerceIn(0f, 1f)
-                    translationY = (1f - p) * slideOffsetPx
-                    val scale = 0.965f + (0.035f * p)
-                    scaleX = scale
-                    scaleY = scale
-                }
+                .controllerOverlayTransitionLayer(
+                    progressAnim = overlayAnim,
+                    slideOffsetPx = slideOffsetPx,
+                    minScale = 0.965f
+                )
         ) {
             content()
         }
@@ -1371,25 +1392,23 @@ fun TarazinoRtlDialog(
             }
         }
         val controller = LocalAnimationController.current
-        val enterAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
-        LaunchedEffect(controller) {
-            controller.animateFloat(
-                animatable = enterAnim,
-                targetValue = 1f,
-                priority = AnimationPriority.PRIMARY,
-                springSpec = controller.floatSpringSpec
-            )
+        val dialogChannelKey = remember { "${AnimationController.CHANNEL_DIALOG_ENTRANCE}_${java.util.UUID.randomUUID()}" }
+        androidx.compose.runtime.DisposableEffect(controller, dialogChannelKey) {
+            onDispose { controller.releaseFloatChannel(dialogChannelKey) }
+        }
+        val enterAnim = remember(controller, dialogChannelKey) {
+            controller.acquireFloatChannel(channelKey = dialogChannelKey, initialValue = 0f)
+        }
+        LaunchedEffect(controller, dialogChannelKey) {
+            controller.animateModalEntrance(channelKey = dialogChannelKey)
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
-                modifier = Modifier.graphicsLayer {
-                    val p = enterAnim.value.coerceIn(0f, 1.08f)
-                    alpha = p.coerceIn(0f, 1f)
-                    translationY = (1f - p) * 26f
-                    val s = 0.94f + (0.06f * p)
-                    scaleX = s
-                    scaleY = s
-                }
+                modifier = Modifier.controllerOverlayTransitionLayer(
+                    progressAnim = enterAnim,
+                    slideOffsetPx = 26f,
+                    minScale = 0.94f
+                )
             ) {
                 content()
             }

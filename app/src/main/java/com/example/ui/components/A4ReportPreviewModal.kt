@@ -227,7 +227,7 @@ fun A4ReportPreviewModal(
                             .padding(14.dp)
                     ) {
                         // 1. A4 Gradient Header Banner
-                        item {
+                        item(key = "a4_header_banner", contentType = "a4_header") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -302,7 +302,7 @@ fun A4ReportPreviewModal(
                         }
 
                         // 2. 4-Column Colorful KPI Summary Cards
-                        item {
+                        item(key = "a4_kpi_summary_row", contentType = "a4_kpi") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -353,7 +353,7 @@ fun A4ReportPreviewModal(
                         }
 
                         // 3. Table Header
-                        item {
+                        item(key = "a4_table_header", contentType = "a4_table_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -512,7 +512,7 @@ fun A4ReportPreviewModal(
                         }
 
                         // 5. Official Signature & Stamp Boxes
-                        item {
+                        item(key = "a4_signature_footer", contentType = "a4_footer") {
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
