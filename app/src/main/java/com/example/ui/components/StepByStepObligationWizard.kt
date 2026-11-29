@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -249,10 +249,10 @@ fun StepByStepObligationWizardModal(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         val ext = LocalTarazinoColors.current
-        val animStepProgress = rememberSpringFloatAnimatable(
+        val animStepProgressAnim = rememberSpringFloatAnimatable(
             targetValue = currentStep / 3f,
-            springSpec = TarazinoMotionSpecs.snappyControlSpring()
-        ).value
+            springSpec = TarazinoMotionSpecs.fluidBouncySpring()
+        )
 
         Surface(
             modifier = Modifier
@@ -462,7 +462,7 @@ fun StepByStepObligationWizardModal(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         LinearProgressIndicator(
-                            progress = { animStepProgress },
+                            progress = { animStepProgressAnim.value.coerceIn(0f, 1f) },
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier
@@ -756,13 +756,15 @@ fun StepByStepObligationWizardModal(
                         .fillMaxWidth(0.93f)
                         .padding(vertical = 12.dp)
                 ) {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(18.dp),
+                            .heightIn(max = 540.dp),
+                        contentPadding = PaddingValues(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        item(key = "wizard_edit_row_fields") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TarazinoSectionHeader(
                             title = "ویرایش قسط شماره ${PersianCurrencyEngine.toPersianDigits(row.number.toString())}",
                             subtitle = "تنظیم دقیق مبلغ، تاریخ سررسید و توضیحات این ردیف",
@@ -829,6 +831,8 @@ fun StepByStepObligationWizardModal(
                             ) {
                                 Text("تایید تغییرات", fontWeight = FontWeight.Bold)
                             }
+                        }
+                        }
                         }
                     }
                 }

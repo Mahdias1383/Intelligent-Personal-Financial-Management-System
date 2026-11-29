@@ -1,11 +1,6 @@
 package com.example.ui.components
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,9 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -879,9 +877,17 @@ fun OfflineCurrencyDebtConverterSection(
                 }
             }
 
-            // Tracked Multi-Currency Debt Items List
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                portfolioSummary.evaluatedPositions.forEach { item ->
+            // Lazy-Loaded Tracked Multi-Currency Debt Items List
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = portfolioSummary.evaluatedPositions,
+                    key = { "foreign_debt_${it.position.id}" }
+                ) { item ->
                     val pos = item.position
                     val currColor = Color(pos.currency.accentColorHex)
 
@@ -894,6 +900,11 @@ fun OfflineCurrencyDebtConverterSection(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                            )
                             .testTag("foreign_debt_position_row_${pos.id}")
                     ) {
                         Column(

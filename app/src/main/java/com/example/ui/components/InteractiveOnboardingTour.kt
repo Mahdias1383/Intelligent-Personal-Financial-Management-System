@@ -209,10 +209,10 @@ fun InteractiveOnboardingTourOverlay(
             ?: (statusBarTopPx + screenHeightPx * 0.30f)
 
         val glideSpec = TarazinoMotionSpecs.spotlightGlideSpring()
-        val animLeft = rememberSpringFloatAnimatable(targetValue = desiredLeft, springSpec = glideSpec).value
-        val animTop = rememberSpringFloatAnimatable(targetValue = desiredTop, springSpec = glideSpec).value
-        val animRight = rememberSpringFloatAnimatable(targetValue = desiredRight, springSpec = glideSpec).value
-        val animBottom = rememberSpringFloatAnimatable(targetValue = desiredBottom, springSpec = glideSpec).value
+        val animLeft = rememberSpringFloatAnimatable(targetValue = desiredLeft, springSpec = glideSpec)
+        val animTop = rememberSpringFloatAnimatable(targetValue = desiredTop, springSpec = glideSpec)
+        val animRight = rememberSpringFloatAnimatable(targetValue = desiredRight, springSpec = glideSpec)
+        val animBottom = rememberSpringFloatAnimatable(targetValue = desiredBottom, springSpec = glideSpec)
 
         // Compare genuine unobstructed vertical space ABOVE vs BELOW the target spotlight
         val spaceAbovePx = (desiredTop - statusBarTopPx).coerceAtLeast(0f)
@@ -236,9 +236,9 @@ fun InteractiveOnboardingTourOverlay(
         val cardOuterVerticalPadPx = with(density) { 24.dp.toPx() }
 
         val freeGapBetweenTargetAndCardPx = if (dockCardAtBottom) {
-            (screenHeightPx - navBarBottomPx - effectiveCardHeightPx - cardOuterVerticalPadPx) - animBottom
+            (screenHeightPx - navBarBottomPx - effectiveCardHeightPx - cardOuterVerticalPadPx) - desiredBottom
         } else {
-            animTop - (statusBarTopPx + effectiveCardHeightPx + cardOuterVerticalPadPx)
+            desiredTop - (statusBarTopPx + effectiveCardHeightPx + cardOuterVerticalPadPx)
         }
         val showPointerPill = targetRect != null && freeGapBetweenTargetAndCardPx >= minPointerGapPx
 
@@ -251,14 +251,18 @@ fun InteractiveOnboardingTourOverlay(
             drawRect(color = Color(0xD8050A12))
 
             if (targetRect != null) {
-                val spotWidth = (animRight - animLeft).coerceAtLeast(42f)
-                val spotHeight = (animBottom - animTop).coerceAtLeast(36f)
+                val curLeft = animLeft.value
+                val curTop = animTop.value
+                val curRight = animRight.value
+                val curBottom = animBottom.value
+                val spotWidth = (curRight - curLeft).coerceAtLeast(42f)
+                val spotHeight = (curBottom - curTop).coerceAtLeast(36f)
                 val corner = CornerRadius(18.dp.toPx(), 18.dp.toPx())
 
                 // Clear the gliding spotlight window at 100% clarity
                 drawRoundRect(
                     color = Color.Transparent,
-                    topLeft = Offset(animLeft, animTop),
+                    topLeft = Offset(curLeft, curTop),
                     size = Size(spotWidth, spotHeight),
                     cornerRadius = corner,
                     blendMode = BlendMode.Clear
@@ -267,7 +271,7 @@ fun InteractiveOnboardingTourOverlay(
                 // Soft outer ambient aura ring
                 drawRoundRect(
                     color = primaryAccent.copy(alpha = 0.26f),
-                    topLeft = Offset(animLeft - pulseRadius, animTop - pulseRadius),
+                    topLeft = Offset(curLeft - pulseRadius, curTop - pulseRadius),
                     size = Size(spotWidth + pulseRadius * 2f, spotHeight + pulseRadius * 2f),
                     cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
                     style = Stroke(width = 3.2.dp.toPx())
@@ -276,7 +280,7 @@ fun InteractiveOnboardingTourOverlay(
                 // Pulsing secondary dashed radar halo
                 drawRoundRect(
                     color = primaryAccent.copy(alpha = 0.65f),
-                    topLeft = Offset(animLeft - pulseRadius * 0.55f, animTop - pulseRadius * 0.55f),
+                    topLeft = Offset(curLeft - pulseRadius * 0.55f, curTop - pulseRadius * 0.55f),
                     size = Size(spotWidth + pulseRadius * 1.1f, spotHeight + pulseRadius * 1.1f),
                     cornerRadius = CornerRadius(21.dp.toPx(), 21.dp.toPx()),
                     style = Stroke(
@@ -290,7 +294,7 @@ fun InteractiveOnboardingTourOverlay(
                     brush = Brush.linearGradient(
                         listOf(primaryAccent, infoAccent, primaryAccent)
                     ),
-                    topLeft = Offset(animLeft, animTop),
+                    topLeft = Offset(curLeft, curTop),
                     size = Size(spotWidth, spotHeight),
                     cornerRadius = corner,
                     style = Stroke(width = 2.4.dp.toPx())
@@ -303,25 +307,7 @@ fun InteractiveOnboardingTourOverlay(
             var measuredPointerWidthPx by remember { mutableFloatStateOf(0f) }
             val fallbackPointerWidthPx = with(density) { 126.dp.toPx() }
             val pointerWidthPx = if (measuredPointerWidthPx > 0f) measuredPointerWidthPx else fallbackPointerWidthPx
-            val animCenterX = (animLeft + animRight) / 2f
-            val pointerX = (animCenterX - pointerWidthPx / 2f)
-                .coerceIn(edgeMarginPx, (screenWidthPx - pointerWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx))
-
-            val pointerY = if (dockCardAtBottom) {
-                (animBottom + with(density) { 10.dp.toPx() } + pointerBouncePx)
-                    .coerceIn(
-                        statusBarTopPx + edgeMarginPx,
-                        (screenHeightPx - navBarBottomPx - effectiveCardHeightPx - cardOuterVerticalPadPx - pointerPillHeightPx - 8f)
-                            .coerceAtLeast(statusBarTopPx + edgeMarginPx)
-                    )
-            } else {
-                (animTop - pointerPillHeightPx - with(density) { 10.dp.toPx() } + pointerBouncePx)
-                    .coerceIn(
-                        statusBarTopPx + effectiveCardHeightPx + cardOuterVerticalPadPx + 8f,
-                        (screenHeightPx - navBarBottomPx - pointerPillHeightPx - edgeMarginPx)
-                            .coerceAtLeast(statusBarTopPx + edgeMarginPx)
-                    )
-            }
+            val gap10Px = with(density) { 10.dp.toPx() }
 
             Surface(
                 shape = RoundedCornerShape(50),
@@ -331,7 +317,27 @@ fun InteractiveOnboardingTourOverlay(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
-                    .absoluteOffset { IntOffset(pointerX.roundToInt(), pointerY.roundToInt()) }
+                    .absoluteOffset {
+                        val animCenterX = (animLeft.value + animRight.value) / 2f
+                        val pointerX = (animCenterX - pointerWidthPx / 2f)
+                            .coerceIn(edgeMarginPx, (screenWidthPx - pointerWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx))
+                        val pointerY = if (dockCardAtBottom) {
+                            (animBottom.value + gap10Px + pointerBouncePx)
+                                .coerceIn(
+                                    statusBarTopPx + edgeMarginPx,
+                                    (screenHeightPx - navBarBottomPx - effectiveCardHeightPx - cardOuterVerticalPadPx - pointerPillHeightPx - 8f)
+                                        .coerceAtLeast(statusBarTopPx + edgeMarginPx)
+                                )
+                        } else {
+                            (animTop.value - pointerPillHeightPx - gap10Px + pointerBouncePx)
+                                .coerceIn(
+                                    statusBarTopPx + effectiveCardHeightPx + cardOuterVerticalPadPx + 8f,
+                                    (screenHeightPx - navBarBottomPx - pointerPillHeightPx - edgeMarginPx)
+                                        .coerceAtLeast(statusBarTopPx + edgeMarginPx)
+                                )
+                        }
+                        IntOffset(pointerX.roundToInt(), pointerY.roundToInt())
+                    }
                     .onSizeChanged { measuredPointerWidthPx = it.width.toFloat() }
             ) {
                 Row(

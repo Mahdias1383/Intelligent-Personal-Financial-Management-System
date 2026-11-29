@@ -36,10 +36,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -2086,12 +2084,15 @@ fun ReportsAndSettingsScreen(
                     .widthIn(max = 440.dp)
                     .imePadding()
             ) {
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(18.dp)
+                        .heightIn(max = 520.dp),
+                    contentPadding = PaddingValues(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item(key = "backup_json_modal_content") {
+                    Column {
                     TarazinoSectionHeader(
                         title = "پشتیبان کامل آفلاین (JSON)",
                         subtitle = "کپی و ذخیره امن برای انتقال به دستگاه دیگر",
@@ -2134,6 +2135,8 @@ fun ReportsAndSettingsScreen(
                             Text("کپی در حافظه", fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
+                    }
+                    }
                 }
             }
         }
@@ -2153,12 +2156,15 @@ fun ReportsAndSettingsScreen(
                     .widthIn(max = 440.dp)
                     .imePadding()
             ) {
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(18.dp)
+                        .heightIn(max = 520.dp),
+                    contentPadding = PaddingValues(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item(key = "import_json_modal_content") {
+                    Column {
                     TarazinoSectionHeader(
                         title = "بازیابی از پشتیبان JSON",
                         subtitle = "متن پشتیبان قبلی را جای‌گذاری کنید",
@@ -2203,6 +2209,8 @@ fun ReportsAndSettingsScreen(
                             Text("بازیابی اطلاعات", fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
+                    }
+                    }
                 }
             }
         }
@@ -2230,7 +2238,7 @@ private fun ThemePreviewSwatchCard(
     val cardScaleAnim = com.example.ui.components.rememberSpringFloatAnimatable(
         targetValue = if (selected) 1.015f else 1.0f,
         initialValue = if (selected) 1.015f else 1.0f,
-        springSpec = com.example.ui.components.TarazinoMotionSpecs.pressScaleSpring()
+        springSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
     )
 
     Surface(

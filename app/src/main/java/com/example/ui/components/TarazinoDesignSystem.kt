@@ -139,13 +139,13 @@ object TarazinoMotionSpecs {
         visibilityThreshold = IntSize.VisibilityThreshold
     )
     private val PressScaleFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessHigh,
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.004f
     )
     private val SnappyControlFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.005f
     )
     private val ChartSweepFloat = spring<Float>(
@@ -154,13 +154,13 @@ object TarazinoMotionSpecs {
         visibilityThreshold = 0.005f
     )
     private val CardFlipFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.5f
     )
     private val SpotlightGlideFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessHigh,
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.5f
     )
     private val ColorMorph = spring<Color>(
@@ -551,7 +551,9 @@ fun TarazinoMetalVaultCard(
         initialValue = if (isFlipped && backContent != null) 180f else 0f,
         springSpec = TarazinoMotionSpecs.cardFlipSpring()
     )
-    val showingBack = flipAnim.value > 90f && backContent != null
+    val showingBack by remember(backContent) {
+        derivedStateOf { flipAnim.value > 90f && backContent != null }
+    }
 
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
@@ -1397,8 +1399,26 @@ fun TarazinoRtlDialog(
                 }
             }
         }
+        val enterAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
+        LaunchedEffect(Unit) {
+            enterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            )
+        }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            content()
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = enterAnim.value.coerceIn(0f, 1.08f)
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 26f
+                    val s = 0.94f + (0.06f * p)
+                    scaleX = s
+                    scaleY = s
+                }
+            ) {
+                content()
+            }
         }
     }
 }

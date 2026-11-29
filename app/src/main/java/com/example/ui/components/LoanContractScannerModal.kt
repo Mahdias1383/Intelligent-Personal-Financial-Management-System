@@ -5,11 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,11 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -369,78 +365,101 @@ fun LoanContractScannerModal(
                                     }
                                 }
 
-                                // Scrollable Verification Form
-                                Column(
+                                // Lazy-Loaded Verification Form (reduces CPU/memory on low-end hardware)
+                                val notes = lastExtraction?.extractionNotesFa.orEmpty()
+                                LazyColumn(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(16.dp),
+                                        .fillMaxWidth(),
+                                    contentPadding = PaddingValues(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     if (!errorMessageFa.isNullOrBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.errorContainer,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = errorMessageFa.orEmpty(),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.padding(12.dp)
-                                            )
+                                        item(key = "scanner_error_banner") {
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MaterialTheme.colorScheme.errorContainer,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                        placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                    )
+                                            ) {
+                                                Text(
+                                                    text = errorMessageFa.orEmpty(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                                    modifier = Modifier.padding(12.dp)
+                                                )
+                                            }
                                         }
                                     }
 
                                     // Extraction Notes Summary Pill
-                                    val notes = lastExtraction?.extractionNotesFa.orEmpty()
                                     if (notes.isNotEmpty()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        item(key = "scanner_extraction_notes") {
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                        placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                    )
                                             ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                Column(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    Icon(
-                                                        Icons.Default.AutoAwesome,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Text(
-                                                        text = "خلاصه تحلیل خودکار متن قرارداد",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-                                                notes.forEach { note ->
-                                                    Text(
-                                                        text = "• $note",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.AutoAwesome,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Text(
+                                                            text = "خلاصه تحلیل خودکار متن قرارداد",
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                    notes.forEach { note ->
+                                                        Text(
+                                                            text = "• $note",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
                                     // Raw OCR Text Collapsible Editor & Re-parse Card
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
+                                    item(key = "scanner_raw_ocr_editor") {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                )
+                                        ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Row(
                                                 modifier = Modifier
@@ -510,10 +529,20 @@ fun LoanContractScannerModal(
                                                 }
                                             }
                                         }
+                                        }
                                     }
 
                                     // Core Extracted Debt Fields Card
-                                    TarazinoGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                    item(key = "scanner_core_fields") {
+                                        TarazinoGlassCard(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .animateItem(
+                                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                )
+                                        ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -706,16 +735,24 @@ fun LoanContractScannerModal(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
+                                        }
                                     }
 
                                     // Smart Receipt Payment Action Card (if an unpaid installment matches!)
                                     if (matchedInstallment != null) {
-                                        Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
+                                        item(key = "scanner_matched_receipt_${matchedInstallment.id}") {
+                                            Surface(
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                        placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                    )
+                                            ) {
                                             Column(
                                                 modifier = Modifier.padding(14.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -762,6 +799,7 @@ fun LoanContractScannerModal(
                                                     )
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }

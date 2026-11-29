@@ -1,14 +1,6 @@
 package com.example.ui.components
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,9 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -751,9 +746,17 @@ fun RecurringCashflowHealthSection(
                 }
             }
 
-            // 5. List of Recurring Monthly Incomes & Non-Loan Expenses
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredEnrichedItems.forEach { enriched ->
+            // 5. Lazy-Loaded List of Recurring Monthly Incomes & Non-Loan Expenses
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = filteredEnrichedItems,
+                    key = { "recurring_cashflow_${it.item.id}" }
+                ) { enriched ->
                     val item = enriched.item
                     val itemColor = Color(item.category.colorHex)
                     val isIncome = item.type == RecurringCashflowType.INCOME
@@ -769,6 +772,11 @@ fun RecurringCashflowHealthSection(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                            )
                             .testTag("recurring_cashflow_row_${item.id}")
                     ) {
                         Row(

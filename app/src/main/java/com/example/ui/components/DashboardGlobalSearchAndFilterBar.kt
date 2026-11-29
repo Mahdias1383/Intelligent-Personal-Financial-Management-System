@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -576,32 +572,39 @@ fun DashboardGlobalSearchAndFilterBar(
                             }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            searchResult.matches.take(8).forEach { match ->
-                                GlobalSearchDebtMatchCard(
-                                    match = match,
-                                    hasDateRangeFilter = criteria.hasDateRangeFilter,
-                                    tealAccent = tealAccent,
-                                    goldAccent = goldAccent,
-                                    currencyUnit = currencyUnit,
-                                    privacyMasked = privacyMasked,
-                                    onQuickPay = onQuickPay,
-                                    onOpen = {
-                                        onOpenObligationInTree(
-                                            match.obligation,
-                                            match.counterparty?.categoryEnum
-                                        )
-                                    }
-                                )
-                            }
-                            if (searchResult.matches.size > 8) {
-                                Text(
-                                    text = "نمایش ۸ مورد اول از ${PersianCurrencyEngine.toPersianDigits(searchResult.matches.size.toString())} نتیجه؛ برای دقت بیشتر برچسب یا بازه تاریخ اضافه کنید.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(
+                                items = searchResult.matches,
+                                key = { "global_search_match_${it.obligation.id}" }
+                            ) { match ->
+                                Box(
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                        placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                    )
+                                ) {
+                                    GlobalSearchDebtMatchCard(
+                                        match = match,
+                                        hasDateRangeFilter = criteria.hasDateRangeFilter,
+                                        tealAccent = tealAccent,
+                                        goldAccent = goldAccent,
+                                        currencyUnit = currencyUnit,
+                                        privacyMasked = privacyMasked,
+                                        onQuickPay = onQuickPay,
+                                        onOpen = {
+                                            onOpenObligationInTree(
+                                                match.obligation,
+                                                match.counterparty?.categoryEnum
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

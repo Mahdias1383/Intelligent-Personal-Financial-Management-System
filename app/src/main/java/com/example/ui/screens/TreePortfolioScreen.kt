@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +30,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -2843,13 +2843,15 @@ private fun EditObligationDetailsModal(
                 .imePadding()
                 .padding(vertical = 12.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 580.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "edit_obligation_form") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "ویرایش مشخصات پرونده وام / خرید",
                     style = MaterialTheme.typography.titleMedium,
@@ -2970,6 +2972,8 @@ private fun EditObligationDetailsModal(
                         )
                     }
                 }
+                }
+                }
             }
         }
     }
@@ -3021,13 +3025,15 @@ private fun GranularInstallmentEditModal(
                 .imePadding()
                 .padding(vertical = 12.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 580.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "granular_inst_base_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3070,7 +3076,11 @@ private fun GranularInstallmentEditModal(
                 )
 
                 HorizontalDivider()
+                }
+                }
 
+                item(key = "granular_inst_payment_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3178,6 +3188,8 @@ private fun GranularInstallmentEditModal(
                         )
                     }
                 }
+                }
+                }
             }
         }
     }
@@ -3214,13 +3226,15 @@ private fun AddSingleCustomInstallmentModal(
                 .imePadding()
                 .padding(vertical = 12.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 560.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "add_single_inst_form") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "افزودن ردیف قسط مجزا به «${obligation.title}»",
                     style = MaterialTheme.typography.titleMedium,
@@ -3294,6 +3308,8 @@ private fun AddSingleCustomInstallmentModal(
                         )
                     }
                 }
+                }
+                }
             }
         }
     }
@@ -3326,13 +3342,15 @@ private fun SubProviderFormDialog(
                 .imePadding()
                 .padding(vertical = 12.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 580.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "sub_provider_form") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (initialEntity == null) "افزودن زیرمجموعه / طرف پرداخت جدید" else "ویرایش زیرمجموعه",
                     style = MaterialTheme.typography.titleMedium,
@@ -3437,6 +3455,8 @@ private fun SubProviderFormDialog(
                         )
                     }
                 }
+                }
+                }
             }
         }
     }
@@ -3468,13 +3488,15 @@ private fun AddSubRecordDialog(
                 .imePadding()
                 .padding(vertical = 12.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 560.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "add_sub_record_form") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "ثبت ریزتراکنش در پرونده «${obligation.title}»",
                     style = MaterialTheme.typography.titleMedium,
@@ -3558,6 +3580,8 @@ private fun AddSubRecordDialog(
                     ) {
                         Text("ثبت در پرونده", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
+                }
+                }
                 }
             }
         }

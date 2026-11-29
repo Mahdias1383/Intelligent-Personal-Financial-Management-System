@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -55,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -198,6 +200,14 @@ private fun QuickLogOverlaySheet(
         normalized.toLongOrNull() ?: 0L
     }
 
+    val enterAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
+    LaunchedEffect(Unit) {
+        enterAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -214,16 +224,25 @@ private fun QuickLogOverlaySheet(
             shadowElevation = 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = enterAnim.value.coerceIn(0f, 1.08f)
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 28f
+                    val s = 0.94f + (0.06f * p)
+                    scaleX = s
+                    scaleY = s
+                }
                 .clickable(enabled = false) {}
                 .testTag("widget_quick_log_overlay_card")
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
+                    .heightIn(max = 620.dp),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(key = "widget_header") {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -278,7 +297,9 @@ private fun QuickLogOverlaySheet(
                         )
                     }
                 }
+                }
 
+                item(key = "widget_mode_switcher") {
                 // 2-Mode Switcher: Expense vs Debt Payment
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -335,8 +356,11 @@ private fun QuickLogOverlaySheet(
                         }
                     }
                 }
+                }
 
                 if (mode == WidgetQuickLogMode.EXPENSE) {
+                    item(key = "widget_expense_fields") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Expense Title + Quick Preset Chips
                     OutlinedTextField(
                         value = expenseTitle,
@@ -413,9 +437,12 @@ private fun QuickLogOverlaySheet(
                             onCheckedChange = { markExpenseAsPaid = it }
                         )
                     }
+                    }
+                    }
                 } else {
                     // Debt Payment Target Installment Selector
                     if (unpaidItems.isEmpty()) {
+                        item(key = "widget_no_unpaid") {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = tealAccent.copy(alpha = 0.12f),
@@ -439,23 +466,20 @@ private fun QuickLogOverlaySheet(
                                 )
                             }
                         }
+                        }
                     } else {
+                        item(key = "widget_unpaid_label") {
                         Text(
                             text = "انتخاب قسط بدهی برای ثبت پرداخت:",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 176.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(
-                                items = unpaidItems,
-                                key = { "widget_unpaid_${it.installment.id}" }
-                            ) { item ->
+                        }
+                        items(
+                            items = unpaidItems,
+                            key = { "widget_unpaid_${it.installment.id}" }
+                        ) { item ->
                                 val isSelected = selectedInstallmentId == item.installment.id
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -512,11 +536,12 @@ private fun QuickLogOverlaySheet(
                                         )
                                     }
                                 }
-                            }
                         }
                     }
                 }
 
+                item(key = "widget_amount_and_submit") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Amount Input (Toman) + Quick Preset Pills
                 OutlinedTextField(
                     value = amountInputText,
@@ -683,6 +708,8 @@ private fun QuickLogOverlaySheet(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold
                     )
+                }
+                }
                 }
             }
         }

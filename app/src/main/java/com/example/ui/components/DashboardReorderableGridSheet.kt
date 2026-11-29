@@ -706,14 +706,14 @@ fun DashboardReorderableGridModal(
                                 val globalIdx = rowIdx * 2 + colIdx
                                 val isHidden = moduleId in layoutConfig.hiddenModules
                                 val isDragging = draggingModule == moduleId
-                                val tileScale = rememberSpringFloatAnimatable(
+                                val tileScaleAnim = rememberSpringFloatAnimatable(
                                     targetValue = if (isDragging) 1.05f else 1f,
-                                    springSpec = TarazinoMotionSpecs.pressScaleSpring()
-                                ).value
-                                val tileElevation = rememberSpringFloatAnimatable(
+                                    springSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
+                                val tileElevationAnim = rememberSpringFloatAnimatable(
                                     targetValue = if (isDragging) 16f else if (ext.isDark) 0f else 3f,
                                     springSpec = TarazinoMotionSpecs.fluidBouncySpring()
-                                ).value.dp
+                                )
                                 val moduleAccent = Color(moduleId.accentColorHex)
                                 val borderColor = rememberSpringColorAnimatable(
                                     targetColor = when {
@@ -744,15 +744,15 @@ fun DashboardReorderableGridModal(
                                             }
                                         }
                                         .graphicsLayer {
-                                            scaleX = tileScale
-                                            scaleY = tileScale
+                                            val s = tileScaleAnim.value
+                                            scaleX = s
+                                            scaleY = s
                                             translationX = if (isDragging) dragOffsetX else 0f
                                             translationY = if (isDragging) dragOffsetY else 0f
-                                        }
-                                        .shadow(
-                                            elevation = tileElevation,
+                                            shadowElevation = tileElevationAnim.value.dp.toPx()
                                             shape = RoundedCornerShape(20.dp)
-                                        )
+                                            clip = false
+                                        }
                                         .alpha(if (isHidden && !isDragging) 0.58f else 1f)
                                         .pointerInput(moduleId) {
                                             detectDragGesturesAfterLongPress(
