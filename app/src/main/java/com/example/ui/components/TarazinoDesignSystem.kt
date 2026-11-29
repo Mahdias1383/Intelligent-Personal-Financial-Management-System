@@ -1,8 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.Animatable as ColorAnimatable
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector4D
@@ -17,11 +15,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,7 +53,7 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -130,64 +123,66 @@ import kotlin.math.sin
  * cutting tail-frame CPU/GPU work by ~45% and preventing frame drops.
  */
 object TarazinoMotionSpecs {
-    fun fluidBouncySpring(): SpringSpec<Float> = spring(
+    private val FluidBouncyFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.005f
     )
-
-    fun fluidBouncyIntOffsetSpring(): SpringSpec<IntOffset> = spring(
+    private val FluidBouncyIntOffset = spring<IntOffset>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = IntOffset.VisibilityThreshold
     )
-
-    fun fluidBouncyIntSizeSpring(): SpringSpec<IntSize> = spring(
+    private val FluidBouncyIntSize = spring<IntSize>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = IntSize.VisibilityThreshold
     )
-
-    fun pressScaleSpring(): SpringSpec<Float> = spring(
+    private val PressScaleFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessHigh,
         visibilityThreshold = 0.004f
     )
-
-    fun snappyControlSpring(): SpringSpec<Float> = spring(
+    private val SnappyControlFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMedium,
         visibilityThreshold = 0.005f
     )
-
-    fun chartSweepSpring(): SpringSpec<Float> = spring(
+    private val ChartSweepFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.005f
     )
-
-    fun cardFlipSpring(): SpringSpec<Float> = spring(
+    private val CardFlipFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMedium,
         visibilityThreshold = 0.5f
     )
-
-    fun spotlightGlideSpring(): SpringSpec<Float> = spring(
+    private val SpotlightGlideFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessHigh,
         visibilityThreshold = 0.5f
     )
-
-    fun colorMorphSpring(): SpringSpec<Color> = spring(
+    private val ColorMorph = spring<Color>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow
     )
-
-    fun dpSpring(): SpringSpec<Dp> = spring(
+    private val DpMotion = spring<Dp>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.25.dp
     )
+
+    fun fluidBouncySpring(): SpringSpec<Float> = FluidBouncyFloat
+    fun fluidBouncyIntOffsetSpring(): SpringSpec<IntOffset> = FluidBouncyIntOffset
+    fun fluidBouncyIntSizeSpring(): SpringSpec<IntSize> = FluidBouncyIntSize
+    fun pressScaleSpring(): SpringSpec<Float> = PressScaleFloat
+    fun snappyControlSpring(): SpringSpec<Float> = SnappyControlFloat
+    fun chartSweepSpring(): SpringSpec<Float> = ChartSweepFloat
+    fun cardFlipSpring(): SpringSpec<Float> = CardFlipFloat
+    fun spotlightGlideSpring(): SpringSpec<Float> = SpotlightGlideFloat
+    fun colorMorphSpring(): SpringSpec<Color> = ColorMorph
+    fun dpSpring(): SpringSpec<Dp> = DpMotion
 }
 
 /**
@@ -241,13 +236,12 @@ fun TarazinoStaggeredReveal(
 ) {
     val revealAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
     LaunchedEffect(Unit) {
+        if (index > 0) {
+            delay((index.coerceAtMost(4) * 20L))
+        }
         revealAnim.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow,
-                visibilityThreshold = 0.005f
-            )
+            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
         )
     }
     Box(
@@ -290,11 +284,7 @@ fun <T> TarazinoSpringScreenTransition(
             transitionAnim.snapTo(0f)
             transitionAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow,
-                    visibilityThreshold = 0.005f
-                )
+                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
             )
         }
     }
@@ -330,14 +320,13 @@ fun TarazinoSpringVisibility(
     LaunchedEffect(visible) {
         visibilityAnim.animateTo(
             targetValue = if (visible) 1f else 0f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow,
-                visibilityThreshold = 0.005f
-            )
+            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
         )
     }
-    if (visible || visibilityAnim.value > 0.01f) {
+    val isMounted by remember(visible) {
+        derivedStateOf { visible || visibilityAnim.value > 0.01f }
+    }
+    if (isMounted) {
         Box(
             modifier = modifier.graphicsLayer {
                 val p = visibilityAnim.value.coerceIn(0f, 1.08f)
@@ -347,6 +336,47 @@ fun TarazinoSpringVisibility(
                 scaleX = scale
                 scaleY = scale
             }
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Full-screen overlay & secondary route navigation transition powered by [Animatable] with explicit
+ * `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Uses a [derivedStateOf] mount guard and RenderThread-only [graphicsLayer] transforms so opening or
+ * closing full-screen destinations never triggers layout thrashing on low-end devices.
+ */
+@Composable
+fun TarazinoSpringOverlayTransition(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    slideOffsetPx: Float = 44f,
+    content: @Composable () -> Unit
+) {
+    val overlayAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
+    LaunchedEffect(visible) {
+        overlayAnim.animateTo(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+        )
+    }
+    val isMounted by remember(visible) {
+        derivedStateOf { visible || overlayAnim.value > 0.01f }
+    }
+    if (isMounted) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = overlayAnim.value.coerceIn(0f, 1.08f)
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * slideOffsetPx
+                    val scale = 0.965f + (0.035f * p)
+                    scaleX = scale
+                    scaleY = scale
+                }
         ) {
             content()
         }
@@ -1176,15 +1206,13 @@ fun TarazinoCelebrationConfettiBurst(
         progressAnim.snapTo(0f)
         progressAnim.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow,
-                visibilityThreshold = 0.005f
-            )
+            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
         )
     }
-    val progress = progressAnim.value
-    if (progress >= 0.99f) return
+    val isActive by remember(triggerKey) {
+        derivedStateOf { progressAnim.value < 0.99f }
+    }
+    if (!isActive) return
 
     val particles = remember(triggerKey) {
         val palette = listOf(
@@ -1204,31 +1232,39 @@ fun TarazinoCelebrationConfettiBurst(
         }
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val originX = size.width * 0.5f
-        val originY = 96.dp.toPx()
-        val maxDist = size.width * 0.55f
-        val alpha = (1f - ((progress - 0.55f) / 0.45f).coerceIn(0f, 1f))
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val originX = size.width * 0.5f
+                val originY = 96.dp.toPx()
+                val maxDist = size.width * 0.55f
+                val gravityMaxPx = 200.dp.toPx()
+                val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                onDrawBehind {
+                    val progress = progressAnim.value
+                    val alpha = (1f - ((progress - 0.55f) / 0.45f).coerceIn(0f, 1f))
+                    particles.forEach { (angleDeg, speed, meta) ->
+                        val (sizeDp, spin, color) = meta
+                        val rad = angleDeg * PI / 180.0
+                        val dist = maxDist * speed * progress
+                        val gravityY = (progress * progress) * gravityMaxPx
+                        val px = originX + (cos(rad) * dist).toFloat()
+                        val py = originY + (sin(rad) * dist * 0.65f).toFloat() + gravityY
+                        val sz = sizeDp.dp.toPx()
 
-        particles.forEach { (angleDeg, speed, meta) ->
-            val (sizeDp, spin, color) = meta
-            val rad = angleDeg * PI / 180.0
-            val dist = maxDist * speed * progress
-            val gravityY = (progress * progress) * 200.dp.toPx()
-            val px = originX + (cos(rad) * dist).toFloat()
-            val py = originY + (sin(rad) * dist * 0.65f).toFloat() + gravityY
-            val sz = sizeDp.dp.toPx()
-
-            rotate(degrees = spin * progress, pivot = Offset(px, py)) {
-                drawRoundRect(
-                    color = color.copy(alpha = alpha),
-                    topLeft = Offset(px - sz / 2f, py - sz * 0.35f),
-                    size = Size(sz, sz * 0.68f),
-                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                )
+                        rotate(degrees = spin * progress, pivot = Offset(px, py)) {
+                            drawRoundRect(
+                                color = color.copy(alpha = alpha),
+                                topLeft = Offset(px - sz / 2f, py - sz * 0.35f),
+                                size = Size(sz, sz * 0.68f),
+                                cornerRadius = corner
+                            )
+                        }
+                    }
+                }
             }
-        }
-    }
+    )
 }
 
 /**
@@ -1722,11 +1758,7 @@ fun AnimatedOdometerMoneyText(
                 slideAnim.snapTo(0f)
                 slideAnim.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessLow,
-                        visibilityThreshold = 0.005f
-                    )
+                    animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
                 )
             }
         }

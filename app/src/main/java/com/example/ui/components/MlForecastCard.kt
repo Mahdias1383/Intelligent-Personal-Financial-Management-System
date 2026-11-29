@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -677,7 +678,6 @@ private fun MlCashflowTrajectoryChart(
         initialValue = 0f,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val revealProgress = revealProgressAnim.value
 
     val maxVal = max(
         points.maxOfOrNull { max(it.upperConfidenceNetToman, it.projectedNetBalanceToman) } ?: 1_000_000L,
@@ -709,131 +709,138 @@ private fun MlCashflowTrajectoryChart(
             }
             .padding(horizontal = 10.dp, vertical = 12.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(128.dp)) {
-            val w = size.width
-            val h = size.height
-            val n = points.size
-            if (n == 0) return@Canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(128.dp)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val n = points.size
 
-            fun mapY(value: Long): Float {
-                val norm = ((value.toFloat() - minVal) / span).coerceIn(0f, 1f)
-                return h * (1f - norm)
-            }
+                    fun mapY(value: Long): Float {
+                        val norm = ((value.toFloat() - minVal) / span).coerceIn(0f, 1f)
+                        return h * (1f - norm)
+                    }
 
-            // Align with Persian RTL month axis below: index 0 sits at the right edge, flowing leftward
-            fun mapX(index: Int): Float {
-                return if (n == 1) w / 2f else w - (w / n) * (index + 0.5f)
-            }
+                    fun mapX(index: Int): Float {
+                        return if (n <= 1) w / 2f else w - (w / n) * (index + 0.5f)
+                    }
 
-            val zeroY = mapY(0L)
-
-            // 1. Subtle crimson deficit zone fill below the zero break-even line
-            if (zeroY < h) {
-                drawRect(
-                    brush = Brush.verticalGradient(
+                    val zeroY = mapY(0L)
+                    val deficitBrush = Brush.verticalGradient(
                         colors = listOf(
                             dangerColor.copy(alpha = 0.14f),
                             dangerColor.copy(alpha = 0.04f)
                         ),
                         startY = zeroY,
                         endY = h
-                    ),
-                    topLeft = Offset(0f, zeroY),
-                    size = androidx.compose.ui.geometry.Size(w, h - zeroY)
-                )
-            }
-
-            // 2. Dashed zero break-even threshold line
-            drawLine(
-                color = dangerColor.copy(alpha = 0.55f),
-                start = Offset(0f, zeroY),
-                end = Offset(w, zeroY),
-                strokeWidth = 1.1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
-            )
-
-            // 3. ML 80% Confidence Interval Band Polygon
-            if (n >= 2) {
-                val bandPath = Path().apply {
-                    points.forEachIndexed { idx, pt ->
-                        val x = mapX(idx)
-                        val y = zeroY + (mapY(pt.upperConfidenceNetToman) - zeroY) * revealProgress
-                        if (idx == 0) moveTo(x, y) else lineTo(x, y)
-                    }
-                    for (idx in n - 1 downTo 0) {
-                        val pt = points[idx]
-                        val x = mapX(idx)
-                        val y = zeroY + (mapY(pt.lowerConfidenceNetToman) - zeroY) * revealProgress
-                        lineTo(x, y)
-                    }
-                    close()
-                }
-                drawPath(
-                    path = bandPath,
-                    color = lineColor.copy(alpha = 0.14f)
-                )
-
-                // 4. Main Forecast Curve
-                val curvePath = Path().apply {
-                    points.forEachIndexed { idx, pt ->
-                        val x = mapX(idx)
-                        val y = zeroY + (mapY(pt.projectedNetBalanceToman) - zeroY) * revealProgress
-                        if (idx == 0) {
-                            moveTo(x, y)
-                        } else {
-                            val prevX = mapX(idx - 1)
-                            val prevY = zeroY + (mapY(points[idx - 1].projectedNetBalanceToman) - zeroY) * revealProgress
-                            val midX = (prevX + x) / 2f
-                            cubicTo(midX, prevY, midX, y, x, y)
-                        }
-                    }
-                }
-                drawPath(
-                    path = curvePath,
-                    color = lineColor,
-                    style = Stroke(
+                    )
+                    val zeroDash = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
+                    val selectedDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    val zeroStrokePx = 1.1.dp.toPx()
+                    val selectedLineStrokePx = 1.dp.toPx()
+                    val curveStroke = Stroke(
                         width = 2.4.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round
                     )
-                )
-            }
+                    val bandPath = Path()
+                    val curvePath = Path()
+                    val haloRadius = 10.dp.toPx()
+                    val selectedOuterR = 5.5.dp.toPx()
+                    val regularOuterR = 4.dp.toPx()
+                    val selectedInnerR = 4.dp.toPx()
+                    val regularInnerR = 2.8.dp.toPx()
 
-            // 5. Risk-Colored Monthly Nodes + Selected Highlight Halo
-            points.forEachIndexed { idx, pt ->
-                val x = mapX(idx)
-                val y = zeroY + (mapY(pt.projectedNetBalanceToman) - zeroY) * revealProgress
-                val nodeColor = when (pt.riskTier) {
-                    ForecastRiskTier.DEFICIT -> dangerColor
-                    ForecastRiskTier.TIGHT -> warningColor
-                    ForecastRiskTier.HEALTHY -> positiveColor
+                    onDrawBehind {
+                        if (n == 0) return@onDrawBehind
+                        val revealProgress = revealProgressAnim.value
+
+                        if (zeroY < h) {
+                            drawRect(
+                                brush = deficitBrush,
+                                topLeft = Offset(0f, zeroY),
+                                size = androidx.compose.ui.geometry.Size(w, h - zeroY)
+                            )
+                        }
+
+                        drawLine(
+                            color = dangerColor.copy(alpha = 0.55f),
+                            start = Offset(0f, zeroY),
+                            end = Offset(w, zeroY),
+                            strokeWidth = zeroStrokePx,
+                            pathEffect = zeroDash
+                        )
+
+                        if (n >= 2) {
+                            bandPath.reset()
+                            points.forEachIndexed { idx, pt ->
+                                val x = mapX(idx)
+                                val y = zeroY + (mapY(pt.upperConfidenceNetToman) - zeroY) * revealProgress
+                                if (idx == 0) bandPath.moveTo(x, y) else bandPath.lineTo(x, y)
+                            }
+                            for (idx in n - 1 downTo 0) {
+                                val pt = points[idx]
+                                val x = mapX(idx)
+                                val y = zeroY + (mapY(pt.lowerConfidenceNetToman) - zeroY) * revealProgress
+                                bandPath.lineTo(x, y)
+                            }
+                            bandPath.close()
+                            drawPath(path = bandPath, color = lineColor.copy(alpha = 0.14f))
+
+                            curvePath.reset()
+                            points.forEachIndexed { idx, pt ->
+                                val x = mapX(idx)
+                                val y = zeroY + (mapY(pt.projectedNetBalanceToman) - zeroY) * revealProgress
+                                if (idx == 0) {
+                                    curvePath.moveTo(x, y)
+                                } else {
+                                    val prevX = mapX(idx - 1)
+                                    val prevY = zeroY + (mapY(points[idx - 1].projectedNetBalanceToman) - zeroY) * revealProgress
+                                    val midX = (prevX + x) / 2f
+                                    curvePath.cubicTo(midX, prevY, midX, y, x, y)
+                                }
+                            }
+                            drawPath(path = curvePath, color = lineColor, style = curveStroke)
+                        }
+
+                        points.forEachIndexed { idx, pt ->
+                            val x = mapX(idx)
+                            val y = zeroY + (mapY(pt.projectedNetBalanceToman) - zeroY) * revealProgress
+                            val nodeColor = when (pt.riskTier) {
+                                ForecastRiskTier.DEFICIT -> dangerColor
+                                ForecastRiskTier.TIGHT -> warningColor
+                                ForecastRiskTier.HEALTHY -> positiveColor
+                            }
+                            val isSelected = idx == selectedIndex
+                            if (isSelected) {
+                                drawLine(
+                                    color = nodeColor.copy(alpha = 0.35f),
+                                    start = Offset(x, 0f),
+                                    end = Offset(x, h),
+                                    strokeWidth = selectedLineStrokePx,
+                                    pathEffect = selectedDash
+                                )
+                                drawCircle(
+                                    color = nodeColor.copy(alpha = 0.24f),
+                                    radius = haloRadius,
+                                    center = Offset(x, y)
+                                )
+                            }
+                            drawCircle(
+                                color = Color.White,
+                                radius = if (isSelected) selectedOuterR else regularOuterR,
+                                center = Offset(x, y)
+                            )
+                            drawCircle(
+                                color = nodeColor,
+                                radius = if (isSelected) selectedInnerR else regularInnerR,
+                                center = Offset(x, y)
+                            )
+                        }
+                    }
                 }
-                val isSelected = idx == selectedIndex
-                if (isSelected) {
-                    drawLine(
-                        color = nodeColor.copy(alpha = 0.35f),
-                        start = Offset(x, 0f),
-                        end = Offset(x, h),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                    )
-                    drawCircle(
-                        color = nodeColor.copy(alpha = 0.24f),
-                        radius = 10.dp.toPx(),
-                        center = Offset(x, y)
-                    )
-                }
-                drawCircle(
-                    color = Color.White,
-                    radius = if (isSelected) 5.5.dp.toPx() else 4.dp.toPx(),
-                    center = Offset(x, y)
-                )
-                drawCircle(
-                    color = nodeColor,
-                    radius = if (isSelected) 4.dp.toPx() else 2.8.dp.toPx(),
-                    center = Offset(x, y)
-                )
-            }
-        }
+        )
     }
 }

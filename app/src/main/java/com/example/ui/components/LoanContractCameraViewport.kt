@@ -112,10 +112,15 @@ internal fun LoanContractCameraViewport(
         } else {
             val providerFuture = ProcessCameraProvider.getInstance(context)
             var activeProvider: ProcessCameraProvider? = null
+            var isDisposed = false
             providerFuture.addListener(
                 {
                     try {
                         val cameraProvider = providerFuture.get()
+                        if (isDisposed) {
+                            runCatching { cameraProvider.unbindAll() }
+                            return@addListener
+                        }
                         activeProvider = cameraProvider
                         val preview = Preview.Builder().build().also {
                             it.surfaceProvider = previewView.surfaceProvider
@@ -139,13 +144,16 @@ internal fun LoanContractCameraViewport(
                         imageCaptureRef = imageCapture
                         cameraBindFailed = false
                     } catch (e: Exception) {
-                        Log.w("TarazinoScanner", "CameraX bind unavailable: ${e.message}")
-                        cameraBindFailed = true
+                        if (!isDisposed) {
+                            Log.w("TarazinoScanner", "CameraX bind unavailable: ${e.message}")
+                            cameraBindFailed = true
+                        }
                     }
                 },
                 ContextCompat.getMainExecutor(context)
             )
             onDispose {
+                isDisposed = true
                 runCatching { activeProvider?.unbindAll() }
                 boundCamera = null
                 imageCaptureRef = null
@@ -154,7 +162,7 @@ internal fun LoanContractCameraViewport(
     }
 
     DisposableEffect(Unit) {
-        onDispose { cameraExecutor.shutdown() }
+        onDispose { cameraExecutor.shutdownNow() }
     }
 
     Box(

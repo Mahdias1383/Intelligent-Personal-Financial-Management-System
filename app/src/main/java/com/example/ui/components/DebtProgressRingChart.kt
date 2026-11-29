@@ -1,16 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -44,8 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -191,16 +184,14 @@ fun DebtPaidVsOutstandingRingCard(
         initialValue = 0f,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val animProgress = animProgressState.value
-
-    val paidStrokeDp = rememberSpringFloatAnimatable(
+    val paidStrokeAnim = rememberSpringFloatAnimatable(
         targetValue = if (focusedSegment == DebtRingFocusSegment.PAID) 17f else 13.5f,
         springSpec = TarazinoMotionSpecs.fluidBouncySpring()
-    ).value.dp
-    val outstandingStrokeDp = rememberSpringFloatAnimatable(
+    )
+    val outstandingStrokeAnim = rememberSpringFloatAnimatable(
         targetValue = if (focusedSegment == DebtRingFocusSegment.OUTSTANDING) 17f else 13.5f,
         springSpec = TarazinoMotionSpecs.fluidBouncySpring()
-    ).value.dp
+    )
 
     TarazinoGlassCard(
         cornerRadius = 24.dp,
@@ -284,133 +275,149 @@ fun DebtPaidVsOutstandingRingCard(
                     val tickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
                     val innerGuideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
 
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val maxStrokePx = 18.dp.toPx()
-                        val paidStrokePx = paidStrokeDp.toPx()
-                        val outStrokePx = outstandingStrokeDp.toPx()
-                        val ringInset = maxStrokePx / 2f + 6.dp.toPx()
-                        val ringDiameter = (size.minDimension - ringInset * 2f).coerceAtLeast(20f)
-                        val arcTopLeft = Offset(
-                            (size.width - ringDiameter) / 2f,
-                            (size.height - ringDiameter) / 2f
-                        )
-                        val arcSize = Size(ringDiameter, ringDiameter)
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val outerTickRadius = size.minDimension / 2f - 1.5.dp.toPx()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val maxStrokePx = 18.dp.toPx()
+                                val ringInset = maxStrokePx / 2f + 6.dp.toPx()
+                                val ringDiameter = (size.minDimension - ringInset * 2f).coerceAtLeast(20f)
+                                val arcTopLeft = Offset(
+                                    (size.width - ringDiameter) / 2f,
+                                    (size.height - ringDiameter) / 2f
+                                )
+                                val arcSize = Size(ringDiameter, ringDiameter)
+                                val center = Offset(size.width / 2f, size.height / 2f)
+                                val outerTickRadius = size.minDimension / 2f - 1.5.dp.toPx()
+                                val innerRadius = (ringDiameter / 2f) - (maxStrokePx / 2f) - 4.dp.toPx()
 
-                        // 1. D3 Polar Scale Tick Marks (24 radial ticks around perimeter; major ticks at 0/25/50/75%)
-                        val tickCount = 24
-                        for (i in 0 until tickCount) {
-                            val angleRad = ((i * (360f / tickCount)) - 90f) * (PI / 180.0)
-                            val isMajor = i % 6 == 0
-                            val tickLen = if (isMajor) 4.2.dp.toPx() else 2.4.dp.toPx()
-                            val rStart = outerTickRadius - tickLen
-                            val rEnd = outerTickRadius
-                            val startPt = Offset(
-                                center.x + (cos(angleRad) * rStart).toFloat(),
-                                center.y + (sin(angleRad) * rStart).toFloat()
-                            )
-                            val endPt = Offset(
-                                center.x + (cos(angleRad) * rEnd).toFloat(),
-                                center.y + (sin(angleRad) * rEnd).toFloat()
-                            )
-                            drawLine(
-                                color = if (isMajor) paidColor.copy(alpha = 0.55f) else tickColor,
-                                start = startPt,
-                                end = endPt,
-                                strokeWidth = if (isMajor) 1.5.dp.toPx() else 0.9.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                        }
+                                val tickSegments = List(24) { i ->
+                                    val angleRad = ((i * 15f) - 90f) * (PI / 180.0)
+                                    val isMajor = i % 6 == 0
+                                    val tickLen = if (isMajor) 4.2.dp.toPx() else 2.4.dp.toPx()
+                                    val rStart = outerTickRadius - tickLen
+                                    val startPt = Offset(
+                                        center.x + (cos(angleRad) * rStart).toFloat(),
+                                        center.y + (sin(angleRad) * rStart).toFloat()
+                                    )
+                                    val endPt = Offset(
+                                        center.x + (cos(angleRad) * outerTickRadius).toFloat(),
+                                        center.y + (sin(angleRad) * outerTickRadius).toFloat()
+                                    )
+                                    Triple(isMajor, startPt, endPt)
+                                }
 
-                        // 2. Background Track Ring
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = arcTopLeft,
-                            size = arcSize,
-                            style = Stroke(width = 13.dp.toPx())
-                        )
-
-                        // 3. Inner Reference Guide Circle
-                        val innerRadius = (ringDiameter / 2f) - (maxStrokePx / 2f) - 4.dp.toPx()
-                        if (innerRadius > 10f) {
-                            drawCircle(
-                                color = innerGuideColor,
-                                radius = innerRadius,
-                                center = center,
-                                style = Stroke(width = 0.8.dp.toPx())
-                            )
-                        }
-
-                        // 4. Outstanding Debt Arc (Soft Champagne Gold)
-                        val hasBoth = metrics.paidSweepDegrees > 0f && metrics.outstandingSweepDegrees > 0f
-                        val padAngle = if (hasBoth) 10f else 0f
-                        val outStartAngle = -90f + metrics.paidSweepDegrees + (padAngle / 2f)
-                        val outSweep = metrics.outstandingSweepDegrees * animProgress
-                        val outAlpha = if (focusedSegment == DebtRingFocusSegment.PAID) 0.32f else 1f
-
-                        if (outSweep > 0.5f) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
+                                val outAlpha = if (focusedSegment == DebtRingFocusSegment.PAID) 0.32f else 1f
+                                val paidAlpha = if (focusedSegment == DebtRingFocusSegment.OUTSTANDING) 0.32f else 1f
+                                val outstandingSweepBrush = Brush.sweepGradient(
                                     colors = listOf(
                                         outstandingColor.copy(alpha = outAlpha * 0.85f),
                                         outstandingColor.copy(alpha = outAlpha),
                                         outstandingColor.copy(alpha = outAlpha * 0.90f)
                                     ),
                                     center = center
-                                ),
-                                startAngle = outStartAngle,
-                                sweepAngle = outSweep,
-                                useCenter = false,
-                                topLeft = arcTopLeft,
-                                size = arcSize,
-                                style = Stroke(width = outStrokePx, cap = StrokeCap.Round)
-                            )
-                        }
+                                )
+                                val trackStroke = Stroke(width = 13.dp.toPx())
+                                val innerGuideStroke = Stroke(width = 0.8.dp.toPx())
+                                val majorTickStroke = 1.5.dp.toPx()
+                                val minorTickStroke = 0.9.dp.toPx()
+                                val haloExtraPx = 4.dp.toPx()
+                                val tipDotRadius = 2.6.dp.toPx()
 
-                        // 5. Paid Debt Progress Arc (Soothing Deep Persian Teal)
-                        val paidStartAngle = -90f + (padAngle / 2f)
-                        val paidSweep = metrics.paidSweepDegrees * animProgress
-                        val paidAlpha = if (focusedSegment == DebtRingFocusSegment.OUTSTANDING) 0.32f else 1f
+                                onDrawBehind {
+                                    val animProgress = animProgressState.value
+                                    val paidStrokePx = paidStrokeAnim.value.dp.toPx()
+                                    val outStrokePx = outstandingStrokeAnim.value.dp.toPx()
 
-                        if (paidSweep > 0.5f) {
-                            // Subtle outer luminous halo on active paid progress arc
-                            drawArc(
-                                color = paidColor.copy(alpha = 0.18f * paidAlpha),
-                                startAngle = paidStartAngle,
-                                sweepAngle = paidSweep,
-                                useCenter = false,
-                                topLeft = arcTopLeft,
-                                size = arcSize,
-                                style = Stroke(width = paidStrokePx + 4.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = paidColor.copy(alpha = paidAlpha),
-                                startAngle = paidStartAngle,
-                                sweepAngle = paidSweep,
-                                useCenter = false,
-                                topLeft = arcTopLeft,
-                                size = arcSize,
-                                style = Stroke(width = paidStrokePx, cap = StrokeCap.Round)
-                            )
+                                    // 1. Polar Scale Tick Marks
+                                    tickSegments.forEach { (isMajor, startPt, endPt) ->
+                                        drawLine(
+                                            color = if (isMajor) paidColor.copy(alpha = 0.55f) else tickColor,
+                                            start = startPt,
+                                            end = endPt,
+                                            strokeWidth = if (isMajor) majorTickStroke else minorTickStroke,
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
 
-                            // Specular end-cap jewel dot at the tip of the Paid progress arc
-                            val tipAngleRad = (paidStartAngle + paidSweep) * (PI / 180.0)
-                            val arcRadius = ringDiameter / 2f
-                            val tipCenter = Offset(
-                                center.x + (cos(tipAngleRad) * arcRadius).toFloat(),
-                                center.y + (sin(tipAngleRad) * arcRadius).toFloat()
-                            )
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.88f * paidAlpha),
-                                radius = 2.6.dp.toPx(),
-                                center = tipCenter
-                            )
-                        }
-                    }
+                                    // 2. Background Track Ring
+                                    drawArc(
+                                        color = trackColor,
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = trackStroke
+                                    )
+
+                                    // 3. Inner Reference Guide Circle
+                                    if (innerRadius > 10f) {
+                                        drawCircle(
+                                            color = innerGuideColor,
+                                            radius = innerRadius,
+                                            center = center,
+                                            style = innerGuideStroke
+                                        )
+                                    }
+
+                                    // 4. Outstanding Debt Arc (Soft Champagne Gold)
+                                    val hasBoth = metrics.paidSweepDegrees > 0f && metrics.outstandingSweepDegrees > 0f
+                                    val padAngle = if (hasBoth) 10f else 0f
+                                    val outStartAngle = -90f + metrics.paidSweepDegrees + (padAngle / 2f)
+                                    val outSweep = metrics.outstandingSweepDegrees * animProgress
+
+                                    if (outSweep > 0.5f) {
+                                        drawArc(
+                                            brush = outstandingSweepBrush,
+                                            startAngle = outStartAngle,
+                                            sweepAngle = outSweep,
+                                            useCenter = false,
+                                            topLeft = arcTopLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = outStrokePx, cap = StrokeCap.Round)
+                                        )
+                                    }
+
+                                    // 5. Paid Debt Progress Arc (Soothing Deep Persian Teal)
+                                    val paidStartAngle = -90f + (padAngle / 2f)
+                                    val paidSweep = metrics.paidSweepDegrees * animProgress
+
+                                    if (paidSweep > 0.5f) {
+                                        drawArc(
+                                            color = paidColor.copy(alpha = 0.18f * paidAlpha),
+                                            startAngle = paidStartAngle,
+                                            sweepAngle = paidSweep,
+                                            useCenter = false,
+                                            topLeft = arcTopLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = paidStrokePx + haloExtraPx, cap = StrokeCap.Round)
+                                        )
+                                        drawArc(
+                                            color = paidColor.copy(alpha = paidAlpha),
+                                            startAngle = paidStartAngle,
+                                            sweepAngle = paidSweep,
+                                            useCenter = false,
+                                            topLeft = arcTopLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = paidStrokePx, cap = StrokeCap.Round)
+                                        )
+
+                                        val tipAngleRad = (paidStartAngle + paidSweep) * (PI / 180.0)
+                                        val arcRadius = ringDiameter / 2f
+                                        val tipCenter = Offset(
+                                            center.x + (cos(tipAngleRad) * arcRadius).toFloat(),
+                                            center.y + (sin(tipAngleRad) * arcRadius).toFloat()
+                                        )
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.88f * paidAlpha),
+                                            radius = tipDotRadius,
+                                            center = tipCenter
+                                        )
+                                    }
+                                }
+                            }
+                    )
 
                     // Center Readout inside the Ring
                     TarazinoSpringScreenTransition(
@@ -536,33 +543,62 @@ fun DebtPaidVsOutstandingRingCard(
 
             // Proportional Dual-Segment Horizontal Ratio Bar (Paid Teal vs. Outstanding Gold)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
+                val ratioTrackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                val hasOutstanding = metrics.outstandingDebtToman > 0L
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val paidWeight = (metrics.paidRatio * animProgress).coerceAtLeast(0.04f)
-                    val outWeight = (1f - paidWeight).coerceAtLeast(0.04f)
-                    Box(
-                        modifier = Modifier
-                            .weight(paidWeight)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(paidColor)
-                    )
-                    if (metrics.outstandingDebtToman > 0L) {
-                        Box(
-                            modifier = Modifier
-                                .weight(outWeight)
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(outstandingColor)
-                        )
-                    }
-                }
+                        .background(ratioTrackBg)
+                        .drawWithCache {
+                            val cornerPx = 4.dp.toPx()
+                            val corner = CornerRadius(cornerPx, cornerPx)
+                            val gapPx = 2.dp.toPx()
+                            onDrawBehind {
+                                val progress = animProgressState.value.coerceIn(0f, 1f)
+                                val paidWeight = (metrics.paidRatio * progress).coerceAtLeast(0.04f)
+                                val outWeight = (1f - paidWeight).coerceAtLeast(0.04f)
+                                val totalWeight = if (hasOutstanding) paidWeight + outWeight else paidWeight
+                                val usableW = if (hasOutstanding) (size.width - gapPx).coerceAtLeast(0f) else size.width
+                                val paidW = usableW * (paidWeight / totalWeight)
+                                val outW = if (hasOutstanding) usableW * (outWeight / totalWeight) else 0f
+                                val isRtl = layoutDirection == LayoutDirection.Rtl
+                                if (isRtl) {
+                                    val paidLeft = (size.width - paidW).coerceAtLeast(0f)
+                                    drawRoundRect(
+                                        color = paidColor,
+                                        topLeft = Offset(paidLeft, 0f),
+                                        size = Size(paidW, size.height),
+                                        cornerRadius = corner
+                                    )
+                                    if (hasOutstanding && outW > 0f) {
+                                        drawRoundRect(
+                                            color = outstandingColor,
+                                            topLeft = Offset(0f, 0f),
+                                            size = Size(outW, size.height),
+                                            cornerRadius = corner
+                                        )
+                                    }
+                                } else {
+                                    drawRoundRect(
+                                        color = paidColor,
+                                        topLeft = Offset.Zero,
+                                        size = Size(paidW, size.height),
+                                        cornerRadius = corner
+                                    )
+                                    if (hasOutstanding && outW > 0f) {
+                                        drawRoundRect(
+                                            color = outstandingColor,
+                                            topLeft = Offset(paidW + gapPx, 0f),
+                                            size = Size(outW, size.height),
+                                            cornerRadius = corner
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

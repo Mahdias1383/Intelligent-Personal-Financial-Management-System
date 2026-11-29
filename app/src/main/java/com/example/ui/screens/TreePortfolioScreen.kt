@@ -3,12 +3,7 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -84,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -229,10 +226,43 @@ fun TreePortfolioScreen(
         )
     }
 
+    val drillDepth = when {
+        searchQuery.isNotBlank() -> 4
+        selectedObligation != null -> 3
+        selectedCounterparty != null -> 2
+        drill.selectedCategory != null -> 1
+        else -> 0
+    }
+    val drillKey = "${searchQuery.isNotBlank()}_${drill.selectedCategory?.name}_${drill.selectedCounterpartyId}_${drill.selectedObligationId}"
+    val drillTransitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    var previousDrillKey by remember { mutableStateOf(drillKey) }
+    var previousDrillDepth by remember { mutableStateOf(drillDepth) }
+    var drillSlideDir by remember { mutableStateOf(-1f) }
+    LaunchedEffect(drillKey) {
+        if (drillKey != previousDrillKey) {
+            drillSlideDir = if (drillDepth >= previousDrillDepth) -1f else 1f
+            previousDrillKey = drillKey
+            previousDrillDepth = drillDepth
+            drillTransitionAnim.snapTo(0f)
+            drillTransitionAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            )
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = drillTransitionAnim.value
+                alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
+                translationX = (1f - p) * 34f * drillSlideDir
+                val s = 0.98f + (0.02f * p)
+                scaleX = s
+                scaleY = s
+            }
             .testTag("tree_portfolio_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -458,13 +488,13 @@ fun TreePortfolioScreen(
                 )
             }
 
-            items(matchedCounterparties, key = { "search_cp_${it.id}" }) { cp ->
+            itemsIndexed(matchedCounterparties, key = { _, cp -> "search_cp_${cp.id}" }) { idx, cp ->
                 TarazinoStaggeredReveal(
-                    index = 0,
+                    index = idx,
                     modifier = Modifier.animateItem(
                         fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                         placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                        fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                     )
                 ) {
                     SubProviderFolderCard(
@@ -486,15 +516,15 @@ fun TreePortfolioScreen(
                 }
             }
 
-            items(matchedObligations, key = { "search_ob_${it.id}" }) { ob ->
+            itemsIndexed(matchedObligations, key = { _, ob -> "search_ob_${ob.id}" }) { idx, ob ->
                 val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
                 val obInst = uiState.installments.filter { it.obligationId == ob.id }
                 TarazinoStaggeredReveal(
-                    index = 0,
+                    index = idx,
                     modifier = Modifier.animateItem(
                         fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                         placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                        fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                        fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                     )
                 ) {
                     ObligationSummaryRowCard(
@@ -866,14 +896,14 @@ fun TreePortfolioScreen(
                         }
                     }
 
-                    items(filteredAndSortedInstallments, key = { "inst_${it.id}" }) { inst ->
+                    itemsIndexed(filteredAndSortedInstallments, key = { _, inst -> "inst_${inst.id}" }) { idx, inst ->
                         val isSelectedForBatch = inst.id in batchSelectionIds
                         TarazinoStaggeredReveal(
-                            index = inst.installmentNumber,
+                            index = idx,
                             modifier = Modifier.animateItem(
                                 fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                                 placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                             )
                         ) {
                             GranularInstallmentItemCard(
@@ -1006,14 +1036,14 @@ fun TreePortfolioScreen(
                             }
                         }
                     } else {
-                        items(sortedCpObligations, key = { "cp_ob_${it.id}" }) { ob ->
+                        itemsIndexed(sortedCpObligations, key = { _, ob -> "cp_ob_${ob.id}" }) { idx, ob ->
                             val obInst = cpInstallments.filter { it.obligationId == ob.id }
                             TarazinoStaggeredReveal(
-                                index = 0,
+                                index = idx,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                                     placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                    fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                                 )
                             ) {
                                 ObligationSummaryRowCard(
@@ -1101,13 +1131,13 @@ fun TreePortfolioScreen(
                         }
                     }
 
-                    items(subProviders, key = { "sub_cp_${it.id}" }) { cp ->
+                    itemsIndexed(subProviders, key = { _, cp -> "sub_cp_${cp.id}" }) { idx, cp ->
                         TarazinoStaggeredReveal(
-                            index = 0,
+                            index = idx,
                             modifier = Modifier.animateItem(
                                 fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                                 placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                             )
                         ) {
                             SubProviderFolderCard(
@@ -1270,7 +1300,7 @@ fun TreePortfolioScreen(
                             modifier = Modifier.animateItem(
                                 fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                                 placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                             )
                         ) {
                             Row(

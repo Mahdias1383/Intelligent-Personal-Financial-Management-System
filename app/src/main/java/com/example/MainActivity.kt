@@ -5,24 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -986,8 +974,10 @@ fun TarazinoAppRoot(
                 TarazinoCelebrationConfettiBurst(triggerKey = msg)
             }
 
-            // Centralized Connectivity & Privacy Control Center Full-Screen Overlay
-            if (uiState.isConnectivityPrivacyOpen && !uiState.isVaultLocked) {
+            // Centralized Connectivity & Privacy Control Center Full-Screen Overlay (Animatable + fluid spring)
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isConnectivityPrivacyOpen && !uiState.isVaultLocked
+            ) {
                 ConnectivityPrivacyScreen(
                     policy = uiState.preferences.connectivityPrivacy,
                     onlineInputs = uiState.preferences.onlineInputs,
@@ -1010,8 +1000,11 @@ fun TarazinoAppRoot(
                 )
             }
 
-            // Security Vault Lock Gate Overlay
-            if (uiState.isVaultLocked) {
+            // Security Vault Lock Gate Overlay (Animatable + fluid spring)
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isVaultLocked,
+                slideOffsetPx = 28f
+            ) {
                 SecurityLockOverlay(
                     pinLength = uiState.preferences.pinLength,
                     biometricEnabled = uiState.preferences.biometricEnabled,
@@ -1035,26 +1028,16 @@ private fun DockTabItem(
 ) {
     val contentColor = com.example.ui.components.rememberSpringColorAnimatable(
         targetColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        springSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        )
+        springSpec = com.example.ui.components.TarazinoMotionSpecs.colorMorphSpring()
     ).value
     val pillBg = com.example.ui.components.rememberSpringColorAnimatable(
         targetColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
-        springSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        )
+        springSpec = com.example.ui.components.TarazinoMotionSpecs.colorMorphSpring()
     ).value
     val selectionAnim = com.example.ui.components.rememberSpringFloatAnimatable(
         targetValue = if (selected) 1f else 0f,
         initialValue = if (selected) 1f else 0f,
-        springSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-            visibilityThreshold = 0.005f
-        )
+        springSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
     )
 
     Column(

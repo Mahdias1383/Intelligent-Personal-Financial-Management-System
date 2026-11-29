@@ -413,8 +413,11 @@ fun A4ReportPreviewModal(
                             }
                         }
 
-                        // 4. Zebra-Striped Rows
-                        itemsIndexed(payload.rows) { idx, row ->
+                        // 4. Zebra-Striped Rows (Animatable + fluidBouncySpring item motion)
+                        itemsIndexed(
+                            items = payload.rows,
+                            key = { idx, row -> "a4_row_${row.rowNumber}_$idx" }
+                        ) { idx, row ->
                             val bg = if (idx % 2 == 0) Color(0xFFF8FAFC) else Color.White
                             val statusColor = when (row.statusEnum) {
                                 InstallmentStatus.PAID -> Color(0xFF059669)
@@ -422,6 +425,14 @@ fun A4ReportPreviewModal(
                                 InstallmentStatus.OVERDUE -> Color(0xFFDC2626)
                                 InstallmentStatus.PENDING -> Color(0xFFD97706)
                             }
+                            TarazinoStaggeredReveal(
+                                index = idx,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
+                            ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -496,6 +507,7 @@ fun A4ReportPreviewModal(
                                     )
                                 }
                                 HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 6.dp))
+                            }
                             }
                         }
 

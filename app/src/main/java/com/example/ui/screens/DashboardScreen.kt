@@ -1,17 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -81,6 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -285,6 +276,21 @@ fun DashboardScreen(
         }
     }
 
+    val subTabAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    var previousSubTab by remember { mutableStateOf(selectedSubTab) }
+    var subTabSlideDir by remember { mutableStateOf(-1f) }
+    LaunchedEffect(selectedSubTab) {
+        if (selectedSubTab != previousSubTab) {
+            subTabSlideDir = if (selectedSubTab.ordinal >= previousSubTab.ordinal) -1f else 1f
+            previousSubTab = selectedSubTab
+            subTabAnim.snapTo(0f)
+            subTabAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+            )
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -394,7 +400,22 @@ fun DashboardScreen(
 
         if (selectedSubTab == DashboardSubTab.STRATEGY) {
             item(key = "dashboard_strategy_tab_body") {
-                TarazinoStaggeredReveal(index = 0) {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                            placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                            fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                        )
+                        .graphicsLayer {
+                            val p = subTabAnim.value
+                            alpha = p.coerceIn(0f, 1f)
+                            translationX = (1f - p) * 32f * subTabSlideDir
+                            val s = 0.97f + (0.03f * p)
+                            scaleX = s
+                            scaleY = s
+                        }
+                ) {
                     DashboardStrategyTabContent(
                         obligations = uiState.obligations,
                         installments = uiState.installments,
@@ -420,28 +441,56 @@ fun DashboardScreen(
         // 0. GLOBAL SEARCH & MULTI-CRITERIA FILTER BAR (NAME, TAG, SHAMSI DUE DATE RANGE)
         // =========================================================================
         item(key = "dashboard_global_search_bar") {
-            DashboardGlobalSearchAndFilterBar(
-                obligations = uiState.obligations,
-                installments = uiState.installments,
-                counterparties = uiState.counterparties,
-                currencyUnit = unit,
-                privacyMasked = masked,
-                onQuickPay = onQuickPay,
-                onOpenObligationInTree = onOpenObligationInTree
-            )
+            Box(
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                        placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                        fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                    )
+                    .graphicsLayer {
+                        val p = subTabAnim.value
+                        alpha = p.coerceIn(0f, 1f)
+                        translationX = (1f - p) * 24f * subTabSlideDir
+                    }
+            ) {
+                DashboardGlobalSearchAndFilterBar(
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    counterparties = uiState.counterparties,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onQuickPay = onQuickPay,
+                    onOpenObligationInTree = onOpenObligationInTree
+                )
+            }
         }
 
         // =========================================================================
         // 0.5. REORDERABLE GRID & FOCUS PRIORITIZATION TOOLBAR
         // =========================================================================
         item(key = "dashboard_layout_customize_toolbar") {
-            DashboardLayoutCustomizeToolbar(
-                layoutConfig = layoutConfig,
-                isInlineReorderMode = isInlineReorderMode,
-                onToggleInlineReorderMode = { isInlineReorderMode = !isInlineReorderMode },
-                onOpenReorderGridModal = { showReorderGridModal = true },
-                onApplyPreset = onApplyDashboardFocusPreset
-            )
+            Box(
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                        placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                        fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                    )
+                    .graphicsLayer {
+                        val p = subTabAnim.value
+                        alpha = p.coerceIn(0f, 1f)
+                        translationX = (1f - p) * 28f * subTabSlideDir
+                    }
+            ) {
+                DashboardLayoutCustomizeToolbar(
+                    layoutConfig = layoutConfig,
+                    isInlineReorderMode = isInlineReorderMode,
+                    onToggleInlineReorderMode = { isInlineReorderMode = !isInlineReorderMode },
+                    onOpenReorderGridModal = { showReorderGridModal = true },
+                    onApplyPreset = onApplyDashboardFocusPreset
+                )
+            }
         }
 
         // =========================================================================
@@ -453,11 +502,16 @@ fun DashboardScreen(
         ) { rankIndex, moduleId ->
             TarazinoStaggeredReveal(
                 index = rankIndex,
-                modifier = Modifier.animateItem(
-                    fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
-                    placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                    fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.snappyControlSpring()
-                )
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                        placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                        fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                    )
+                    .graphicsLayer {
+                        val p = subTabAnim.value
+                        translationX = (1f - p) * 32f * subTabSlideDir
+                    }
             ) {
                 InlineReorderableModuleWrapper(
                     moduleId = moduleId,
@@ -519,8 +573,7 @@ fun DashboardScreen(
                             val healthScore = uiState.dtiHealthReport?.obligationCoverageScore ?: 100
                             val paidInstCount = uiState.installments.count { it.statusEnum == InstallmentStatus.PAID }
 
-                            TarazinoStaggeredReveal(index = 0) {
-                                TarazinoMetalVaultCard(
+                            TarazinoMetalVaultCard(
                                     accentPrimary = cardAccentPrimary,
                                     accentSecondary = cardAccentSecondary,
                                     baseStart = cardBaseStart,
@@ -895,7 +948,6 @@ fun DashboardScreen(
                                         }
                                     }
                                 }
-                            }
                         }
 
                         DashboardModuleId.AI_DAILY_FINANCIAL_TIP -> {
@@ -2595,15 +2647,27 @@ private fun AllAlertsModalDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(filtered, key = { "modal_alert_${it.installment.id}" }) { alert ->
-                        SmartAlertRadarCard(
-                            alert = alert,
-                            currencyUnit = currencyUnit,
-                            privacyMasked = privacyMasked,
-                            onQuickPay = { onQuickPay(alert.installment) },
-                            onSnoozeTomorrow = { onSnoozeTomorrow(alert.installment) },
-                            onOpenInTree = { onOpenAlertInTree(alert) }
-                        )
+                    itemsIndexed(
+                        items = filtered,
+                        key = { _, alert -> "modal_alert_${alert.installment.id}" }
+                    ) { idx, alert ->
+                        TarazinoStaggeredReveal(
+                            index = idx,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                                placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                            )
+                        ) {
+                            SmartAlertRadarCard(
+                                alert = alert,
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked,
+                                onQuickPay = { onQuickPay(alert.installment) },
+                                onSnoozeTomorrow = { onSnoozeTomorrow(alert.installment) },
+                                onOpenInTree = { onOpenAlertInTree(alert) }
+                            )
+                        }
                     }
                 }
             }

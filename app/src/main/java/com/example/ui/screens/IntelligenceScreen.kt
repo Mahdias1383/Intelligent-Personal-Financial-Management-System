@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -576,7 +577,6 @@ fun IntelligenceScreen(
                     initialValue = 0f,
                     springSpec = com.example.ui.components.TarazinoMotionSpecs.chartSweepSpring()
                 )
-                val barEntrance = barEntranceAnim.value
 
                 TarazinoGlassCard {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -678,7 +678,7 @@ fun IntelligenceScreen(
                         val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         val primaryHighlight = MaterialTheme.colorScheme.primary
 
-                        Canvas(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(164.dp)
@@ -695,74 +695,81 @@ fun IntelligenceScreen(
                                         }
                                     }
                                 }
-                        ) {
-                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                            for (lineIdx in 0..3) {
-                                val y = size.height * (lineIdx / 3f)
-                                drawLine(
-                                    color = gridColor,
-                                    start = Offset(0f, y),
-                                    end = Offset(size.width, y),
-                                    strokeWidth = 1.dp.toPx(),
-                                    pathEffect = dashEffect
-                                )
-                            }
-
-                            val barCount = uiState.forward12MonthBars.size
-                            val slotWidth = size.width / barCount
-                            val barWidth = (slotWidth * 0.54f).coerceAtMost(22.dp.toPx())
-
-                            uiState.forward12MonthBars.forEachIndexed { idx, bar ->
-                                val isFocused = idx == safeBarIdx
-                                val slotLeft = size.width - ((idx + 1) * slotWidth)
-                                val x = slotLeft + (slotWidth - barWidth) / 2f
-
-                                if (isFocused) {
-                                    drawRoundRect(
-                                        color = primaryHighlight.copy(alpha = 0.12f),
-                                        topLeft = Offset(slotLeft + 2.dp.toPx(), 0f),
-                                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(barWidth), size.height),
-                                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                .drawWithCache {
+                                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                                    val gridStrokePx = 1.dp.toPx()
+                                    val barCornerR = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+                                    val slotCornerR = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                    val slotInsetPx = 2.dp.toPx()
+                                    val focusedWarnBrush = Brush.verticalGradient(
+                                        listOf(ext.warning, ext.warning.copy(alpha = 0.80f))
                                     )
-                                }
+                                    val regularWarnBrush = Brush.verticalGradient(
+                                        listOf(ext.warning.copy(alpha = 0.62f), ext.warning.copy(alpha = 0.28f))
+                                    )
+                                    val focusedPosBrush = Brush.verticalGradient(
+                                        listOf(ext.positive, ext.positive.copy(alpha = 0.80f))
+                                    )
+                                    val regularPosBrush = Brush.verticalGradient(
+                                        listOf(ext.positive.copy(alpha = 0.78f), ext.positive.copy(alpha = 0.48f))
+                                    )
+                                    val maxBarWidthPx = 22.dp.toPx()
 
-                                val totalRatio = (bar.totalDebtToman.toFloat() / maxMonthly.toFloat()).coerceIn(0.05f, 1f)
-                                val paidRatio = (bar.paidToman.toFloat() / maxMonthly.toFloat()).coerceIn(0f, totalRatio)
-
-                                val totalH = size.height * totalRatio * barEntrance
-                                val paidH = size.height * paidRatio * barEntrance
-
-                                drawRoundRect(
-                                    brush = Brush.verticalGradient(
-                                        if (isFocused) {
-                                            listOf(ext.warning, ext.warning.copy(alpha = 0.80f))
-                                        } else {
-                                            listOf(
-                                                ext.warning.copy(alpha = 0.62f),
-                                                ext.warning.copy(alpha = 0.28f)
+                                    onDrawBehind {
+                                        val barEntrance = barEntranceAnim.value
+                                        for (lineIdx in 0..3) {
+                                            val y = size.height * (lineIdx / 3f)
+                                            drawLine(
+                                                color = gridColor,
+                                                start = Offset(0f, y),
+                                                end = Offset(size.width, y),
+                                                strokeWidth = gridStrokePx,
+                                                pathEffect = dashEffect
                                             )
                                         }
-                                    ),
-                                    topLeft = Offset(x, size.height - totalH),
-                                    size = Size(barWidth, totalH),
-                                    cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
-                                )
-                                if (paidH > 0f) {
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
+
+                                        val barCount = uiState.forward12MonthBars.size
+                                        if (barCount == 0) return@onDrawBehind
+                                        val slotWidth = size.width / barCount
+                                        val barWidth = (slotWidth * 0.54f).coerceAtMost(maxBarWidthPx)
+
+                                        uiState.forward12MonthBars.forEachIndexed { idx, bar ->
+                                            val isFocused = idx == safeBarIdx
+                                            val slotLeft = size.width - ((idx + 1) * slotWidth)
+                                            val x = slotLeft + (slotWidth - barWidth) / 2f
+
                                             if (isFocused) {
-                                                listOf(ext.positive, ext.positive.copy(alpha = 0.80f))
-                                            } else {
-                                                listOf(ext.positive.copy(alpha = 0.78f), ext.positive.copy(alpha = 0.48f))
+                                                drawRoundRect(
+                                                    color = primaryHighlight.copy(alpha = 0.12f),
+                                                    topLeft = Offset(slotLeft + slotInsetPx, 0f),
+                                                    size = Size((slotWidth - slotInsetPx * 2f).coerceAtLeast(barWidth), size.height),
+                                                    cornerRadius = slotCornerR
+                                                )
                                             }
-                                        ),
-                                        topLeft = Offset(x, size.height - paidH),
-                                        size = Size(barWidth, paidH),
-                                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
-                                    )
+
+                                            val totalRatio = (bar.totalDebtToman.toFloat() / maxMonthly.toFloat()).coerceIn(0.05f, 1f)
+                                            val paidRatio = (bar.paidToman.toFloat() / maxMonthly.toFloat()).coerceIn(0f, totalRatio)
+                                            val totalH = size.height * totalRatio * barEntrance
+                                            val paidH = size.height * paidRatio * barEntrance
+
+                                            drawRoundRect(
+                                                brush = if (isFocused) focusedWarnBrush else regularWarnBrush,
+                                                topLeft = Offset(x, size.height - totalH),
+                                                size = Size(barWidth, totalH),
+                                                cornerRadius = barCornerR
+                                            )
+                                            if (paidH > 0f) {
+                                                drawRoundRect(
+                                                    brush = if (isFocused) focusedPosBrush else regularPosBrush,
+                                                    topLeft = Offset(x, size.height - paidH),
+                                                    size = Size(barWidth, paidH),
+                                                    cornerRadius = barCornerR
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                        }
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1222,7 +1229,6 @@ private fun FinancialHealthSpeedometerGauge(
         initialValue = 0f,
         springSpec = com.example.ui.components.TarazinoMotionSpecs.chartSweepSpring()
     )
-    val animatedFraction = animatedFractionAnim.value
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
 
     Box(
@@ -1231,81 +1237,77 @@ private fun FinancialHealthSpeedometerGauge(
             .fillMaxWidth()
             .height(206.dp)
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .size(width = 210.dp, height = 168.dp)
                 .padding(top = 6.dp)
-        ) {
-            val strokePx = 14.dp.toPx()
-            val auraExtraPx = 8.dp.toPx()
-            val safeInset = (strokePx + auraExtraPx) / 2f
-            val arcDiameter = (minOf(size.width, size.height * 1.15f) - safeInset * 2f).coerceAtLeast(80f)
-            val topLeft = Offset((size.width - arcDiameter) / 2f, safeInset)
-            val arcSize = Size(arcDiameter, arcDiameter)
-            val startAngle = 160f
-            val totalSweep = 220f
-            val activeSweep = totalSweep * animatedFraction
-
-            // Background subtle track
-            drawArc(
-                color = trackColor,
-                startAngle = startAngle,
-                sweepAngle = totalSweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-
-            // Soft outer aura glow
-            if (activeSweep > 2f) {
-                drawArc(
-                    color = statusColor.copy(alpha = 0.22f),
-                    startAngle = startAngle,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx + auraExtraPx, cap = StrokeCap.Round)
-                )
-
-                // Active gradient arc
-                drawArc(
-                    brush = Brush.horizontalGradient(
+                .drawWithCache {
+                    val strokePx = 14.dp.toPx()
+                    val auraExtraPx = 8.dp.toPx()
+                    val safeInset = (strokePx + auraExtraPx) / 2f
+                    val arcDiameter = (minOf(size.width, size.height * 1.15f) - safeInset * 2f).coerceAtLeast(80f)
+                    val topLeft = Offset((size.width - arcDiameter) / 2f, safeInset)
+                    val arcSize = Size(arcDiameter, arcDiameter)
+                    val startAngle = 160f
+                    val totalSweep = 220f
+                    val trackStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val auraStroke = Stroke(width = strokePx + auraExtraPx, cap = StrokeCap.Round)
+                    val activeBrush = Brush.horizontalGradient(
                         listOf(
                             statusColor.copy(alpha = 0.65f),
                             statusColor,
                             statusColor.copy(alpha = 0.95f)
                         )
-                    ),
-                    startAngle = startAngle,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
+                    )
+                    val radius = arcDiameter / 2f
+                    val cx = topLeft.x + radius
+                    val cy = topLeft.y + radius
+                    val tipOuterR = 5.dp.toPx()
+                    val tipInnerR = 2.8.dp.toPx()
 
-                // Glowing endpoint indicator dot
-                val endRad = ((startAngle + activeSweep) * PI / 180.0)
-                val radius = arcDiameter / 2f
-                val cx = topLeft.x + radius
-                val cy = topLeft.y + radius
-                val tipX = cx + (radius * cos(endRad)).toFloat()
-                val tipY = cy + (radius * sin(endRad)).toFloat()
+                    onDrawBehind {
+                        val activeSweep = totalSweep * animatedFractionAnim.value
 
-                drawCircle(
-                    color = Color.White,
-                    radius = 5.dp.toPx(),
-                    center = Offset(tipX, tipY)
-                )
-                drawCircle(
-                    color = statusColor,
-                    radius = 2.8.dp.toPx(),
-                    center = Offset(tipX, tipY)
-                )
-            }
-        }
+                        drawArc(
+                            color = trackColor,
+                            startAngle = startAngle,
+                            sweepAngle = totalSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = trackStroke
+                        )
+
+                        if (activeSweep > 2f) {
+                            drawArc(
+                                color = statusColor.copy(alpha = 0.22f),
+                                startAngle = startAngle,
+                                sweepAngle = activeSweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = auraStroke
+                            )
+                            drawArc(
+                                brush = activeBrush,
+                                startAngle = startAngle,
+                                sweepAngle = activeSweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = trackStroke
+                            )
+
+                            val endRad = ((startAngle + activeSweep) * PI / 180.0)
+                            val tipX = cx + (radius * cos(endRad)).toFloat()
+                            val tipY = cy + (radius * sin(endRad)).toFloat()
+
+                            drawCircle(color = Color.White, radius = tipOuterR, center = Offset(tipX, tipY))
+                            drawCircle(color = statusColor, radius = tipInnerR, center = Offset(tipX, tipY))
+                        }
+                    }
+                }
+        )
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

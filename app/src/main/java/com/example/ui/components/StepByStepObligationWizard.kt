@@ -1,14 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -1534,13 +1525,16 @@ private fun WizardStep3GranularInstallmentTable(
         }
 
         // Individual Editable Installment Rows
-        itemsIndexed(draftRows) { idx, row ->
+        itemsIndexed(
+            items = draftRows,
+            key = { idx, row -> "draft_${row.number}_${row.dueDateJalali}_$idx" }
+        ) { idx, row ->
             TarazinoStaggeredReveal(
                 index = idx,
                 modifier = Modifier.animateItem(
                     fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
                     placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                    fadeOutSpec = TarazinoMotionSpecs.snappyControlSpring()
+                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
                 )
             ) {
                 TarazinoGlassCard(

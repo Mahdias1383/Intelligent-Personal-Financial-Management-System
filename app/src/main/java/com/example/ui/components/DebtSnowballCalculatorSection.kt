@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -166,7 +167,6 @@ fun DebtSnowballCalculatorSection(
         initialValue = 0f,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val curveProgress = curveProgressAnim.value
 
     val extraPresets = remember {
         listOf(
@@ -670,7 +670,7 @@ fun DebtSnowballCalculatorSection(
                 if (planReport.monthlyLedger.isNotEmpty()) {
                     SnowballDecayCanvasCard(
                         report = planReport,
-                        animProgress = curveProgress,
+                        animProgressProvider = { curveProgressAnim.value },
                         tealAccent = tealAccent,
                         goldAccent = goldAccent
                     )
@@ -924,7 +924,7 @@ private fun SnowballMiniKpiCard(
 @Composable
 private fun SnowballDecayCanvasCard(
     report: DebtSnowballPlanReport,
-    animProgress: Float,
+    animProgressProvider: () -> Float,
     tealAccent: Color,
     goldAccent: Color
 ) {
@@ -971,103 +971,98 @@ private fun SnowballDecayCanvasCard(
                 }
             }
 
-            Canvas(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(112.dp)
                     .testTag("snowball_decay_curve_canvas")
-            ) {
-                val pointsCount = report.monthlyLedger.size + 1
-                val startDebt = report.totalStartingDebtToman.coerceAtLeast(1L).toFloat()
-                val padH = 10.dp.toPx()
-                val padV = 12.dp.toPx()
-                val plotW = (size.width - padH * 2f).coerceAtLeast(10f)
-                val plotH = (size.height - padV * 2f).coerceAtLeast(10f)
-
-                // Horizontal reference grid lines
-                val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
-                for (i in 0..2) {
-                    val y = padV + plotH * (i / 2f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(padH, y),
-                        end = Offset(size.width - padH, y),
-                        strokeWidth = 0.9.dp.toPx(),
-                        pathEffect = dash
-                    )
-                }
-
-                // Build points: index 0 = starting debt, index 1..N = remaining after each month
-                val balances = buildList {
-                    add(startDebt)
-                    report.monthlyLedger.forEach { add(it.remainingTotalDebtToman.toFloat()) }
-                }
-
-                val coords = balances.mapIndexed { idx, bal ->
-                    val xFrac = if (pointsCount > 1) idx.toFloat() / (pointsCount - 1).toFloat() else 0f
-                    val yFrac = (bal / startDebt).coerceIn(0f, 1f)
-                    val x = padH + (xFrac * plotW * animProgress)
-                    val y = padV + plotH * (1f - yFrac)
-                    Offset(x, y)
-                }
-
-                if (coords.size >= 2) {
-                    val linePath = Path().apply {
-                        moveTo(coords.first().x, coords.first().y)
-                        coords.drop(1).forEach { pt -> lineTo(pt.x, pt.y) }
-                    }
-                    val fillPath = Path().apply {
-                        moveTo(coords.first().x, padV + plotH)
-                        coords.forEach { pt -> lineTo(pt.x, pt.y) }
-                        lineTo(coords.last().x, padV + plotH)
-                        close()
-                    }
-
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
+                    .drawWithCache {
+                        val pointsCount = report.monthlyLedger.size + 1
+                        val startDebt = report.totalStartingDebtToman.coerceAtLeast(1L).toFloat()
+                        val padH = 10.dp.toPx()
+                        val padV = 12.dp.toPx()
+                        val plotW = (size.width - padH * 2f).coerceAtLeast(10f)
+                        val plotH = (size.height - padV * 2f).coerceAtLeast(10f)
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
+                        val gridStrokePx = 0.9.dp.toPx()
+                        val fillBrush = Brush.verticalGradient(
                             colors = listOf(
                                 tealAccent.copy(alpha = 0.34f),
                                 tealAccent.copy(alpha = 0.03f)
                             ),
                             startY = padV,
                             endY = padV + plotH
-                        ),
-                        style = Fill
-                    )
-                    drawPath(
-                        path = linePath,
-                        color = tealAccent,
-                        style = Stroke(
+                        )
+                        val lineStroke = Stroke(
                             width = 2.4.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
-                    )
+                        val balances = buildList(pointsCount) {
+                            add(startDebt)
+                            report.monthlyLedger.forEach { add(it.remainingTotalDebtToman.toFloat()) }
+                        }
+                        val linePath = Path()
+                        val fillPath = Path()
+                        val haloR = 7.dp.toPx()
+                        val dotR = 4.dp.toPx()
+                        val coreR = 1.6.dp.toPx()
 
-                    // Highlight milestone dots where a debt is completely knocked out
-                    report.monthlyLedger.forEachIndexed { idx, step ->
-                        if (step.clearedDebtTitlesThisMonth.isNotEmpty()) {
-                            val pt = coords.getOrNull(idx + 1) ?: return@forEachIndexed
-                            drawCircle(
-                                color = goldAccent.copy(alpha = 0.28f),
-                                radius = 7.dp.toPx(),
-                                center = pt
-                            )
-                            drawCircle(
-                                color = goldAccent,
-                                radius = 4.dp.toPx(),
-                                center = pt
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = 1.6.dp.toPx(),
-                                center = pt
-                            )
+                        onDrawBehind {
+                            val animProgress = animProgressProvider()
+                            for (i in 0..2) {
+                                val y = padV + plotH * (i / 2f)
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(padH, y),
+                                    end = Offset(size.width - padH, y),
+                                    strokeWidth = gridStrokePx,
+                                    pathEffect = dash
+                                )
+                            }
+
+                            if (balances.size >= 2) {
+                                linePath.reset()
+                                fillPath.reset()
+                                val denom = (pointsCount - 1).coerceAtLeast(1).toFloat()
+                                var firstX = padH
+                                var lastX = padH
+                                val coords = ArrayList<Offset>(balances.size)
+                                balances.forEachIndexed { idx, bal ->
+                                    val xFrac = idx.toFloat() / denom
+                                    val yFrac = (bal / startDebt).coerceIn(0f, 1f)
+                                    val x = padH + (xFrac * plotW * animProgress)
+                                    val y = padV + plotH * (1f - yFrac)
+                                    coords.add(Offset(x, y))
+                                    if (idx == 0) {
+                                        firstX = x
+                                        linePath.moveTo(x, y)
+                                        fillPath.moveTo(firstX, padV + plotH)
+                                        fillPath.lineTo(x, y)
+                                    } else {
+                                        linePath.lineTo(x, y)
+                                        fillPath.lineTo(x, y)
+                                    }
+                                    lastX = x
+                                }
+                                fillPath.lineTo(lastX, padV + plotH)
+                                fillPath.close()
+
+                                drawPath(path = fillPath, brush = fillBrush, style = Fill)
+                                drawPath(path = linePath, color = tealAccent, style = lineStroke)
+
+                                report.monthlyLedger.forEachIndexed { idx, step ->
+                                    if (step.clearedDebtTitlesThisMonth.isNotEmpty()) {
+                                        val pt = coords.getOrNull(idx + 1) ?: return@forEachIndexed
+                                        drawCircle(color = goldAccent.copy(alpha = 0.28f), radius = haloR, center = pt)
+                                        drawCircle(color = goldAccent, radius = dotR, center = pt)
+                                        drawCircle(color = Color.White, radius = coreR, center = pt)
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

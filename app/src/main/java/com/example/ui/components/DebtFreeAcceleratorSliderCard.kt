@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -933,111 +934,103 @@ private fun PayoffTrajectoryComparisonChart(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Canvas(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
-            ) {
-                val width = size.width
-                val height = size.height
-                val padX = 12.dp.toPx()
-                val padTop = 10.dp.toPx()
-                val padBottom = 10.dp.toPx()
-                val plotW = (width - padX * 2f).coerceAtLeast(1f)
-                val plotH = (height - padTop - padBottom).coerceAtLeast(1f)
+                    .drawWithCache {
+                        val width = size.width
+                        val height = size.height
+                        val padX = 12.dp.toPx()
+                        val padTop = 10.dp.toPx()
+                        val padBottom = 10.dp.toPx()
+                        val plotW = (width - padX * 2f).coerceAtLeast(1f)
+                        val plotH = (height - padTop - padBottom).coerceAtLeast(1f)
 
-                val maxBalance = points.maxOfOrNull {
-                    maxOf(it.baselineRemainingToman, it.acceleratedRemainingToman)
-                }?.coerceAtLeast(1L) ?: 1L
-                val maxIndex = (points.size - 1).coerceAtLeast(1)
+                        val maxBalance = points.maxOfOrNull {
+                            maxOf(it.baselineRemainingToman, it.acceleratedRemainingToman)
+                        }?.coerceAtLeast(1L) ?: 1L
+                        val maxIndex = (points.size - 1).coerceAtLeast(1)
 
-                // Horizontal subtle grid lines
-                for (step in 0..3) {
-                    val y = padTop + (plotH * step / 3f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(padX, y),
-                        end = Offset(width - padX, y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
+                        fun xAt(index: Int): Float = padX + (index.toFloat() / maxIndex.toFloat()) * plotW
+                        fun yAt(balance: Long): Float =
+                            padTop + plotH - ((balance.toFloat() / maxBalance.toFloat()).coerceIn(0f, 1f) * plotH)
 
-                fun xAt(index: Int): Float = padX + (index.toFloat() / maxIndex.toFloat()) * plotW
-                fun yAt(balance: Long): Float =
-                    padTop + plotH - ((balance.toFloat() / maxBalance.toFloat()).coerceIn(0f, 1f) * plotH)
+                        val baselinePath = Path()
+                        points.forEachIndexed { idx, pt ->
+                            val x = xAt(idx)
+                            val y = yAt(pt.baselineRemainingToman)
+                            if (idx == 0) baselinePath.moveTo(x, y) else baselinePath.lineTo(x, y)
+                        }
+                        val baselineStroke = Stroke(
+                            width = 2.2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                        )
 
-                // Baseline Path (Dashed Champagne Gold)
-                val baselinePath = Path()
-                points.forEachIndexed { idx, pt ->
-                    val x = xAt(idx)
-                    val y = yAt(pt.baselineRemainingToman)
-                    if (idx == 0) baselinePath.moveTo(x, y) else baselinePath.lineTo(x, y)
-                }
-                drawPath(
-                    path = baselinePath,
-                    color = goldAccent,
-                    style = Stroke(
-                        width = 2.2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-                    )
-                )
+                        val accelPath = Path()
+                        val accelFillPath = Path()
+                        val accelEndIdx = acceleratedMonths.coerceIn(0, maxIndex)
+                        for (idx in 0..accelEndIdx) {
+                            val pt = points[idx]
+                            val x = xAt(idx)
+                            val y = yAt(pt.acceleratedRemainingToman)
+                            if (idx == 0) {
+                                accelPath.moveTo(x, y)
+                                accelFillPath.moveTo(x, padTop + plotH)
+                                accelFillPath.lineTo(x, y)
+                            } else {
+                                accelPath.lineTo(x, y)
+                                accelFillPath.lineTo(x, y)
+                            }
+                        }
+                        accelFillPath.lineTo(xAt(accelEndIdx), padTop + plotH)
+                        accelFillPath.close()
 
-                // Accelerated Path + Gradient Area Fill (Solid Deep Persian Teal)
-                val accelPath = Path()
-                val accelFillPath = Path()
-                val accelEndIdx = acceleratedMonths.coerceIn(0, maxIndex)
-                for (idx in 0..accelEndIdx) {
-                    val pt = points[idx]
-                    val x = xAt(idx)
-                    val y = yAt(pt.acceleratedRemainingToman)
-                    if (idx == 0) {
-                        accelPath.moveTo(x, y)
-                        accelFillPath.moveTo(x, padTop + plotH)
-                        accelFillPath.lineTo(x, y)
-                    } else {
-                        accelPath.lineTo(x, y)
-                        accelFillPath.lineTo(x, y)
+                        val accelFillBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                tealAccent.copy(alpha = 0.30f),
+                                tealAccent.copy(alpha = 0.02f)
+                            ),
+                            startY = padTop,
+                            endY = padTop + plotH
+                        )
+                        val accelStroke = Stroke(
+                            width = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                        val gridStrokePx = 1.dp.toPx()
+                        val baseEndOffset = Offset(xAt(baselineMonths.coerceIn(0, maxIndex)), padTop + plotH)
+                        val accelEndOffset = Offset(xAt(accelEndIdx), padTop + plotH)
+                        val baseDotR = 4.5.dp.toPx()
+                        val innerDotR = 2.dp.toPx()
+                        val accelHaloR = 8.dp.toPx()
+                        val accelDotR = 5.dp.toPx()
+
+                        onDrawBehind {
+                            for (step in 0..3) {
+                                val y = padTop + (plotH * step / 3f)
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(padX, y),
+                                    end = Offset(width - padX, y),
+                                    strokeWidth = gridStrokePx
+                                )
+                            }
+                            drawPath(path = baselinePath, color = goldAccent, style = baselineStroke)
+                            drawPath(path = accelFillPath, brush = accelFillBrush, style = Fill)
+                            drawPath(path = accelPath, color = tealAccent, style = accelStroke)
+
+                            drawCircle(color = goldAccent, radius = baseDotR, center = baseEndOffset)
+                            drawCircle(color = surfaceColor, radius = innerDotR, center = baseEndOffset)
+                            drawCircle(color = tealAccent.copy(alpha = 0.25f), radius = accelHaloR, center = accelEndOffset)
+                            drawCircle(color = tealAccent, radius = accelDotR, center = accelEndOffset)
+                            drawCircle(color = surfaceColor, radius = innerDotR, center = accelEndOffset)
+                        }
                     }
-                }
-                accelFillPath.lineTo(xAt(accelEndIdx), padTop + plotH)
-                accelFillPath.close()
-
-                drawPath(
-                    path = accelFillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            tealAccent.copy(alpha = 0.30f),
-                            tealAccent.copy(alpha = 0.02f)
-                        ),
-                        startY = padTop,
-                        endY = padTop + plotH
-                    ),
-                    style = Fill
-                )
-                drawPath(
-                    path = accelPath,
-                    color = tealAccent,
-                    style = Stroke(
-                        width = 3.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-
-                // Zero-crossing milestone markers
-                val baseEndX = xAt(baselineMonths.coerceIn(0, maxIndex))
-                val baseEndY = padTop + plotH
-                drawCircle(color = goldAccent, radius = 4.5.dp.toPx(), center = Offset(baseEndX, baseEndY))
-                drawCircle(color = surfaceColor, radius = 2.dp.toPx(), center = Offset(baseEndX, baseEndY))
-
-                val accelEndX = xAt(accelEndIdx)
-                val accelEndY = padTop + plotH
-                drawCircle(color = tealAccent.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(accelEndX, accelEndY))
-                drawCircle(color = tealAccent, radius = 5.dp.toPx(), center = Offset(accelEndX, accelEndY))
-                drawCircle(color = surfaceColor, radius = 2.dp.toPx(), center = Offset(accelEndX, accelEndY))
-            }
+            )
 
             Spacer(modifier = Modifier.height(6.dp))
 

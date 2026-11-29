@@ -1,15 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -142,7 +138,6 @@ fun FinancialHealthRadarChartCard(
         initialValue = 0f,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val radarAnimProgress = radarAnim.value
 
     val focusedAxis: RadarCategoryAxisMetric? = remember(focusedAxisIndex, radarReport) {
         focusedAxisIndex?.let { idx -> radarReport.axes.getOrNull(idx) }
@@ -305,211 +300,203 @@ fun FinancialHealthRadarChartCard(
                 val safeZoneThresholdColor = debtDistributionColor.copy(alpha = 0.42f)
                 val centerOriginColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
 
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f + 4.dp.toPx()
-                    val maxRadius = (size.minDimension / 2f) * 0.64f
-                    val axes = radarReport.axes
-                    if (axes.isEmpty()) return@Canvas
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f + 4.dp.toPx()
+                            val maxRadius = (size.minDimension / 2f) * 0.64f
+                            val axes = radarReport.axes
 
-                    // 3.1 Draw 4 Concentric D3 Pentagonal Radar Levels (25%, 50%, 75%, 100%)
-                    val gridLevels = listOf(0.25f, 0.50f, 0.75f, 1.00f)
-                    gridLevels.forEach { levelRatio ->
-                        val gridPath = Path()
-                        axes.forEachIndexed { idx, axis ->
-                            val (vx, vy) = FinancialHealthRadarEngine.computePolarVertex(
-                                angleRadians = axis.angleRadians,
-                                normalizedRadius = levelRatio,
-                                maxRadiusPx = maxRadius,
-                                centerX = cx,
-                                centerY = cy
-                            )
-                            if (idx == 0) {
-                                gridPath.moveTo(vx, vy)
-                            } else {
-                                gridPath.lineTo(vx, vy)
-                            }
-                        }
-                        gridPath.close()
-
-                        val isSafeThresholdRing = levelRatio == 0.50f
-                        drawPath(
-                            path = gridPath,
-                            color = if (isSafeThresholdRing) safeZoneThresholdColor else gridLineColor,
-                            style = Stroke(
-                                width = if (isSafeThresholdRing) 1.3.dp.toPx() else 0.9.dp.toPx(),
-                                pathEffect = if (isSafeThresholdRing) {
-                                    PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                                } else {
-                                    null
+                            val gridLevels = listOf(0.25f, 0.50f, 0.75f, 1.00f)
+                            val cachedGridRings = gridLevels.map { levelRatio ->
+                                val ringPath = Path()
+                                axes.forEachIndexed { idx, axis ->
+                                    val (vx, vy) = FinancialHealthRadarEngine.computePolarVertex(
+                                        angleRadians = axis.angleRadians,
+                                        normalizedRadius = levelRatio,
+                                        maxRadiusPx = maxRadius,
+                                        centerX = cx,
+                                        centerY = cy
+                                    )
+                                    if (idx == 0) ringPath.moveTo(vx, vy) else ringPath.lineTo(vx, vy)
                                 }
+                                ringPath.close()
+                                levelRatio to ringPath
+                            }
+                            val outerVertices = axes.map { axis ->
+                                FinancialHealthRadarEngine.computePolarVertex(
+                                    angleRadians = axis.angleRadians,
+                                    normalizedRadius = 1.0f,
+                                    maxRadiusPx = maxRadius,
+                                    centerX = cx,
+                                    centerY = cy
+                                )
+                            }
+                            val safeDashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            val safeRingStroke = Stroke(width = 1.3.dp.toPx(), pathEffect = safeDashEffect)
+                            val regularRingStroke = Stroke(width = 0.9.dp.toPx())
+                            val debtStroke = Stroke(
+                                width = 2.4.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
                             )
-                        )
-                    }
-
-                    // 3.2 Draw 5 Radial Axis Spokes from Center to Outer Vertices
-                    axes.forEachIndexed { idx, axis ->
-                        val isFocused = focusedAxisIndex == idx
-                        val (outerX, outerY) = FinancialHealthRadarEngine.computePolarVertex(
-                            angleRadians = axis.angleRadians,
-                            normalizedRadius = 1.0f,
-                            maxRadiusPx = maxRadius,
-                            centerX = cx,
-                            centerY = cy
-                        )
-                        drawLine(
-                            color = if (isFocused) Color(axis.colorHex) else spokeColor,
-                            start = Offset(cx, cy),
-                            end = Offset(outerX, outerY),
-                            strokeWidth = if (isFocused) 1.9.dp.toPx() else 1.0.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-
-                        // Outer axis anchor ring on the 100% perimeter
-                        drawCircle(
-                            color = if (isFocused) Color(axis.colorHex) else spokeColor,
-                            radius = if (isFocused) 4.2.dp.toPx() else 2.4.dp.toPx(),
-                            center = Offset(outerX, outerY)
-                        )
-                    }
-
-                    // 3.3 Draw Series A: Debt Category Distribution Polygon (Deep Persian Teal)
-                    val showDebtLayer = selectedLayerMode == RadarLayerMode.DUAL_OVERLAY ||
-                        selectedLayerMode == RadarLayerMode.DEBT_DISTRIBUTION
-                    if (showDebtLayer) {
-                        val debtPath = Path()
-                        val debtPoints = axes.map { axis ->
-                            val r = (axis.debtDistributionNormalizedRadius * radarAnimProgress).coerceIn(0.06f, 1f)
-                            FinancialHealthRadarEngine.computePolarVertex(
-                                angleRadians = axis.angleRadians,
-                                normalizedRadius = r,
-                                maxRadiusPx = maxRadius,
-                                centerX = cx,
-                                centerY = cy
+                            val budgetStroke = Stroke(
+                                width = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
                             )
-                        }
-                        debtPoints.forEachIndexed { idx, (px, py) ->
-                            if (idx == 0) debtPath.moveTo(px, py) else debtPath.lineTo(px, py)
-                        }
-                        debtPath.close()
-
-                        drawPath(
-                            path = debtPath,
-                            brush = Brush.radialGradient(
+                            val debtFillBrush = Brush.radialGradient(
                                 colors = listOf(
                                     debtDistributionColor.copy(alpha = 0.36f),
                                     debtDistributionColor.copy(alpha = 0.16f)
                                 ),
                                 center = Offset(cx, cy),
-                                radius = maxRadius
-                            ),
-                            style = Fill
-                        )
-                        drawPath(
-                            path = debtPath,
-                            color = debtDistributionColor,
-                            style = Stroke(
-                                width = 2.4.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
+                                radius = maxRadius.coerceAtLeast(1f)
                             )
-                        )
-
-                        // Draw vertices for Debt Distribution polygon
-                        debtPoints.forEachIndexed { idx, (px, py) ->
-                            val isFocused = focusedAxisIndex == idx
-                            if (isFocused) {
-                                drawCircle(
-                                    color = debtDistributionColor.copy(alpha = 0.28f),
-                                    radius = 8.dp.toPx(),
-                                    center = Offset(px, py)
-                                )
-                            }
-                            drawCircle(
-                                color = debtDistributionColor,
-                                radius = if (isFocused) 4.8.dp.toPx() else 3.4.dp.toPx(),
-                                center = Offset(px, py)
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = 1.5.dp.toPx(),
-                                center = Offset(px, py)
-                            )
-                        }
-                    }
-
-                    // 3.4 Draw Series B: Monthly Budget Capacity Impact Polygon (Soft Champagne Gold)
-                    val showBudgetLayer = selectedLayerMode == RadarLayerMode.DUAL_OVERLAY ||
-                        selectedLayerMode == RadarLayerMode.BUDGET_IMPACT
-                    if (showBudgetLayer) {
-                        val budgetPath = Path()
-                        val budgetPoints = axes.map { axis ->
-                            val r = (axis.budgetImpactNormalizedRadius * radarAnimProgress).coerceIn(0.06f, 1f)
-                            FinancialHealthRadarEngine.computePolarVertex(
-                                angleRadians = axis.angleRadians,
-                                normalizedRadius = r,
-                                maxRadiusPx = maxRadius,
-                                centerX = cx,
-                                centerY = cy
-                            )
-                        }
-                        budgetPoints.forEachIndexed { idx, (px, py) ->
-                            if (idx == 0) budgetPath.moveTo(px, py) else budgetPath.lineTo(px, py)
-                        }
-                        budgetPath.close()
-
-                        drawPath(
-                            path = budgetPath,
-                            brush = Brush.radialGradient(
+                            val budgetFillBrush = Brush.radialGradient(
                                 colors = listOf(
                                     budgetImpactColor.copy(alpha = 0.34f),
                                     budgetImpactColor.copy(alpha = 0.14f)
                                 ),
                                 center = Offset(cx, cy),
-                                radius = maxRadius
-                            ),
-                            style = Fill
-                        )
-                        drawPath(
-                            path = budgetPath,
-                            color = budgetImpactColor,
-                            style = Stroke(
-                                width = 2.2.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
+                                radius = maxRadius.coerceAtLeast(1f)
                             )
-                        )
+                            val debtPath = Path()
+                            val budgetPath = Path()
 
-                        // Draw vertices for Monthly Budget Capacity Impact polygon
-                        budgetPoints.forEachIndexed { idx, (px, py) ->
-                            val isFocused = focusedAxisIndex == idx
-                            if (isFocused) {
+                            onDrawBehind {
+                                if (axes.isEmpty()) return@onDrawBehind
+                                val radarAnimProgress = radarAnim.value
+
+                                // 3.1 Draw 4 Concentric Pentagonal Radar Levels (25%, 50%, 75%, 100%)
+                                cachedGridRings.forEach { (levelRatio, gridPath) ->
+                                    val isSafeThresholdRing = levelRatio == 0.50f
+                                    drawPath(
+                                        path = gridPath,
+                                        color = if (isSafeThresholdRing) safeZoneThresholdColor else gridLineColor,
+                                        style = if (isSafeThresholdRing) safeRingStroke else regularRingStroke
+                                    )
+                                }
+
+                                // 3.2 Draw 5 Radial Axis Spokes from Center to Outer Vertices
+                                axes.forEachIndexed { idx, axis ->
+                                    val isFocused = focusedAxisIndex == idx
+                                    val (outerX, outerY) = outerVertices[idx]
+                                    drawLine(
+                                        color = if (isFocused) Color(axis.colorHex) else spokeColor,
+                                        start = Offset(cx, cy),
+                                        end = Offset(outerX, outerY),
+                                        strokeWidth = if (isFocused) 1.9.dp.toPx() else 1.0.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawCircle(
+                                        color = if (isFocused) Color(axis.colorHex) else spokeColor,
+                                        radius = if (isFocused) 4.2.dp.toPx() else 2.4.dp.toPx(),
+                                        center = Offset(outerX, outerY)
+                                    )
+                                }
+
+                                // 3.3 Draw Series A: Debt Category Distribution Polygon (Deep Persian Teal)
+                                val showDebtLayer = selectedLayerMode == RadarLayerMode.DUAL_OVERLAY ||
+                                    selectedLayerMode == RadarLayerMode.DEBT_DISTRIBUTION
+                                if (showDebtLayer) {
+                                    debtPath.reset()
+                                    val debtPoints = axes.map { axis ->
+                                        val r = (axis.debtDistributionNormalizedRadius * radarAnimProgress).coerceIn(0.06f, 1f)
+                                        FinancialHealthRadarEngine.computePolarVertex(
+                                            angleRadians = axis.angleRadians,
+                                            normalizedRadius = r,
+                                            maxRadiusPx = maxRadius,
+                                            centerX = cx,
+                                            centerY = cy
+                                        )
+                                    }
+                                    debtPoints.forEachIndexed { idx, (px, py) ->
+                                        if (idx == 0) debtPath.moveTo(px, py) else debtPath.lineTo(px, py)
+                                    }
+                                    debtPath.close()
+
+                                    drawPath(path = debtPath, brush = debtFillBrush, style = Fill)
+                                    drawPath(path = debtPath, color = debtDistributionColor, style = debtStroke)
+
+                                    debtPoints.forEachIndexed { idx, (px, py) ->
+                                        val isFocused = focusedAxisIndex == idx
+                                        if (isFocused) {
+                                            drawCircle(
+                                                color = debtDistributionColor.copy(alpha = 0.28f),
+                                                radius = 8.dp.toPx(),
+                                                center = Offset(px, py)
+                                            )
+                                        }
+                                        drawCircle(
+                                            color = debtDistributionColor,
+                                            radius = if (isFocused) 4.8.dp.toPx() else 3.4.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = 1.5.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                    }
+                                }
+
+                                // 3.4 Draw Series B: Monthly Budget Capacity Impact Polygon (Soft Champagne Gold)
+                                val showBudgetLayer = selectedLayerMode == RadarLayerMode.DUAL_OVERLAY ||
+                                    selectedLayerMode == RadarLayerMode.BUDGET_IMPACT
+                                if (showBudgetLayer) {
+                                    budgetPath.reset()
+                                    val budgetPoints = axes.map { axis ->
+                                        val r = (axis.budgetImpactNormalizedRadius * radarAnimProgress).coerceIn(0.06f, 1f)
+                                        FinancialHealthRadarEngine.computePolarVertex(
+                                            angleRadians = axis.angleRadians,
+                                            normalizedRadius = r,
+                                            maxRadiusPx = maxRadius,
+                                            centerX = cx,
+                                            centerY = cy
+                                        )
+                                    }
+                                    budgetPoints.forEachIndexed { idx, (px, py) ->
+                                        if (idx == 0) budgetPath.moveTo(px, py) else budgetPath.lineTo(px, py)
+                                    }
+                                    budgetPath.close()
+
+                                    drawPath(path = budgetPath, brush = budgetFillBrush, style = Fill)
+                                    drawPath(path = budgetPath, color = budgetImpactColor, style = budgetStroke)
+
+                                    budgetPoints.forEachIndexed { idx, (px, py) ->
+                                        val isFocused = focusedAxisIndex == idx
+                                        if (isFocused) {
+                                            drawCircle(
+                                                color = budgetImpactColor.copy(alpha = 0.28f),
+                                                radius = 8.dp.toPx(),
+                                                center = Offset(px, py)
+                                            )
+                                        }
+                                        drawCircle(
+                                            color = budgetImpactColor,
+                                            radius = if (isFocused) 4.6.dp.toPx() else 3.3.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = 1.4.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                    }
+                                }
+
+                                // Center origin pivot jewel
                                 drawCircle(
-                                    color = budgetImpactColor.copy(alpha = 0.28f),
-                                    radius = 8.dp.toPx(),
-                                    center = Offset(px, py)
+                                    color = centerOriginColor,
+                                    radius = 2.2.dp.toPx(),
+                                    center = Offset(cx, cy)
                                 )
                             }
-                            drawCircle(
-                                color = budgetImpactColor,
-                                radius = if (isFocused) 4.6.dp.toPx() else 3.3.dp.toPx(),
-                                center = Offset(px, py)
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = 1.4.dp.toPx(),
-                                center = Offset(px, py)
-                            )
                         }
-                    }
-
-                    // Center origin pivot jewel
-                    drawCircle(
-                        color = centerOriginColor,
-                        radius = 2.2.dp.toPx(),
-                        center = Offset(cx, cy)
-                    )
-                }
+                )
 
                 // 3.5 Perimeter Axis Interactive Pills Positioned at Pentagonal Cardinals
                 RadarPerimeterLabelsOverlay(
@@ -659,7 +646,7 @@ fun FinancialHealthRadarChartCard(
                         isFocused = focusedAxisIndex == idx,
                         debtColor = debtDistributionColor,
                         budgetColor = budgetImpactColor,
-                        animProgress = radarAnimProgress,
+                        animProgressProvider = { radarAnim.value },
                         currencyUnit = currencyUnit,
                         privacyMasked = privacyMasked,
                         onClick = {
@@ -953,7 +940,7 @@ private fun RadarAxisDualComparisonRow(
     isFocused: Boolean,
     debtColor: Color,
     budgetColor: Color,
-    animProgress: Float,
+    animProgressProvider: () -> Float,
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     onClick: () -> Unit,
@@ -1081,10 +1068,10 @@ private fun RadarAxisDualComparisonRow(
                 }
             }
 
-            // Dual D3 Comparative Horizontal Scale Bars
+            // Dual D3 Comparative Horizontal Scale Bars (draw-phase only — zero per-frame recomposition)
+            val barTrackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
             Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
                 // Bar 1: Share of Total Remaining Debt (Deep Persian Teal)
-                val debtRatio = ((axis.debtDistributionPercent / 100f) * animProgress).coerceIn(0.03f, 1f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1095,16 +1082,20 @@ private fun RadarAxisDualComparisonRow(
                             .weight(1f)
                             .height(5.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(debtRatio)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(debtColor)
-                        )
-                    }
+                            .background(barTrackBg)
+                            .drawBehind {
+                                val ratio = ((axis.debtDistributionPercent / 100f) * animProgressProvider()).coerceIn(0.03f, 1f)
+                                val fillW = size.width * ratio
+                                val r = 3.dp.toPx()
+                                val left = if (layoutDirection == LayoutDirection.Rtl) (size.width - fillW).coerceAtLeast(0f) else 0f
+                                drawRoundRect(
+                                    color = debtColor,
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(fillW, size.height),
+                                    cornerRadius = CornerRadius(r, r)
+                                )
+                            }
+                    )
                     Text(
                         text = PersianCurrencyEngine.formatAmount(
                             axis.remainingDebtToman,
@@ -1119,7 +1110,6 @@ private fun RadarAxisDualComparisonRow(
                 }
 
                 // Bar 2: Relative Impact on Monthly Budget Capacity (Soft Champagne Gold)
-                val budgetRatio = ((axis.budgetCapacityImpactPercent / 100f) * animProgress).coerceIn(0.03f, 1f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1130,16 +1120,20 @@ private fun RadarAxisDualComparisonRow(
                             .weight(1f)
                             .height(5.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(budgetRatio)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(budgetColor)
-                        )
-                    }
+                            .background(barTrackBg)
+                            .drawBehind {
+                                val ratio = ((axis.budgetCapacityImpactPercent / 100f) * animProgressProvider()).coerceIn(0.03f, 1f)
+                                val fillW = size.width * ratio
+                                val r = 3.dp.toPx()
+                                val left = if (layoutDirection == LayoutDirection.Rtl) (size.width - fillW).coerceAtLeast(0f) else 0f
+                                drawRoundRect(
+                                    color = budgetColor,
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(fillW, size.height),
+                                    cornerRadius = CornerRadius(r, r)
+                                )
+                            }
+                    )
                     Text(
                         text = if (isBufferAxis) {
                             "سقف آزاد ماهانه"

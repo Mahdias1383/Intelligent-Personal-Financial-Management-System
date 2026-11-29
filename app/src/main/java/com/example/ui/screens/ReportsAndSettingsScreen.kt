@@ -7,18 +7,13 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -178,10 +173,33 @@ fun ReportsAndSettingsScreen(
         }
     }
 
+    val sectionTransitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    var previousSectionIndex by remember { mutableIntStateOf(activeSectionIndex) }
+    var sectionSlideDir by remember { mutableStateOf(-1f) }
+    LaunchedEffect(activeSectionIndex) {
+        if (activeSectionIndex != previousSectionIndex) {
+            sectionSlideDir = if (activeSectionIndex >= previousSectionIndex) -1f else 1f
+            previousSectionIndex = activeSectionIndex
+            sectionTransitionAnim.snapTo(0f)
+            sectionTransitionAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+            )
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = sectionTransitionAnim.value
+                alpha = (0.45f + 0.55f * p).coerceIn(0f, 1f)
+                translationX = (1f - p) * 32f * sectionSlideDir
+                val s = 0.985f + (0.015f * p)
+                scaleX = s
+                scaleY = s
+            }
             .testTag("reports_and_settings_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)

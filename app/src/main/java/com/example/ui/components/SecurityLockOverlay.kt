@@ -1,11 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -134,9 +130,11 @@ fun SecurityLockOverlay(
                     errorMessage = "رمز پین واردشده نادرست است. دوباره تلاش کنید."
                     enteredPin = ""
                     scope.launch {
-                        for (delta in listOf(-18f, 18f, -12f, 12f, 0f)) {
-                            shakeOffset.animateTo(delta, tween(45))
-                        }
+                        shakeOffset.snapTo(-22f)
+                        shakeOffset.animateTo(
+                            targetValue = 0f,
+                            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                        )
                     }
                 }
             }
@@ -241,20 +239,22 @@ fun SecurityLockOverlay(
             ) {
                 for (i in 0 until pinLength) {
                     val filled = i < enteredPin.length
-                    val dotSizeDp = rememberSpringFloatAnimatable(
-                        targetValue = if (filled) 19f else 15f,
-                        springSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow,
-                            visibilityThreshold = 0.05f
-                        )
-                    ).value.dp
+                    val dotScaleAnim = rememberSpringFloatAnimatable(
+                        targetValue = if (filled) 1.26f else 1f,
+                        initialValue = 1f,
+                        springSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                    )
                     val dotColor = rememberSpringColorAnimatable(
                         targetColor = if (filled) primaryAccent else MaterialTheme.colorScheme.surfaceVariant
                     ).value
                     Box(
                         modifier = Modifier
-                            .size(dotSizeDp)
+                            .size(15.dp)
+                            .graphicsLayer {
+                                val s = dotScaleAnim.value
+                                scaleX = s
+                                scaleY = s
+                            }
                             .clip(CircleShape)
                             .background(dotColor)
                             .border(
