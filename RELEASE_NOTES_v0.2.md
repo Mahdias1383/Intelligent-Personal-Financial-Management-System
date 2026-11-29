@@ -15,7 +15,7 @@
 <div dir="ltr" align="left">
 
 ```text
-f17001809f95a17acce6dadd71b6e24bcf3e9c2325b9c473c107313ccb072845  Tarazino-v0.2.apk
+e6cf464a5de926a1aebb00d6550433ed6053176c841a3fcb1212eb3af90cfc60  Tarazino-v0.2.apk
 ```
 
 </div>
@@ -54,5 +54,11 @@ f17001809f95a17acce6dadd71b6e24bcf3e9c2325b9c473c107313ccb072845  Tarazino-v0.2.
 ### ۸. بهینه‌سازی جامع موتور انیمیشن‌ها (<bdi dir="ltr">60/120fps</bdi>) و پاک‌سازی کامل داده‌های آزمایشی در نسخه نهایی
 - کش کردن شیدرهای گرادیان (<bdi dir="ltr">drawWithCache</bdi>)، حذف حلقه‌های بی‌نهایت پس‌زمینه و ژست‌های مزاحم اسکرول روی کارت خزانه، و بازتنظیم فیزیک فنر (<bdi dir="ltr">Spring Physics</bdi>) در تمامی تب‌ها، نمودارها و ویزاردها جهت اسکرول و جابه‌جایی کاملاً روان و بدون لگ.
 - تحویل نسخه نهایی کاملاً خام و بدون هیچ‌گونه داده آزمایشی پیش‌فرض برای شروع فوری کاربر جدید.
+
+### ۹. بهینه‌سازی فوق‌سبک سیستمی و پایداری کامل روی گوشی‌های شیائومی (<bdi dir="ltr">MIUI / HyperOS</bdi>)
+- انتقال تمام محاسبات سنگین تحلیل مالی و پیش‌بینی به ترد پس‌زمینه (<bdi dir="ltr">Dispatchers.Default</bdi>) و حذف کامل پردازش‌های تکراری روی <bdi dir="ltr">Main Thread</bdi>.
+- حذف فراخوانی‌های مکرر <bdi dir="ltr">WindowManager / SystemUI IPC</bdi> در هر فریم (<bdi dir="ltr">SideEffect -> LaunchedEffect</bdi>) و رفع تداخل <bdi dir="ltr">singleInstance</bdi> ویجت با لانچر شیائومی.
+- کش حافظه‌ای <bdi dir="ltr">Android Keystore</bdi>، راه‌اندازی تنبل (<bdi dir="ltr">Lazy</bdi>) سرویس‌های <bdi dir="ltr">Firebase App Check</bdi> در حالت آفلاین، و بهینه‌سازی مصرف باتری <bdi dir="ltr">WorkManager</bdi> و ویجت صفحه اصلی.
+- فعال‌سازی فشرده‌سازی و حذف کدهای بلااستفاده (<bdi dir="ltr">R8 Minify & ShrinkResources</bdi>) در بیلد <bdi dir="ltr">Release</bdi> جهت حداکثر سرعت و کمترین مصرف حافظه.
 
 </div>

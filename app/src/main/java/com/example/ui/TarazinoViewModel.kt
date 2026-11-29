@@ -48,6 +48,7 @@ import com.example.domain.SpendingAndDebtSnapshot
 import com.example.export.A4ReportPayload
 import com.example.export.ReportExportEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -119,32 +122,12 @@ data class TarazinoUiState(
     val dailySpendingSnapshot: SpendingAndDebtSnapshot? = null,
     val dailyAiTipState: DailyAiTipUiState = DailyAiTipUiState.Idle,
     val toastMessageFa: String? = null,
-    val celebrationMessageFa: String? = null
-) {
-    val totalDebtPayableToman: Long
-        get() {
-            val debtObIds = obligations.filter { !it.categoryEnum.isReceivable }.map { it.id }.toSet()
-            return installments.filter { it.obligationId in debtObIds }.sumOf { it.effectiveTotalToman }
-        }
-
-    val totalDebtPaidToman: Long
-        get() {
-            val debtObIds = obligations.filter { !it.categoryEnum.isReceivable }.map { it.id }.toSet()
-            return installments.filter { it.obligationId in debtObIds }.sumOf { it.paidAmountToman }
-        }
-
-    val totalDebtRemainingToman: Long
-        get() {
-            val debtObIds = obligations.filter { !it.categoryEnum.isReceivable }.map { it.id }.toSet()
-            return installments.filter { it.obligationId in debtObIds }.sumOf { it.remainingToman }
-        }
-
-    val totalReceivableRemainingToman: Long
-        get() {
-            val recObIds = obligations.filter { it.categoryEnum.isReceivable }.map { it.id }.toSet()
-            return installments.filter { it.obligationId in recObIds }.sumOf { it.remainingToman }
-        }
-}
+    val celebrationMessageFa: String? = null,
+    val totalDebtPayableToman: Long = 0L,
+    val totalDebtPaidToman: Long = 0L,
+    val totalDebtRemainingToman: Long = 0L,
+    val totalReceivableRemainingToman: Long = 0L
+)
 
 class TarazinoViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -356,7 +339,21 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    val uiState: StateFlow<TarazinoUiState> = combine(coreDataFlow, uiOverlayFlow) { core, over ->
+    private data class CoreAnalyticsBundle(
+        val core: CoreDataBundle,
+        val alerts: List<EnrichedInstallmentAlert>,
+        val dtiReport: DtiHealthReport,
+        val savingsSummary: MonthlySavingsGoalSummary,
+        val mlForecast: FinancialForecastReport,
+        val forwardBars: List<MonthlyForwardLoadBar>,
+        val spendingSnapshot: SpendingAndDebtSnapshot,
+        val totalDebtPayableToman: Long,
+        val totalDebtPaidToman: Long,
+        val totalDebtRemainingToman: Long,
+        val totalReceivableRemainingToman: Long
+    )
+
+    private val coreAnalyticsFlow = coreDataFlow.map { core ->
         val today = JalaliCalendarEngine.todayJalali()
         val alerts = FinancialIntelligenceEngine.buildSmartAlertQueue(
             installments = core.installments,
@@ -388,27 +385,11 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             livingExpensePercent = core.preferences.livingExpensePercent,
             todayJalali = today
         )
-        val simResult = FinancialIntelligenceEngine.simulateEarlyPayoffStrategies(
-            obligations = core.obligations,
-            installments = core.installments,
-            counterparties = core.counterparties,
-            extraMonthlyBudgetToman = over.extraBudget,
-            todayJalali = today
-        )
         val forwardBars = FinancialIntelligenceEngine.build12MonthForwardLoad(
             installments = core.installments,
             obligations = core.obligations,
             todayJalali = today
         )
-        val heatmapDays = FinancialIntelligenceEngine.buildMonthlyCalendarHeatmap(
-            year = over.heatmapYm.first,
-            month = over.heatmapYm.second,
-            installments = core.installments,
-            obligations = core.obligations,
-            counterparties = core.counterparties,
-            todayJalali = today
-        )
-
         val spendingSnapshot = DailyAiFinancialTipEngine.buildSnapshot(
             obligations = core.obligations,
             installments = core.installments,
@@ -421,6 +402,70 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             todayJalali = today
         )
 
+        val debtObIds = HashSet<Long>(core.obligations.size)
+        val recObIds = HashSet<Long>(core.obligations.size)
+        for (ob in core.obligations) {
+            if (ob.categoryEnum.isReceivable) recObIds.add(ob.id) else debtObIds.add(ob.id)
+        }
+        var totalDebtPayable = 0L
+        var totalDebtPaid = 0L
+        var totalDebtRemaining = 0L
+        var totalReceivableRemaining = 0L
+        for (inst in core.installments) {
+            if (inst.obligationId in debtObIds) {
+                totalDebtPayable += inst.effectiveTotalToman
+                totalDebtPaid += inst.paidAmountToman
+                totalDebtRemaining += inst.remainingToman
+            } else if (inst.obligationId in recObIds) {
+                totalReceivableRemaining += inst.remainingToman
+            }
+        }
+
+        CoreAnalyticsBundle(
+            core = core,
+            alerts = alerts,
+            dtiReport = dtiReport,
+            savingsSummary = savingsSummary,
+            mlForecast = mlForecast,
+            forwardBars = forwardBars,
+            spendingSnapshot = spendingSnapshot,
+            totalDebtPayableToman = totalDebtPayable,
+            totalDebtPaidToman = totalDebtPaid,
+            totalDebtRemainingToman = totalDebtRemaining,
+            totalReceivableRemainingToman = totalReceivableRemaining
+        )
+    }.flowOn(Dispatchers.Default)
+
+    private val payoffSimFlow = combine(coreDataFlow, _extraPayoffBudgetToman) { core, extraBudget ->
+        val today = JalaliCalendarEngine.todayJalali()
+        FinancialIntelligenceEngine.simulateEarlyPayoffStrategies(
+            obligations = core.obligations,
+            installments = core.installments,
+            counterparties = core.counterparties,
+            extraMonthlyBudgetToman = extraBudget,
+            todayJalali = today
+        )
+    }.flowOn(Dispatchers.Default)
+
+    private val heatmapFlow = combine(coreDataFlow, _heatmapYearMonth) { core, ym ->
+        val today = JalaliCalendarEngine.todayJalali()
+        FinancialIntelligenceEngine.buildMonthlyCalendarHeatmap(
+            year = ym.first,
+            month = ym.second,
+            installments = core.installments,
+            obligations = core.obligations,
+            counterparties = core.counterparties,
+            todayJalali = today
+        )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<TarazinoUiState> = combine(
+        coreAnalyticsFlow,
+        payoffSimFlow,
+        heatmapFlow,
+        uiOverlayFlow
+    ) { analytics, simResult, heatmapDays, over ->
+        val core = analytics.core
         TarazinoUiState(
             isLoading = false,
             activeTab = over.activeTab,
@@ -431,12 +476,12 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             obligations = core.obligations,
             installments = core.installments,
             subRecords = core.subRecords,
-            smartAlertQueue = alerts,
-            dtiHealthReport = dtiReport,
-            monthlySavingsSummary = savingsSummary,
-            mlForecastReport = mlForecast,
+            smartAlertQueue = analytics.alerts,
+            dtiHealthReport = analytics.dtiReport,
+            monthlySavingsSummary = analytics.savingsSummary,
+            mlForecastReport = analytics.mlForecast,
             payoffSimulation = simResult,
-            forward12MonthBars = forwardBars,
+            forward12MonthBars = analytics.forwardBars,
             heatmapYear = over.heatmapYm.first,
             heatmapMonth = over.heatmapYm.second,
             heatmapDays = heatmapDays,
@@ -448,10 +493,14 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isContractScannerOpen = over.isScannerOpen,
             isConnectivityPrivacyOpen = over.isConnectivityPrivacyOpen,
             isCloudSyncRunning = over.isCloudSyncRunning,
-            dailySpendingSnapshot = spendingSnapshot,
+            dailySpendingSnapshot = analytics.spendingSnapshot,
             dailyAiTipState = over.dailyAiTipState,
             toastMessageFa = over.toast,
-            celebrationMessageFa = over.celebration
+            celebrationMessageFa = over.celebration,
+            totalDebtPayableToman = analytics.totalDebtPayableToman,
+            totalDebtPaidToman = analytics.totalDebtPaidToman,
+            totalDebtRemainingToman = analytics.totalDebtRemainingToman,
+            totalReceivableRemainingToman = analytics.totalReceivableRemainingToman
         )
     }.stateIn(
         scope = viewModelScope,
@@ -617,6 +666,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                     ConnectivityPrivacyEngine.anonymizeSnapshotForPrivacy(rawSnapshot)
                 } else {
                     rawSnapshot
+                }
+
+                if (core.preferences.onlineInputs.aiProviderMode == AiProviderMode.FIREBASE_AI_BUILTIN) {
+                    com.example.ai.configureAppCheck(getApplication(), null)
                 }
 
                 val generatedTip = aiFinancialTipService.generateDailyFinancialTip(

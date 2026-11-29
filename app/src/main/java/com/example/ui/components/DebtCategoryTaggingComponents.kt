@@ -683,7 +683,7 @@ private fun ObligationTagAssignmentModal(
             title = {
                 val dialogView = androidx.compose.ui.platform.LocalView.current
                 if (!dialogView.isInEditMode) {
-                    androidx.compose.runtime.SideEffect {
+                    androidx.compose.runtime.LaunchedEffect(dialogView) {
                         val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
                         if (dialogWindow != null && dialogWindow.decorView.layoutDirection != android.view.View.LAYOUT_DIRECTION_RTL) {
                             dialogWindow.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL

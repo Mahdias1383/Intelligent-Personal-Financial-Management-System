@@ -16,8 +16,10 @@ import com.example.core.PersianCurrencyEngine
 import com.example.data.TarazinoDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android Home Screen Widget provider (`Tarazino • ثبت سریع`) enabling users to:
@@ -34,9 +36,14 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        val appCtx = context.applicationContext
+        widgetScope.launch {
             try {
-                updateWidgetsFromDatabase(context, appWidgetManager, appWidgetIds)
+                withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
+                    runCatching {
+                        updateWidgetsFromDatabase(appCtx, appWidgetManager, appWidgetIds)
+                    }
+                }
             } finally {
                 pendingResult.finish()
             }
@@ -45,37 +52,42 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        val appCtx = context.applicationContext
         when (intent.action) {
             ACTION_QUICK_PAY_NEXT_INSTALLMENT -> {
                 val targetInstallmentId = intent.getLongExtra(EXTRA_INSTALLMENT_ID, -1L)
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                widgetScope.launch {
                     try {
-                        val db = TarazinoDatabase.getInstance(context)
-                        val dao = db.tarazinoDao()
-                        val allInsts = dao.getAllInstallmentsOnce()
-                        val target = allInsts.firstOrNull { it.id == targetInstallmentId }
-                        if (target != null && target.remainingToman > 0L) {
-                            val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
-                                installment = target,
-                                paymentAmountToman = target.remainingToman,
-                                todayJalali = JalaliCalendarEngine.todayJalali()
-                            )
-                            dao.updateInstallment(updated)
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(
-                                    context,
-                                    "«${target.title}» با موفقیت پرداخت و ثبت شد.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                        withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
+                            runCatching {
+                                val db = TarazinoDatabase.getInstance(appCtx)
+                                val dao = db.tarazinoDao()
+                                val allInsts = dao.getAllInstallmentsOnce()
+                                val target = allInsts.firstOrNull { it.id == targetInstallmentId }
+                                if (target != null && target.remainingToman > 0L) {
+                                    val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
+                                        installment = target,
+                                        paymentAmountToman = target.remainingToman,
+                                        todayJalali = JalaliCalendarEngine.todayJalali()
+                                    )
+                                    dao.updateInstallment(updated)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(
+                                            appCtx,
+                                            "«${target.title}» با موفقیت پرداخت و ثبت شد.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                val manager = AppWidgetManager.getInstance(appCtx)
+                                val ids = manager.getAppWidgetIds(
+                                    ComponentName(appCtx, TarazinoQuickLogWidgetProvider::class.java)
+                                )
+                                if (ids.isNotEmpty()) {
+                                    updateWidgetsFromDatabase(appCtx, manager, ids)
+                                }
                             }
-                        }
-                        val manager = AppWidgetManager.getInstance(context)
-                        val ids = manager.getAppWidgetIds(
-                            ComponentName(context, TarazinoQuickLogWidgetProvider::class.java)
-                        )
-                        if (ids.isNotEmpty()) {
-                            updateWidgetsFromDatabase(context, manager, ids)
                         }
                     } finally {
                         pendingResult.finish()
@@ -85,14 +97,18 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
 
             ACTION_REFRESH_WIDGET -> {
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                widgetScope.launch {
                     try {
-                        val manager = AppWidgetManager.getInstance(context)
-                        val ids = manager.getAppWidgetIds(
-                            ComponentName(context, TarazinoQuickLogWidgetProvider::class.java)
-                        )
-                        if (ids.isNotEmpty()) {
-                            updateWidgetsFromDatabase(context, manager, ids)
+                        withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
+                            runCatching {
+                                val manager = AppWidgetManager.getInstance(appCtx)
+                                val ids = manager.getAppWidgetIds(
+                                    ComponentName(appCtx, TarazinoQuickLogWidgetProvider::class.java)
+                                )
+                                if (ids.isNotEmpty()) {
+                                    updateWidgetsFromDatabase(appCtx, manager, ids)
+                                }
+                            }
                         }
                     } finally {
                         pendingResult.finish()
@@ -110,6 +126,9 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
         const val EXTRA_INSTALLMENT_ID = "extra_installment_id"
         const val EXTRA_QUICK_LOG_MODE = "extra_quick_log_mode"
 
+        private const val BROADCAST_TIMEOUT_MS = 8_000L
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         /**
          * Refreshes all placed instances of the Tarazino Quick-Log Home Screen Widget.
          */
@@ -121,9 +140,11 @@ class TarazinoQuickLogWidgetProvider : AppWidgetProvider() {
             )
             if (ids.isEmpty()) return
 
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching {
-                    updateWidgetsFromDatabase(appCtx, manager, ids)
+            widgetScope.launch {
+                withTimeoutOrNull(BROADCAST_TIMEOUT_MS) {
+                    runCatching {
+                        updateWidgetsFromDatabase(appCtx, manager, ids)
+                    }
                 }
             }
         }

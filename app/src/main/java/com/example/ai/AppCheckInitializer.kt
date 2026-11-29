@@ -9,29 +9,36 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 private const val TAG = "AppCheckInit"
 
 // App Check contract keys defined by the Firebase SDK and runtime harness.
-private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
+const val FIREBASE_APPCHECK_DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+private val isAppCheckInitialized = AtomicBoolean(false)
+
 /**
- * Configures Firebase App Check before any Compose UI, ViewModel, or Firebase AI operation runs.
- * Must be invoked in MainActivity.onCreate() right after super.onCreate(savedInstanceState).
+ * Configures Firebase App Check lazily & idempotently right before any Firebase AI operation
+ * (or on launch when a debug harness token is explicitly passed).
+ * Keeping this lazy avoids unnecessary Google Play Services / Recaptcha Binder IPC on offline devices.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
+    if (!isAppCheckInitialized.compareAndSet(false, true)) return
+    val appCtx = context.applicationContext
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            FirebaseApp.initializeApp(appCtx)
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            val debugToken = intent?.getStringExtra(FIREBASE_APPCHECK_DEBUG_TOKEN_EXTRA)
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appCtx.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
@@ -40,8 +47,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
-            } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -49,13 +54,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val resId = context.resources.getIdentifier(
+            val resId = appCtx.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
-                context.packageName
+                appCtx.packageName
             )
             if (resId != 0) {
-                val siteKey = context.getString(resId)
+                val siteKey = appCtx.getString(resId)
                 if (siteKey.isNotBlank()) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
@@ -69,6 +74,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             }
         }
     } catch (e: Exception) {
+        isAppCheckInitialized.set(false)
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }

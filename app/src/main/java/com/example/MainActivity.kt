@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -145,19 +146,29 @@ private data class NavBarDestination(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // STEP 1: Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
-        configureAppCheck(this, intent)
+        // Only initialize Firebase App Check eagerly when a debug harness token is explicitly passed;
+        // otherwise keep startup 100% offline-first (zero Play Services / Recaptcha IPC on launch).
+        if (intent?.hasExtra(com.example.ai.FIREBASE_APPCHECK_DEBUG_TOKEN_EXTRA) == true) {
+            configureAppCheck(this, intent)
+        }
         enableEdgeToEdge()
-        ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(this)
         setContent {
             val viewModel: TarazinoViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                }
+            }
+
             val preventScreenshots = uiState.preferences.connectivityPrivacy.preventScreenshotsAndRecents
             LaunchedEffect(preventScreenshots) {
-                if (preventScreenshots) {
+                val currentlySecure =
+                    (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+                if (preventScreenshots && !currentlySecure) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
+                } else if (!preventScreenshots && currentlySecure) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
             }
@@ -548,19 +559,17 @@ fun TarazinoAppRoot(
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
                         ) {
-                            androidx.compose.foundation.Canvas(modifier = Modifier.size(62.dp)) {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            primaryHaloColor.copy(alpha = 0.22f),
-                                            Color.Transparent
+                            Box(
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .drawWithCache {
+                                        val radialHaloBrush = Brush.radialGradient(
+                                            colors = listOf(
+                                                primaryHaloColor.copy(alpha = 0.22f),
+                                                Color.Transparent
+                                            )
                                         )
-                                    ),
-                                    radius = size.minDimension * 0.48f
-                                )
-                                rotate(degrees = fabHaloAngleState.value) {
-                                    drawCircle(
-                                        brush = Brush.sweepGradient(
+                                        val sweepHaloBrush = Brush.sweepGradient(
                                             listOf(
                                                 primaryHaloColor.copy(alpha = 0.88f),
                                                 secondaryHaloColor.copy(alpha = 0.52f),
@@ -568,12 +577,23 @@ fun TarazinoAppRoot(
                                                 secondaryHaloColor.copy(alpha = 0.45f),
                                                 primaryHaloColor.copy(alpha = 0.88f)
                                             )
-                                        ),
-                                        radius = size.minDimension / 2f - 2.dp.toPx(),
-                                        style = Stroke(width = 1.4.dp.toPx())
-                                    )
-                                }
-                            }
+                                        )
+                                        val haloStroke = Stroke(width = 1.4.dp.toPx())
+                                        val outerRadius = size.minDimension * 0.48f
+                                        val ringRadius = size.minDimension / 2f - 2.dp.toPx()
+
+                                        onDrawBehind {
+                                            drawCircle(brush = radialHaloBrush, radius = outerRadius)
+                                            rotate(degrees = fabHaloAngleState.value) {
+                                                drawCircle(
+                                                    brush = sweepHaloBrush,
+                                                    radius = ringRadius,
+                                                    style = haloStroke
+                                                )
+                                            }
+                                        }
+                                    }
+                            )
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier

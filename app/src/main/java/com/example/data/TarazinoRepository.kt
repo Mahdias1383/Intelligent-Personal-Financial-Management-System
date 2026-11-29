@@ -64,6 +64,8 @@ class TarazinoRepository(
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("tarazino_prefs_v1", Context.MODE_PRIVATE)
     private val secretVault = com.example.core.LocalSecretVault(appContext)
+    @Volatile
+    private var cachedRecurringRawAndItems: Pair<String?, List<com.example.domain.RecurringCashflowItem>>? = null
 
     private val _preferencesState = MutableStateFlow(loadPreferences())
     val preferencesState: StateFlow<UserPreferencesState> = _preferencesState.asStateFlow()
@@ -158,7 +160,9 @@ class TarazinoRepository(
     }
 
     fun updatePreferences(transform: (UserPreferencesState) -> UserPreferencesState) {
-        val updated = transform(_preferencesState.value)
+        val previous = _preferencesState.value
+        val updated = transform(previous)
+        if (updated == previous) return
         prefs.edit()
             .putString("theme_mode", updated.themeMode.name)
             .putString("currency_unit", updated.currencyUnit.name)
@@ -197,14 +201,18 @@ class TarazinoRepository(
             .putString("online_cloud_last_sync_jalali_v1", updated.onlineInputs.lastCloudSyncJalali.trim())
             .apply()
 
-        secretVault.saveSecret(
-            com.example.core.LocalSecretVault.KEY_CUSTOM_AI_API_KEY,
-            updated.onlineInputs.customAiApiKey
-        )
-        secretVault.saveSecret(
-            com.example.core.LocalSecretVault.KEY_CLOUD_SYNC_AUTH_TOKEN,
-            updated.onlineInputs.cloudSyncAuthToken
-        )
+        if (updated.onlineInputs.customAiApiKey != previous.onlineInputs.customAiApiKey) {
+            secretVault.saveSecret(
+                com.example.core.LocalSecretVault.KEY_CUSTOM_AI_API_KEY,
+                updated.onlineInputs.customAiApiKey
+            )
+        }
+        if (updated.onlineInputs.cloudSyncAuthToken != previous.onlineInputs.cloudSyncAuthToken) {
+            secretVault.saveSecret(
+                com.example.core.LocalSecretVault.KEY_CLOUD_SYNC_AUTH_TOKEN,
+                updated.onlineInputs.cloudSyncAuthToken
+            )
+        }
         _preferencesState.value = updated
     }
 
@@ -222,7 +230,13 @@ class TarazinoRepository(
 
     fun loadRecurringCashflowItems(): List<com.example.domain.RecurringCashflowItem> {
         val raw = prefs.getString("recurring_non_loan_cashflow_items_v1", null)
-        return com.example.domain.RecurringCashflowHealthEngine.deserializeItems(raw)
+        val cached = cachedRecurringRawAndItems
+        if (cached != null && cached.first == raw) {
+            return cached.second
+        }
+        val parsed = com.example.domain.RecurringCashflowHealthEngine.deserializeItems(raw)
+        cachedRecurringRawAndItems = raw to parsed
+        return parsed
     }
 
     fun loadCachedDailyAiTip(): com.example.domain.DailyFinancialTipResult? {

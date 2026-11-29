@@ -742,17 +742,20 @@ fun TarazinoTheme(
     val typography = remember(fontScale) { buildTarazinoTypography(fontScale.scaleFactor) }
 
     // Dynamically keep status bar & navigation bar icon contrast matched to active Light/Dark theme
+    // Use LaunchedEffect keyed on isDark (not SideEffect) so SystemUI / WindowManager Binder IPC
+    // is NEVER flooded on every recomposition or animation frame (critical on Xiaomi MIUI/HyperOS).
     val view = LocalView.current
+    val isDarkSystemBars = targetExtendedColors.isDark
     if (!view.isInEditMode) {
-        SideEffect {
+        androidx.compose.runtime.LaunchedEffect(view, isDarkSystemBars) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 if (window.decorView.layoutDirection != View.LAYOUT_DIRECTION_RTL) {
                     window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 }
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !targetExtendedColors.isDark
-                controller.isAppearanceLightNavigationBars = !targetExtendedColors.isDark
+                controller.isAppearanceLightStatusBars = !isDarkSystemBars
+                controller.isAppearanceLightNavigationBars = !isDarkSystemBars
             }
         }
     }

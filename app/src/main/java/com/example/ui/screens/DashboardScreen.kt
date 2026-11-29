@@ -238,7 +238,6 @@ fun DashboardScreen(
         initialValue = 0f,
         springSpec = com.example.ui.components.TarazinoMotionSpecs.chartSweepSpring()
     )
-    val donutSweepScale = donutSweepAnim.value
     val progressPercent = (progressRatio * 100).toInt()
 
     // Calculate Category Share Slices for Interactive Donut Chart
@@ -1225,7 +1224,7 @@ fun DashboardScreen(
                                                     categorySlices.forEach { slice ->
                                                         val rawSweep = (slice.shareRatio * 360f)
                                                             .coerceAtLeast(if (slice.remainingToman > 0L) 9f else 0f)
-                                                        val sweep = rawSweep * donutSweepScale
+                                                        val sweep = rawSweep * donutSweepAnim.value
                                                         val isFocused = selectedDonutCategory == slice.category
                                                         val alpha = if (selectedDonutCategory == null || isFocused) 1f else 0.30f
                                                         if (sweep > 0f) {

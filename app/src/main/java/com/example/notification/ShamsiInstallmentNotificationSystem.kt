@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -266,20 +267,28 @@ object ShamsiInstallmentNotificationManager {
     }
 
     fun ensureChannelAndSchedulePeriodicWork(context: Context) {
-        ensureNotificationChannel(context)
-        GoalThresholdNotificationManager.ensureNotificationChannel(context)
-        if (!isBackgroundReminderEnabled(context)) return
+        runCatching {
+            ensureNotificationChannel(context)
+            GoalThresholdNotificationManager.ensureNotificationChannel(context)
+            if (!isBackgroundReminderEnabled(context)) return
 
-        val periodicRequest = PeriodicWorkRequestBuilder<ShamsiInstallmentReminderWorker>(
-            12,
-            TimeUnit.HOURS
-        ).build()
+            val batteryFriendlyConstraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .build()
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            periodicRequest
-        )
+            val periodicRequest = PeriodicWorkRequestBuilder<ShamsiInstallmentReminderWorker>(
+                12,
+                TimeUnit.HOURS
+            )
+                .setConstraints(batteryFriendlyConstraints)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                periodicRequest
+            )
+        }
     }
 
     fun triggerImmediateWorkerCheck(context: Context) {
@@ -410,7 +419,7 @@ class ShamsiInstallmentReminderWorker(
             }
             Result.success()
         } catch (e: Exception) {
-            Result.retry()
+            if (runAttemptCount >= 2) Result.failure() else Result.retry()
         }
     }
 }

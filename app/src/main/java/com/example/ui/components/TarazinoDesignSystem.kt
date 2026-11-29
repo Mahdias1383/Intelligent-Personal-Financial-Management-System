@@ -643,7 +643,6 @@ fun LiquidWaveHealthOrb(
         initialValue = clamped,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val animProgress = levelAnim.value
     val waveInfiniteTransition = rememberInfiniteTransition(label = "LiquidOrbWave")
     val wavePhaseState = waveInfiniteTransition.animateFloat(
         initialValue = 0f,
@@ -673,44 +672,15 @@ fun LiquidWaveHealthOrb(
                     center = Offset(w * 0.5f, h * 0.5f),
                     radius = (w * 0.52f).coerceAtLeast(1f)
                 )
-                val baseWaterY = h * (1f - (0.14f + animProgress * 0.76f))
-                val amp = h * 0.055f
-                val phase = wavePhaseState.value
-
-                val backPath = Path().apply {
-                    moveTo(0f, h)
-                    var x = 0f
-                    val step = (w / 16f).coerceAtLeast(3f)
-                    while (x <= w) {
-                        val y = baseWaterY + sin((x / w) * 2f * PI.toFloat() + 1.2f - phase * 0.65f) * (amp * 0.85f)
-                        lineTo(x, y)
-                        x += step
-                    }
-                    lineTo(w, h)
-                    close()
-                }
-
-                val frontPath = Path().apply {
-                    moveTo(0f, h)
-                    var x = 0f
-                    val step = (w / 16f).coerceAtLeast(3f)
-                    while (x <= w) {
-                        val y = baseWaterY + sin((x / w) * 2.2f * PI.toFloat() + 0.35f + phase) * amp
-                        lineTo(x, y)
-                        x += step
-                    }
-                    lineTo(w, h)
-                    close()
-                }
-
                 val frontBrush = Brush.verticalGradient(
                     colors = listOf(
                         accentColor.copy(alpha = 0.78f),
                         accentColor.copy(alpha = 0.45f)
                     ),
-                    startY = baseWaterY - amp,
+                    startY = 0f,
                     endY = h
                 )
+                val backWaveColor = accentColor.copy(alpha = 0.32f)
                 val highlightBrush = Brush.verticalGradient(
                     listOf(Color.White.copy(alpha = 0.32f), Color.Transparent)
                 )
@@ -723,11 +693,41 @@ fun LiquidWaveHealthOrb(
                     )
                 )
                 val ringStroke = Stroke(width = 2.dp.toPx())
+                val backPath = Path()
+                val frontPath = Path()
+                val step = (w / 14f).coerceAtLeast(4f)
+                val amp = h * 0.055f
 
                 onDrawBehind {
+                    val animProgress = levelAnim.value
+                    val baseWaterY = h * (1f - (0.14f + animProgress * 0.76f))
+                    val phase = wavePhaseState.value
+
+                    backPath.reset()
+                    backPath.moveTo(0f, h)
+                    var x = 0f
+                    while (x <= w) {
+                        val y = baseWaterY + sin((x / w) * 2f * PI.toFloat() + 1.2f - phase * 0.65f) * (amp * 0.85f)
+                        backPath.lineTo(x, y)
+                        x += step
+                    }
+                    backPath.lineTo(w, h)
+                    backPath.close()
+
+                    frontPath.reset()
+                    frontPath.moveTo(0f, h)
+                    x = 0f
+                    while (x <= w) {
+                        val y = baseWaterY + sin((x / w) * 2.2f * PI.toFloat() + 0.35f + phase) * amp
+                        frontPath.lineTo(x, y)
+                        x += step
+                    }
+                    frontPath.lineTo(w, h)
+                    frontPath.close()
+
                     drawCircle(brush = coreBrush)
                     clipPath(circlePath) {
-                        drawPath(backPath, color = accentColor.copy(alpha = 0.32f))
+                        drawPath(backPath, color = backWaveColor)
                         drawPath(path = frontPath, brush = frontBrush)
                         drawOval(
                             brush = highlightBrush,
@@ -1354,7 +1354,7 @@ fun TarazinoRtlDialog(
     ) {
         val dialogView = LocalView.current
         if (!dialogView.isInEditMode) {
-            SideEffect {
+            LaunchedEffect(dialogView) {
                 val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
                 if (dialogWindow != null && dialogWindow.decorView.layoutDirection != View.LAYOUT_DIRECTION_RTL) {
                     dialogWindow.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
