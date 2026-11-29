@@ -345,6 +345,22 @@ class ExampleUnitTest {
         assertTrue(com.example.data.TarazinoDatabase.shouldSeedSampleData(isDebugBuild = true, enableSampleDataFlag = true))
         // Debug unit test variant itself runs with debug BuildConfig
         assertEquals(com.example.BuildConfig.DEBUG, com.example.BuildConfig.ENABLE_SAMPLE_DATA)
+
+        // Defense-in-depth: SeedDataEngine refuses execution immediately when allowSampleSeed = false
+        val throwingDao = java.lang.reflect.Proxy.newProxyInstance(
+            com.example.data.TarazinoDao::class.java.classLoader,
+            arrayOf(com.example.data.TarazinoDao::class.java)
+        ) { _, method, _ ->
+            throw AssertionError("Release seed guard failed; DAO method invoked: ${method.name}")
+        } as com.example.data.TarazinoDao
+
+        val seededInRelease = kotlinx.coroutines.runBlocking {
+            com.example.data.SeedDataEngine.populateRealisticIranianSeedData(
+                dao = throwingDao,
+                allowSampleSeed = false
+            )
+        }
+        assertTrue(!seededInRelease)
     }
 
     @Test

@@ -1,11 +1,22 @@
 package com.example.data
 
+import com.example.BuildConfig
 import com.example.core.JalaliCalendarEngine
 import com.example.domain.InstallmentScheduleEngine
 
 object SeedDataEngine {
 
-    suspend fun populateRealisticIranianSeedData(dao: TarazinoDao) {
+    /**
+     * Populates realistic Persian test records into Room strictly when [allowSampleSeed] is `true`
+     * (defaults to `BuildConfig.ENABLE_SAMPLE_DATA && BuildConfig.DEBUG`).
+     * In production `release` builds this immediately returns `false` without touching SQLite.
+     */
+    suspend fun populateRealisticIranianSeedData(
+        dao: TarazinoDao,
+        allowSampleSeed: Boolean = BuildConfig.ENABLE_SAMPLE_DATA && BuildConfig.DEBUG
+    ): Boolean {
+        if (!allowSampleSeed) return false
+
         dao.clearAllInstallments()
         dao.clearAllSubRecords()
         dao.clearAllObligations()
@@ -489,5 +500,6 @@ object SeedDataEngine {
                 )
             )
         )
+        return true
     }
 }

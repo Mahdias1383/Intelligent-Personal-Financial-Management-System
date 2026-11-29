@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.widget.TarazinoQuickLogWidgetProvider
@@ -61,7 +62,7 @@ data class UserPreferencesState(
 class TarazinoRepository(
     context: Context,
     private val dao: TarazinoDao,
-    private val isSampleDataEnabled: Boolean = TarazinoDatabase.shouldSeedSampleData()
+    private val isSampleDataEnabled: Boolean = BuildConfig.ENABLE_SAMPLE_DATA && BuildConfig.DEBUG
 ) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("tarazino_prefs_v1", Context.MODE_PRIVATE)
@@ -280,8 +281,11 @@ class TarazinoRepository(
         val seedV2Done = prefs.getBoolean("is_initial_seed_v2_done", false)
         if (!seedV2Done) {
             TarazinoDatabase.seedMutex.withLock {
-                if (dao.getAllCounterpartiesOnce().isEmpty()) {
-                    SeedDataEngine.populateRealisticIranianSeedData(dao)
+                if (TarazinoDatabase.isDatabaseEmpty(dao)) {
+                    SeedDataEngine.populateRealisticIranianSeedData(
+                        dao = dao,
+                        allowSampleSeed = isSampleDataEnabled
+                    )
                 }
             }
             prefs.edit()
@@ -295,7 +299,10 @@ class TarazinoRepository(
     suspend fun reloadDemoSeedData(): Boolean {
         if (!isSampleDataEnabled) return false
         TarazinoDatabase.seedMutex.withLock {
-            SeedDataEngine.populateRealisticIranianSeedData(dao)
+            SeedDataEngine.populateRealisticIranianSeedData(
+                dao = dao,
+                allowSampleSeed = isSampleDataEnabled
+            )
         }
         prefs.edit()
             .putBoolean("is_user_manual_demo_seed", true)
