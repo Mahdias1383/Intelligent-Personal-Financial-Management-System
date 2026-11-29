@@ -247,4 +247,103 @@ class ExampleUnitTest {
         )
         assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, cloudPeriodicWifi.workSpec.backoffPolicy)
     }
+
+    @Test
+    fun verifyMemoryMonitorHeapLoggingAndChannelTrimming() {
+        val mb = 1024L * 1024L
+        var simulatedNow = 10_000L
+        var simulatedUsedMb = 40L
+        var simulatedLowMem = false
+        val loggedRecords = mutableListOf<Triple<com.example.core.HeapPressureLevel, String, String>>()
+
+        val engine = com.example.core.MemoryMonitorEngine(
+            metricsProvider = com.example.core.HeapMetricsProvider {
+                com.example.core.RawHeapMetrics(
+                    timestampMs = simulatedNow,
+                    totalMemoryBytes = 100L * mb,
+                    freeMemoryBytes = (100L - simulatedUsedMb) * mb,
+                    maxMemoryBytes = 100L * mb,
+                    nativeHeapAllocatedBytes = 12L * mb,
+                    systemAvailableRamBytes = 512L * mb,
+                    systemTotalRamBytes = 2048L * mb,
+                    systemLowMemory = simulatedLowMem
+                )
+            },
+            logger = object : com.example.core.MemoryLogger {
+                override fun log(level: com.example.core.HeapPressureLevel, tag: String, message: String) {
+                    loggedRecords.add(Triple(level, tag, message))
+                }
+            },
+            maxHistorySize = 4
+        )
+
+        var trimCallbackCount = 0
+        val animController = com.example.ui.animation.AnimationController()
+        animController.acquireNavigationChannel(com.example.ui.animation.AnimationController.CHANNEL_MAIN_TAB_NAV)
+        animController.acquireFloatChannel("ephemeral_card_1", initialValue = 1f)
+        animController.acquireFloatChannel("ephemeral_card_2", initialValue = 1f)
+        assertEquals(3, animController.pooledChannelCount())
+
+        engine.registerTrimListener { _, _ ->
+            trimCallbackCount++
+            animController.trimIdleChannels()
+        }
+
+        // 1. Optimal sample (40%)
+        val s1 = engine.sampleAndLog("unit_optimal")
+        assertEquals(40, s1.usagePercent)
+        assertEquals(com.example.core.HeapPressureLevel.OPTIMAL, s1.pressureLevel)
+        assertTrue(s1.formatLogLine().contains("reason=unit_optimal"))
+        assertTrue(s1.formatLogLine().contains("40%"))
+        assertEquals(0, trimCallbackCount)
+
+        // 2. Throttled sample within 5s should be skipped
+        simulatedNow += 1_000L
+        assertEquals(null, engine.sampleIfStale("too_soon", minIntervalMs = 5_000L))
+
+        // 3. Elevated sample (70%) after interval
+        simulatedNow += 6_000L
+        simulatedUsedMb = 70L
+        val s2 = engine.sampleIfStale("unit_elevated", minIntervalMs = 5_000L)
+        assertTrue(s2 != null)
+        assertEquals(70, s2!!.usagePercent)
+        assertEquals(com.example.core.HeapPressureLevel.ELEVATED, s2.pressureLevel)
+        assertEquals(0, trimCallbackCount)
+
+        // 4. Critical sample (85%) triggers trim listener & releases idle non-core animation channels
+        simulatedNow += 6_000L
+        simulatedUsedMb = 85L
+        val s3 = engine.sampleAndLog("unit_critical")
+        assertEquals(85, s3.usagePercent)
+        assertEquals(com.example.core.HeapPressureLevel.CRITICAL, s3.pressureLevel)
+        assertEquals(1, trimCallbackCount)
+        assertEquals(1, animController.pooledChannelCount())
+
+        // 5. System onTrimMemory + bounded history eviction (maxHistorySize = 4)
+        simulatedNow += 6_000L
+        simulatedUsedMb = 50L
+        engine.onSystemTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        simulatedNow += 6_000L
+        engine.sampleAndLog("unit_post_trim")
+
+        val finalState = engine.state.value
+        assertEquals(5, finalState.sampleCount)
+        assertEquals(1, finalState.trimEventCount)
+        assertEquals(85, finalState.peakUsagePercent)
+        assertEquals(4, finalState.recentHistory.size)
+        assertEquals(5, loggedRecords.size)
+        assertEquals(com.example.core.MemoryMonitorEngine.DEFAULT_LOG_TAG, loggedRecords.first().second)
+    }
+
+    @Test
+    fun verifySampleDataGateStrictlyDebugOnly() {
+        // Release build type must NEVER allow sample data regardless of any flag
+        assertTrue(!com.example.data.TarazinoDatabase.shouldSeedSampleData(isDebugBuild = false, enableSampleDataFlag = false))
+        assertTrue(!com.example.data.TarazinoDatabase.shouldSeedSampleData(isDebugBuild = false, enableSampleDataFlag = true))
+        // Debug build type requires ENABLE_SAMPLE_DATA = true
+        assertTrue(!com.example.data.TarazinoDatabase.shouldSeedSampleData(isDebugBuild = true, enableSampleDataFlag = false))
+        assertTrue(com.example.data.TarazinoDatabase.shouldSeedSampleData(isDebugBuild = true, enableSampleDataFlag = true))
+        // Debug unit test variant itself runs with debug BuildConfig
+        assertEquals(com.example.BuildConfig.DEBUG, com.example.BuildConfig.ENABLE_SAMPLE_DATA)
+    }
 }

@@ -905,7 +905,7 @@ fun RecurringCashflowHealthSection(
                 }
             }
 
-            if (items.isEmpty()) {
+            if (items.isEmpty() && com.example.data.TarazinoDatabase.shouldSeedSampleData()) {
                 OutlinedButton(
                     onClick = {
                         persistItems(RecurringCashflowHealthEngine.defaultSampleRecurringItems())

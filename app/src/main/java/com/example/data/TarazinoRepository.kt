@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,7 +60,8 @@ data class UserPreferencesState(
 
 class TarazinoRepository(
     context: Context,
-    private val dao: TarazinoDao
+    private val dao: TarazinoDao,
+    private val isSampleDataEnabled: Boolean = TarazinoDatabase.shouldSeedSampleData()
 ) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("tarazino_prefs_v1", Context.MODE_PRIVATE)
@@ -76,7 +78,7 @@ class TarazinoRepository(
     val subRecordsFlow: Flow<List<LedgerSubRecordEntity>> = dao.observeAllSubRecords()
 
     private fun loadPreferences(): UserPreferencesState {
-        if (!com.example.BuildConfig.PRELOAD_DEV_SAMPLE_DATA &&
+        if (!isSampleDataEnabled &&
             !prefs.getBoolean("is_clean_release_purged_v1", false)
         ) {
             val hadLegacyAutoSeed = prefs.getBoolean("is_initial_seed_v2_done", false) &&
@@ -258,7 +260,7 @@ class TarazinoRepository(
     }
 
     suspend fun ensureSeedDataLoadedIfFirstLaunch() {
-        if (!com.example.BuildConfig.PRELOAD_DEV_SAMPLE_DATA) {
+        if (!isSampleDataEnabled) {
             if (!prefs.getBoolean("is_clean_release_purged_v1", false)) {
                 val hadLegacyAutoSeed = prefs.getBoolean("is_initial_seed_v2_done", false) &&
                     !prefs.getBoolean("is_user_manual_demo_seed", false)
@@ -277,7 +279,11 @@ class TarazinoRepository(
 
         val seedV2Done = prefs.getBoolean("is_initial_seed_v2_done", false)
         if (!seedV2Done) {
-            SeedDataEngine.populateRealisticIranianSeedData(dao)
+            TarazinoDatabase.seedMutex.withLock {
+                if (dao.getAllCounterpartiesOnce().isEmpty()) {
+                    SeedDataEngine.populateRealisticIranianSeedData(dao)
+                }
+            }
             prefs.edit()
                 .putBoolean("is_initial_seed_v2_done", true)
                 .putBoolean("is_palette_v4_teal_gold_migrated", true)
@@ -286,8 +292,11 @@ class TarazinoRepository(
         }
     }
 
-    suspend fun reloadDemoSeedData() {
-        SeedDataEngine.populateRealisticIranianSeedData(dao)
+    suspend fun reloadDemoSeedData(): Boolean {
+        if (!isSampleDataEnabled) return false
+        TarazinoDatabase.seedMutex.withLock {
+            SeedDataEngine.populateRealisticIranianSeedData(dao)
+        }
         prefs.edit()
             .putBoolean("is_user_manual_demo_seed", true)
             .putBoolean("is_clean_release_purged_v1", true)
@@ -307,6 +316,7 @@ class TarazinoRepository(
             )
         }
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+        return true
     }
 
     suspend fun clearAllDataToZero() {

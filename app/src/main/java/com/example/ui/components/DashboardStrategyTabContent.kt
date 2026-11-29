@@ -351,55 +351,39 @@ fun DashboardStrategyTabContent(
                 )
             }
 
-            // Ranked Pay-Off Order Cards (#1, #2, #3...) — virtualized via LazyColumn for large portfolios
-            if (report.rankedDebts.size > 5) {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 520.dp)
-                        .testTag("strategy_ranked_debts_lazy_list")
-                ) {
-                    items(
-                        items = report.rankedDebts,
-                        key = { "ranked_debt_${it.obligation.id}" }
-                    ) { item ->
-                        Box(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
-                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
-                            )
-                        ) {
-                            RankedPayoffDebtCard(
-                                item = item,
-                                currencyUnit = currencyUnit,
-                                privacyMasked = privacyMasked,
-                                tealAccent = tealAccent,
-                                goldAccent = goldAccent,
-                                dangerAccent = dangerAccent,
-                                onQuickPay = onQuickPay,
-                                onOpenDetail = {
-                                    onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
-                                }
-                            )
-                        }
+            // Ranked Pay-Off Order Cards (#1, #2, #3...) — always virtualized via keyed LazyColumn
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .testTag("strategy_ranked_debts_lazy_list")
+            ) {
+                items(
+                    items = report.rankedDebts,
+                    key = { "ranked_debt_${it.obligation.id}" },
+                    contentType = { "ranked_debt_card" }
+                ) { item ->
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                            placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                            fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                        )
+                    ) {
+                        RankedPayoffDebtCard(
+                            item = item,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            tealAccent = tealAccent,
+                            goldAccent = goldAccent,
+                            dangerAccent = dangerAccent,
+                            onQuickPay = onQuickPay,
+                            onOpenDetail = {
+                                onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
+                            }
+                        )
                     }
-                }
-            } else {
-                report.rankedDebts.forEach { item ->
-                    RankedPayoffDebtCard(
-                        item = item,
-                        currencyUnit = currencyUnit,
-                        privacyMasked = privacyMasked,
-                        tealAccent = tealAccent,
-                        goldAccent = goldAccent,
-                        dangerAccent = dangerAccent,
-                        onQuickPay = onQuickPay,
-                        onOpenDetail = {
-                            onOpenObligationInTree(item.obligation, item.counterparty?.categoryEnum)
-                        }
-                    )
                 }
             }
 

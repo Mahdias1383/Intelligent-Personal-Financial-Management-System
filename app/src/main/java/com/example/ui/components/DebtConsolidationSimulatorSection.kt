@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,13 +114,20 @@ fun DebtConsolidationSimulatorSection(
             counterparties = counterparties
         )
     }
-    val sampleDebts = remember { DebtConsolidationEngine.sampleScenarioDebts() }
+    val sampleDataAllowed = com.example.data.TarazinoDatabase.shouldSeedSampleData()
+    val sampleDebts = remember(sampleDataAllowed) {
+        if (sampleDataAllowed) DebtConsolidationEngine.sampleScenarioDebts() else emptyList()
+    }
 
     var sourceMode by remember {
         mutableStateOf(ConsolidationSourceMode.LIVE_PORTFOLIO)
     }
 
-    val activeDebts = if (sourceMode == ConsolidationSourceMode.LIVE_PORTFOLIO) liveDebts else sampleDebts
+    val activeDebts = if (!sampleDataAllowed || sourceMode == ConsolidationSourceMode.LIVE_PORTFOLIO) {
+        liveDebts
+    } else {
+        sampleDebts
+    }
 
     var newLoanRatePct by remember { mutableDoubleStateOf(14.0) }
     var newLoanTermMonths by remember { mutableIntStateOf(24) }
@@ -185,53 +195,55 @@ fun DebtConsolidationSimulatorSection(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Source Mode Switcher (Live Portfolio vs Sample Benchmark)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // 1. Source Mode Switcher (Debug-only Live Portfolio vs Sample Benchmark)
+            if (sampleDataAllowed) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    ConsolidationSourceMode.entries.forEach { mode ->
-                        val isSel = sourceMode == mode
-                        val bg = rememberSpringColorAnimatable(
-                            targetColor = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent
-                        ).value
-                        val fg = rememberSpringColorAnimatable(
-                            targetColor = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        ).value
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = bg,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { sourceMode = mode }
-                                .testTag("consolidation_mode_${mode.name.lowercase()}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = mode.labelFa,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    color = fg,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ConsolidationSourceMode.entries.forEach { mode ->
+                            val isSel = sourceMode == mode
+                            val bg = rememberSpringColorAnimatable(
+                                targetColor = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent
+                            ).value
+                            val fg = rememberSpringColorAnimatable(
+                                targetColor = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            ).value
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = bg,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { sourceMode = mode }
+                                    .testTag("consolidation_mode_${mode.name.lowercase()}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = mode.labelFa,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = fg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             // 2. Mathematical Verdict Hero Banner
             ConsolidationVerdictBanner(
@@ -430,46 +442,66 @@ fun DebtConsolidationSimulatorSection(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = tealAccent.copy(alpha = 0.16f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { sourceMode = ConsolidationSourceMode.SAMPLE_SCENARIO }
-                        ) {
-                            Text(
-                                text = "مشاهده با سناریوی نمونه",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = tealAccent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                        if (sampleDataAllowed) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = tealAccent.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { sourceMode = ConsolidationSourceMode.SAMPLE_SCENARIO }
+                            ) {
+                                Text(
+                                    text = "مشاهده با سناریوی نمونه",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tealAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    activeDebts.forEach { item ->
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .testTag("consolidation_debts_lazy_list")
+                ) {
+                    items(
+                        items = activeDebts,
+                        key = { "consolidation_debt_${it.id}" },
+                        contentType = { "consolidation_debt_row" }
+                    ) { item ->
                         val isChecked = item.id in selectedDebtIds
                         val isHigherThanNewLoan = item.effectiveAnnualRatePercent > newLoanRatePct + 0.5
-                        ConsolidatableDebtSelectionRow(
-                            item = item,
-                            isChecked = isChecked,
-                            isHigherThanNewLoan = isHigherThanNewLoan,
-                            currencyUnit = currencyUnit,
-                            privacyMasked = privacyMasked,
-                            tealAccent = tealAccent,
-                            goldAccent = goldAccent,
-                            dangerAccent = dangerAccent,
-                            onToggle = {
-                                selectedDebtIds = if (isChecked) {
-                                    selectedDebtIds - item.id
-                                } else {
-                                    selectedDebtIds + item.id
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                            )
+                        ) {
+                            ConsolidatableDebtSelectionRow(
+                                item = item,
+                                isChecked = isChecked,
+                                isHigherThanNewLoan = isHigherThanNewLoan,
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked,
+                                tealAccent = tealAccent,
+                                goldAccent = goldAccent,
+                                dangerAccent = dangerAccent,
+                                onToggle = {
+                                    selectedDebtIds = if (isChecked) {
+                                        selectedDebtIds - item.id
+                                    } else {
+                                        selectedDebtIds + item.id
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -935,15 +936,29 @@ fun IntelligenceScreen(
                             directionResolver = { prev, curr -> if (curr >= prev) -1 else 1 }
                         ) { activeTab ->
                             val targetList = if (activeTab == 0) sim.avalancheOrder else sim.snowballOrder
-                            Column {
-                                targetList.forEachIndexed { idx, step ->
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 360.dp)
+                                    .testTag("intelligence_payoff_steps_lazy_list")
+                            ) {
+                                itemsIndexed(
+                                    items = targetList,
+                                    key = { _, step -> "payoff_step_${activeTab}_${step.obligationId}" },
+                                    contentType = { _, _ -> "payoff_step_row" }
+                                ) { idx, step ->
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
+                                            .animateItem(
+                                                fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                                                placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                                            )
                                     ) {
                                         Row(
                                             modifier = Modifier

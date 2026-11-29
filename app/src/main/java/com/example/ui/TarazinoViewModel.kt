@@ -272,7 +272,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             descriptionFa = PersianCurrencyEngine.formatRtlBidiSafe("در تب پایانی می‌توانید پیش‌نمایش برگه A4 رنگی را ببینید و چاپ کنید، خروجی اکسل بگیرید، پوسته روشن/تیره و قفل پین/بیومتریک را تنظیم نمایید."),
             highlightFeaturesFa = listOf(
                 PersianCurrencyEngine.formatRtlBidiSafe("دکمه‌های مجزا برای پیش‌نمایش A4، فایل PDF، اکسل (.xls) و CSV"),
-                PersianCurrencyEngine.formatRtlBidiSafe("پاکسازی داده‌های نمونه برای شروع از صفر یا پشتیبان‌گیری کامل JSON")
+                PersianCurrencyEngine.formatRtlBidiSafe("پاکسازی کامل داده‌ها برای شروع از صفر یا پشتیبان‌گیری کامل JSON")
             )
         )
     )
@@ -1471,20 +1471,22 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         showToast("چیدمان داشبورد به ترتیب استاندارد ترازینو بازنشانی شد.")
     }
 
-    // Data Seed, Reset & JSON Backup
+    // Data Reset & JSON Backup (debug-only sample reload)
     fun clearAllDataToZero() {
         viewModelScope.launch {
             repository.clearAllDataToZero()
             _treeDrill.value = TreeDrillState()
-            showToast("تمامی داده‌های نمونه پاکسازی شد. اکنون می‌توانید اطلاعات واقعی خود را ثبت کنید.")
+            showToast("تمامی داده‌های ثبت‌شده پاکسازی شد. اکنون می‌توانید از صفر شروع کنید.")
         }
     }
 
     fun restoreDemoSeedData() {
+        if (!TarazinoDatabase.shouldSeedSampleData()) return
         viewModelScope.launch {
-            repository.reloadDemoSeedData()
-            _treeDrill.value = TreeDrillState()
-            showToast("داده‌های نمونه ساختار درختی (اسنپ‌پی، دیجی‌پی، بانک مهر و...) بازگردانی شد.")
+            if (repository.reloadDemoSeedData()) {
+                _treeDrill.value = TreeDrillState()
+                showToast("داده‌های نمونه ساختار درختی (اسنپ‌پی، دیجی‌پی، بانک مهر و...) بازگردانی شد.")
+            }
         }
     }
 

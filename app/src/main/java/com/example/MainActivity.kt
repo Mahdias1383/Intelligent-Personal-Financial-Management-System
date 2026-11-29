@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
+import com.example.core.MemoryMonitor
 import com.example.core.PersianCurrencyEngine
 import com.example.export.ReportExportEngine
 import com.example.ui.TarazinoNavTab
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
             configureAppCheck(this, intent)
         }
         enableEdgeToEdge()
+        MemoryMonitor.attachToActivity(this)
         setContent {
             val viewModel: TarazinoViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -196,6 +198,12 @@ fun TarazinoAppRoot(
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    LaunchedEffect(uiState.activeTab) {
+        MemoryMonitor.sampleIfStale(
+            reason = "tab_${uiState.activeTab.name.lowercase()}",
+            minIntervalMs = 5_000L
+        )
     }
     val spotlightRegistry = remember { SpotlightTargetRegistry() }
     val extColors = LocalTarazinoColors.current
@@ -892,7 +900,11 @@ fun TarazinoAppRoot(
                                     onLockAppNow = { viewModel.lockAppImmediately() },
                                     onStartGuidedTour = { viewModel.startGuidedTour() },
                                     onClearAllDataToZero = { viewModel.clearAllDataToZero() },
-                                    onRestoreDemoSeedData = { viewModel.restoreDemoSeedData() },
+                                    onRestoreDemoSeedData = {
+                                        if (com.example.data.TarazinoDatabase.shouldSeedSampleData()) {
+                                            viewModel.restoreDemoSeedData()
+                                        }
+                                    },
                                     onExportBackupJson = { cb -> viewModel.exportFullBackupJson(cb) },
                                     onImportBackupJson = { viewModel.importFullBackupJson(it) },
                                     onShowToast = { viewModel.showToast(it) },

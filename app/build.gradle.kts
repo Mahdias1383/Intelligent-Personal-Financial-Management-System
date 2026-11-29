@@ -18,10 +18,8 @@ android {
     targetSdk = 36
     val overrideVersionCode = (project.findProperty("overrideVersionCode") as? String)?.toIntOrNull()
     val overrideVersionName = (project.findProperty("overrideVersionName") as? String)?.takeIf { it.isNotBlank() }
-    val preloadDevSampleData = (project.findProperty("preloadDevSampleData") as? String)?.toBoolean() ?: false
     versionCode = overrideVersionCode ?: 2
     versionName = overrideVersionName ?: "0.2"
-    buildConfigField("boolean", "PRELOAD_DEV_SAMPLE_DATA", preloadDevSampleData.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -46,6 +44,7 @@ android {
 
   buildTypes {
     release {
+      buildConfigField("boolean", "ENABLE_SAMPLE_DATA", "false")
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
@@ -55,6 +54,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("boolean", "ENABLE_SAMPLE_DATA", "true")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

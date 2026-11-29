@@ -195,6 +195,29 @@ class AnimationController(
     }
 
     /**
+     * Drops non-core idle animation channels when Android reports memory pressure or
+     * [com.example.core.MemoryMonitor] detects critical heap usage. Returns the count removed.
+     */
+    fun trimIdleChannels(): Int {
+        var removed = 0
+        val floatIter = floatChannels.entries.iterator()
+        while (floatIter.hasNext()) {
+            val (key, anim) = floatIter.next()
+            if (key !in CORE_PERSISTENT_CHANNELS && !anim.isRunning) {
+                floatIter.remove()
+                navigationChannels.remove(key)
+                removed++
+            }
+        }
+        return removed
+    }
+
+    /**
+     * Number of pooled animation channels currently retained in memory.
+     */
+    fun pooledChannelCount(): Int = floatChannels.size
+
+    /**
      * Runs a screen-level navigation transition on the shared [ScreenNavigationChannel] using
      * `spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy)`.
      */
@@ -351,6 +374,15 @@ class AnimationController(
         const val CHANNEL_BANNER_CELEBRATION = "banner_celebration"
         const val CHANNEL_BANNER_TOAST = "banner_toast"
         const val CHANNEL_DIALOG_ENTRANCE = "dialog_entrance"
+
+        private val CORE_PERSISTENT_CHANNELS: Set<String> = setOf(
+            CHANNEL_MAIN_TAB_NAV,
+            CHANNEL_THEME_ICON_NAV,
+            CHANNEL_DASHBOARD_SUBTAB_NAV,
+            CHANNEL_TREE_DRILL_NAV,
+            CHANNEL_REPORTS_SECTION_NAV,
+            CHANNEL_WIZARD_STEP_NAV
+        )
 
         val PrimaryFloatSpring: SpringSpec<Float> = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -512,9 +544,14 @@ fun rememberAnimationController(
                 else -> Unit
             }
         }
+        val trimListener: (com.example.core.HeapSnapshot, Int?) -> Unit = { _, _ ->
+            controller.trimIdleChannels()
+        }
+        com.example.core.MemoryMonitor.registerTrimListener(trimListener)
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            com.example.core.MemoryMonitor.unregisterTrimListener(trimListener)
         }
     }
 

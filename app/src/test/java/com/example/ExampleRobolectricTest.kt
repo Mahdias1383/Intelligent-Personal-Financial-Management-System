@@ -76,4 +76,62 @@ class ExampleRobolectricTest {
         val pdfFile = ReportExportEngine.generateStandardA4PdfFile(context, payload)
         assertTrue(pdfFile.exists() && pdfFile.length() > 0L)
     }
+
+    @Test
+    fun `release database initialization starts completely empty and blocks sample triggers`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val releaseDb = TarazinoDatabase.createInMemoryForVerification(
+            context = context,
+            isDebugBuild = false,
+            enableSampleDataFlag = false,
+            seedDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+            allowMainThreadQueries = true
+        )
+        val dao = releaseDb.tarazinoDao()
+        val repo = com.example.data.TarazinoRepository(
+            context = context,
+            dao = dao,
+            isSampleDataEnabled = false
+        )
+
+        // Trigger Room onCreate + repository first launch & manual reload attempt
+        repo.ensureSeedDataLoadedIfFirstLaunch()
+        val reloaded = repo.reloadDemoSeedData()
+
+        assertTrue(!reloaded)
+        assertTrue(dao.getAllCounterpartiesOnce().isEmpty())
+        assertTrue(dao.getAllObligationsOnce().isEmpty())
+        assertTrue(dao.getAllInstallmentsOnce().isEmpty())
+        assertTrue(dao.getAllSubRecordsOnce().isEmpty())
+        releaseDb.close()
+    }
+
+    @Test
+    fun `debug database initialization conditionally imports sample data on create`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val debugDb = TarazinoDatabase.createInMemoryForVerification(
+            context = context,
+            isDebugBuild = true,
+            enableSampleDataFlag = true,
+            seedDispatcher = kotlinx.coroutines.Dispatchers.IO,
+            allowMainThreadQueries = true
+        )
+        val dao = debugDb.tarazinoDao()
+
+        // Observing triggers Room open + Callback.onCreate async seed on Dispatchers.IO
+        val counterparties = kotlinx.coroutines.withTimeout(5_000L) {
+            dao.observeAllCounterparties().first { it.isNotEmpty() }
+        }
+        val obligations = kotlinx.coroutines.withTimeout(5_000L) {
+            dao.observeAllObligations().first { it.size >= 8 }
+        }
+        val installments = kotlinx.coroutines.withTimeout(5_000L) {
+            dao.observeAllInstallments().first { it.isNotEmpty() }
+        }
+
+        assertTrue(counterparties.isNotEmpty())
+        assertTrue(obligations.size >= 8)
+        assertTrue(installments.isNotEmpty())
+        debugDb.close()
+    }
 }

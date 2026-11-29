@@ -45,13 +45,17 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TableChart
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.HeapPressureLevel
 import com.example.core.JalaliCalendarEngine
+import com.example.core.MemoryMonitor
 import com.example.notification.GoalThresholdNotificationEvaluator
 import com.example.notification.GoalThresholdNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
@@ -109,6 +113,7 @@ import com.example.ui.components.DetailedCategorySpendingReportSection
 import com.example.ui.components.PrintableFinancialSummaryPdfStudioCard
 import com.example.ui.components.TarazinoAutoSizeText
 import com.example.ui.components.TarazinoGlassCard
+import com.example.ui.components.TarazinoLuminousProgressBar
 import com.example.ui.components.TarazinoSectionHeader
 import com.example.ui.components.TarazinoSegmentedControl
 import com.example.ui.theme.ThemeSwitcherEngine
@@ -1938,18 +1943,163 @@ fun ReportsAndSettingsScreen(
                     }
                 }
             }
+
+            // Live Heap Memory Monitor & Diagnostics Card
+            item(key = "settings_memory_monitor_card", contentType = "settings_card") {
+                val memState by MemoryMonitor.state.collectAsStateWithLifecycle()
+                val latest = memState.latestSnapshot ?: remember { MemoryMonitor.sampleNow("settings_view") }
+                val pressureColor = when (latest.pressureLevel) {
+                    HeapPressureLevel.OPTIMAL -> ext.positive
+                    HeapPressureLevel.ELEVATED -> ext.warning
+                    HeapPressureLevel.CRITICAL -> ext.danger
+                }
+                val usedMbStr = PersianCurrencyEngine.toPersianDigits(
+                    String.format(java.util.Locale.US, "%.1f", latest.usedHeapMb)
+                )
+                val maxMbStr = PersianCurrencyEngine.toPersianDigits(
+                    String.format(java.util.Locale.US, "%.0f", latest.maxHeapMb)
+                )
+                val nativeMbStr = PersianCurrencyEngine.toPersianDigits(
+                    String.format(java.util.Locale.US, "%.1f", latest.nativeHeapMb)
+                )
+                val usagePctStr = PersianCurrencyEngine.toPersianDigits(latest.usagePercent.toString())
+                val peakPctStr = PersianCurrencyEngine.toPersianDigits(memState.peakUsagePercent.toString())
+                val sampleCountStr = PersianCurrencyEngine.toPersianDigits(memState.sampleCount.toString())
+
+                TarazinoGlassCard(
+                    accentBorderColor = pressureColor.copy(alpha = 0.35f),
+                    modifier = Modifier.testTag("settings_memory_monitor_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                TarazinoSectionHeader(
+                                    title = "پایشگر هوشمند حافظه (Heap)",
+                                    subtitle = "ثبت خودکار مصرف رم و آزادسازی کانال‌های بیکار",
+                                    icon = Icons.Default.Memory,
+                                    accentColor = pressureColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            TarazinoStatusPill(
+                                text = latest.pressureLevel.labelFa,
+                                accentColor = pressureColor
+                            )
+                        }
+
+                        TarazinoLuminousProgressBar(
+                            progress = (latest.usagePercent / 100f).coerceIn(0f, 1f),
+                            color = pressureColor,
+                            height = 7.dp
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "مصرف Heap",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TarazinoAutoSizeText(
+                                        text = "$usedMbStr / $maxMbStr مگابایت ($usagePctStr٪)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        minFontSize = 9.sp
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Native • اوج مصرف",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TarazinoAutoSizeText(
+                                        text = "$nativeMbStr مگابایت • $peakPctStr٪ ($sampleCountStr نمونه)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        minFontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val snap = MemoryMonitor.sampleNow("manual_settings_check")
+                                val pctFa = PersianCurrencyEngine.toPersianDigits(snap.usagePercent.toString())
+                                onShowToast("گزارش حافظه ثبت شد: $pctFa٪ مصرف Heap (${snap.pressureLevel.labelFa})")
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("sample_memory_heap_now_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Memory,
+                                contentDescription = "نمونه‌برداری حافظه",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            TarazinoAutoSizeText(
+                                text = "نمونه‌برداری لحظه‌ای و ثبت لاگ Heap",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                minFontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // =========================================================================
-        // SECTION 2: OFFLINE DATA MANAGEMENT, DEMO SEED RESET & JSON BACKUP
+        // SECTION 2: OFFLINE DATA MANAGEMENT, RESET & JSON BACKUP
         // =========================================================================
         if (activeSectionIndex == 2) {
             item(key = "data_backup_and_reset_card", contentType = "data_card") {
+                val sampleDataAllowed = com.example.data.TarazinoDatabase.shouldSeedSampleData()
                 TarazinoGlassCard {
                     Column(modifier = Modifier.padding(16.dp)) {
                         TarazinoSectionHeader(
                             title = "مدیریت داده‌های آفلاین و پشتیبان‌گیری",
-                            subtitle = "شروع از صفر، بازگردانی نمونه و انتقال کامل داده‌ها با JSON",
+                            subtitle = if (sampleDataAllowed) {
+                                "شروع از صفر، بازگردانی نمونه (دیباگ) و انتقال کامل داده‌ها با JSON"
+                            } else {
+                                "پاکسازی کامل، شروع از صفر و انتقال امن داده‌ها با JSON"
+                            },
                             icon = Icons.Default.Backup,
                             accentColor = MaterialTheme.colorScheme.primary
                         )
@@ -1957,7 +2107,11 @@ fun ReportsAndSettingsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "نسخه نهایی برنامه به‌صورت پیش‌فرض کاملاً خام و بدون داده آزمایشی است تا از صفر شروع کنید. در این بخش می‌توانید تمام داده‌های فعلی را پاکسازی کنید یا فقط جهت تست در محیط توسعه داده‌های نمونه را بارگذاری نمایید:",
+                            text = if (sampleDataAllowed) {
+                                "در این بخش می‌توانید تمام داده‌های فعلی را پاکسازی کنید، پشتیبان JSON بگیرید یا در بیلد دیباگ داده‌های نمونه آزمایشی را بارگذاری نمایید:"
+                            } else {
+                                "تمامی داده‌های مالی شما به‌صورت کاملاً آفلاین و اختصاصی روی دستگاه ذخیره می‌شوند. در این بخش می‌توانید داده‌ها را پاکسازی کرده و از صفر شروع کنید یا از فایل پشتیبان JSON استفاده نمایید:"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1987,24 +2141,26 @@ fun ReportsAndSettingsScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        if (sampleDataAllowed) {
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                        OutlinedButton(
-                            onClick = onRestoreDemoSeedData,
-                            shape = RoundedCornerShape(13.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("restore_demo_seed_btn")
-                        ) {
-                            Icon(imageVector = Icons.Default.Restore, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            TarazinoAutoSizeText(
-                                text = "بارگذاری داده‌های نمونه آزمایشی (ویژه تست و توسعه)",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                minFontSize = 9.5.sp,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
+                            OutlinedButton(
+                                onClick = onRestoreDemoSeedData,
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("restore_demo_seed_btn")
+                            ) {
+                                Icon(imageVector = Icons.Default.Restore, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                TarazinoAutoSizeText(
+                                    text = "بارگذاری داده‌های نمونه آزمایشی (ویژه بیلد دیباگ)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    minFontSize = 9.5.sp,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))

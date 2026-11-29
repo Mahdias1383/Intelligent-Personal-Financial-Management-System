@@ -730,46 +730,58 @@ fun TreePortfolioScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     val extLedger = LocalTarazinoColors.current
-                                    obSubRecords.forEach { sr ->
-                                        val isCharge = sr.recordTypeEnum == SubRecordType.CHARGE
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                    LazyColumn(
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 240.dp)
+                                            .testTag("tree_ob_subrecords_lazy_list")
+                                    ) {
+                                        items(
+                                            items = obSubRecords,
+                                            key = { sr -> "sub_record_${sr.id}" },
+                                            contentType = { "sub_record_row" }
+                                        ) { sr ->
+                                            val isCharge = sr.recordTypeEnum == SubRecordType.CHARGE
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    TarazinoAutoSizeText(
+                                                        text = sr.title,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        minFontSize = 9.5.sp,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    Text(
+                                                        text = PersianCurrencyEngine.toPersianDigits(sr.dateJalali),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
                                                 TarazinoAutoSizeText(
-                                                    text = sr.title,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    text = PersianCurrencyEngine.formatSignedAmount(
+                                                        amountToman = if (isCharge) sr.amountToman else -sr.amountToman,
+                                                        unit = unit,
+                                                        forcePositiveSign = isCharge,
+                                                        privacyMasked = masked
+                                                    ),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isCharge) extLedger.warning else extLedger.positive,
                                                     maxLines = 1,
-                                                    minFontSize = 9.5.sp,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Text(
-                                                    text = PersianCurrencyEngine.toPersianDigits(sr.dateJalali),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    minFontSize = 8.5.sp,
+                                                    textAlign = TextAlign.End,
+                                                    modifier = Modifier.widthIn(max = 152.dp)
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            TarazinoAutoSizeText(
-                                                text = PersianCurrencyEngine.formatSignedAmount(
-                                                    amountToman = if (isCharge) sr.amountToman else -sr.amountToman,
-                                                    unit = unit,
-                                                    forcePositiveSign = isCharge,
-                                                    privacyMasked = masked
-                                                ),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isCharge) extLedger.warning else extLedger.positive,
-                                                maxLines = 1,
-                                                minFontSize = 8.5.sp,
-                                                textAlign = TextAlign.End,
-                                                modifier = Modifier.widthIn(max = 152.dp)
-                                            )
                                         }
                                     }
                                 }

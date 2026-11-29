@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -952,63 +955,81 @@ private fun SelectedHeatmapDayInspectorCard(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                cell.items.forEach { alert ->
-                    val isPaid = alert.installment.statusEnum == InstallmentStatus.PAID
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ext.elevatedSurface.copy(alpha = if (ext.isDark) 0.72f else 0.92f),
-                        border = BorderStroke(0.75.dp, ext.cardBorderTop),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .testTag("heatmap_day_items_lazy_list")
+                ) {
+                    items(
+                        items = cell.items,
+                        key = { alert -> "heatmap_day_${cell.dayOfMonth}_inst_${alert.installment.id}" },
+                        contentType = { "heatmap_installment_row" }
+                    ) { alert ->
+                        val isPaid = alert.installment.statusEnum == InstallmentStatus.PAID
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.elevatedSurface.copy(alpha = if (ext.isDark) 0.72f else 0.92f),
+                            border = BorderStroke(0.75.dp, ext.cardBorderTop),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .animateItem(
+                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = alert.installment.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${alert.counterparty?.name ?: alert.obligation.title} • ${
-                                        if (isPaid) "تسویه‌شده" else alert.bucket.badgeFa
-                                    }",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isPaid) tealAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                FormattedMoneyText(
-                                    amountToman = if (isPaid) alert.installment.paidAmountToman else alert.installment.remainingToman,
-                                    unit = currencyUnit,
-                                    privacyMasked = privacyMasked,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    numberColor = if (isPaid) tealAccent else levelColor,
-                                    minFontSize = 9.sp,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.widthIn(max = 132.dp)
-                                )
-                                if (!isPaid && onQuickPay != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "ثبت پرداخت ✓",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = tealAccent,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onQuickPay(alert.installment) }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        text = alert.installment.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                    Text(
+                                        text = "${alert.counterparty?.name ?: alert.obligation.title} • ${
+                                            if (isPaid) "تسویه‌شده" else alert.bucket.badgeFa
+                                        }",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isPaid) tealAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    FormattedMoneyText(
+                                        amountToman = if (isPaid) alert.installment.paidAmountToman else alert.installment.remainingToman,
+                                        unit = currencyUnit,
+                                        privacyMasked = privacyMasked,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        numberColor = if (isPaid) tealAccent else levelColor,
+                                        minFontSize = 9.sp,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.widthIn(max = 132.dp)
+                                    )
+                                    if (!isPaid && onQuickPay != null) {
+                                        Text(
+                                            text = "ثبت پرداخت ✓",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = tealAccent,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onQuickPay(alert.installment) }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
