@@ -200,11 +200,20 @@ private fun QuickLogOverlaySheet(
         normalized.toLongOrNull() ?: 0L
     }
 
-    val enterAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(Unit) {
-        enterAnim.animateTo(
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val enterAnim = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "quick_log_enter",
+            initialValue = 0f
+        )
+    }
+    LaunchedEffect(animationController) {
+        animationController.animateFloat(
+            animatable = enterAnim,
             targetValue = 1f,
-            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+            priority = com.example.ui.animation.AnimationPriority.PRIMARY,
+            springSpec = animationController.floatSpringSpec,
+            snapFrom = 0f
         )
     }
 

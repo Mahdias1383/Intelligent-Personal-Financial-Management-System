@@ -82,35 +82,9 @@ fun AiDailyFinancialTipCard(
 ) {
     val ext = LocalTarazinoColors.current
     val isLoading = tipState is DailyAiTipUiState.Loading
-
-    val spinDegrees: Float
-    val shimmerAlpha: Float
-    if (isLoading) {
-        val spinTransition = rememberInfiniteTransition(label = "AiRefreshSpin")
-        val animSpin by spinTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "AiRefreshAngle"
-        )
-        val animShimmer by spinTransition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.65f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "AiShimmerAlpha"
-        )
-        spinDegrees = animSpin
-        shimmerAlpha = animShimmer
-    } else {
-        spinDegrees = 0f
-        shimmerAlpha = 0.45f
-    }
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val haloDegreesState = animationController.sharedHaloDegrees
+    val pulseProgressState = animationController.sharedPulseProgress
 
     val accentStart = MaterialTheme.colorScheme.primary
     val accentEnd = MaterialTheme.colorScheme.secondary
@@ -233,7 +207,7 @@ fun AiDailyFinancialTipCard(
                         modifier = Modifier
                             .size(22.dp)
                             .graphicsLayer {
-                                rotationZ = if (isLoading) spinDegrees else 0f
+                                rotationZ = if (isLoading) (haloDegreesState.value * 12f) % 360f else 0f
                             }
                     )
                 }
@@ -254,7 +228,7 @@ fun AiDailyFinancialTipCard(
             ) { state ->
                 when (state) {
                     is DailyAiTipUiState.Loading -> {
-                        AiTipLoadingSkeleton(shimmerAlpha = shimmerAlpha)
+                        AiTipLoadingSkeleton(pulseProgressState = pulseProgressState)
                     }
 
                     is DailyAiTipUiState.Success -> {
@@ -389,7 +363,8 @@ private fun CompactSignalMetricChip(
 }
 
 @Composable
-private fun AiTipLoadingSkeleton(shimmerAlpha: Float) {
+private fun AiTipLoadingSkeleton(pulseProgressState: androidx.compose.runtime.State<Float>) {
+    val shimmerBaseColor = MaterialTheme.colorScheme.surfaceVariant
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -412,22 +387,25 @@ private fun AiTipLoadingSkeleton(shimmerAlpha: Float) {
             modifier = Modifier
                 .fillMaxWidth(0.72f)
                 .height(16.dp)
+                .graphicsLayer { alpha = 0.25f + (pulseProgressState.value * 0.40f) }
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                .background(shimmerBaseColor)
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
+                .graphicsLayer { alpha = (0.25f + (pulseProgressState.value * 0.40f)) * 0.85f }
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = shimmerAlpha * 0.85f))
+                .background(shimmerBaseColor)
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
                 .height(36.dp)
+                .graphicsLayer { alpha = (0.25f + (pulseProgressState.value * 0.40f)) * 0.70f }
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = shimmerAlpha * 0.7f))
+                .background(shimmerBaseColor)
         )
     }
 }

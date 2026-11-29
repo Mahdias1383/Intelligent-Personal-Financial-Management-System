@@ -276,17 +276,25 @@ fun DashboardScreen(
         }
     }
 
-    val subTabAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val subTabAnim = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "dashboard_subtab",
+            initialValue = 1f
+        )
+    }
     var previousSubTab by remember { mutableStateOf(selectedSubTab) }
     var subTabSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(selectedSubTab) {
+    LaunchedEffect(selectedSubTab, animationController) {
         if (selectedSubTab != previousSubTab) {
             subTabSlideDir = if (selectedSubTab.ordinal >= previousSubTab.ordinal) -1f else 1f
             previousSubTab = selectedSubTab
-            subTabAnim.snapTo(0f)
-            subTabAnim.animateTo(
+            animationController.animateFloat(
+                animatable = subTabAnim,
                 targetValue = 1f,
-                animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
+                springSpec = animationController.floatSpringSpec,
+                snapFrom = 0f
             )
         }
     }

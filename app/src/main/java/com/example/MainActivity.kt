@@ -5,12 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -92,7 +86,7 @@ import com.example.export.ReportExportEngine
 import com.example.ui.TarazinoNavTab
 import com.example.ui.TarazinoUiState
 import com.example.ui.TarazinoViewModel
-import androidx.compose.animation.core.FastOutSlowInEasing
+import com.example.ui.animation.LocalAnimationController
 import com.example.data.InstallmentStatus
 import com.example.ui.components.A4ReportPreviewModal
 import com.example.ui.components.InteractiveOnboardingTourOverlay
@@ -526,19 +520,10 @@ fun TarazinoAppRoot(
                             }
                         }
 
-                        // Elevated Center Emerald Jewel FAB seated cleanly inside its own 62dp mask ring (Draw-phase infiniteTransition!)
+                        // Elevated Center Emerald Jewel FAB seated cleanly inside its own 62dp mask ring (Shared AnimationController draw-phase ticker!)
                         val primaryHaloColor = MaterialTheme.colorScheme.primary
                         val secondaryHaloColor = MaterialTheme.colorScheme.secondary
-                        val fabHaloTransition = rememberInfiniteTransition(label = "FabHaloInfinite")
-                        val fabHaloAngleState = fabHaloTransition.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 12000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart
-                            ),
-                            label = "FabHaloAngle"
-                        )
+                        val fabHaloAngleState = LocalAnimationController.current.sharedHaloDegrees
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier

@@ -89,4 +89,35 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.animation.core.Spring.StiffnessLow, spotlight.stiffness, 0.0001f)
         assertEquals(0.5f, spotlight.visibilityThreshold ?: 0f, 0.0001f)
     }
+
+    @Test
+    fun verifyCentralAnimationControllerSpecsAndChannelReuse() {
+        val controller = com.example.ui.animation.AnimationController(
+            maxConcurrentSprings = 4,
+            initialReducedMotion = false
+        )
+        assertEquals(
+            androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            controller.floatSpringSpec.dampingRatio,
+            0.0001f
+        )
+        assertEquals(
+            androidx.compose.animation.core.Spring.StiffnessLow,
+            controller.floatSpringSpec.stiffness,
+            0.0001f
+        )
+        assertTrue(controller.shouldAnimate(com.example.ui.animation.AnimationPriority.PRIMARY))
+        assertTrue(controller.shouldAnimate(com.example.ui.animation.AnimationPriority.SECONDARY))
+
+        val ch1 = controller.acquireFloatChannel("dashboard_subtab", initialValue = 1f)
+        val ch2 = controller.acquireFloatChannel("dashboard_subtab", initialValue = 0f)
+        assertTrue(ch1 === ch2)
+        assertEquals(1f, ch1.value, 0.0001f)
+
+        val reducedController = com.example.ui.animation.AnimationController(
+            initialReducedMotion = true
+        )
+        assertTrue(!reducedController.shouldAnimate(com.example.ui.animation.AnimationPriority.PRIMARY))
+        assertTrue(!reducedController.shouldAnimate(com.example.ui.animation.AnimationPriority.SECONDARY))
+    }
 }

@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import com.example.data.FontScalePreset
 import com.example.data.TarazinoThemeMode
+import com.example.ui.animation.AnimationPriority
+import com.example.ui.animation.LocalAnimationController
+import com.example.ui.animation.rememberAnimationController
 
 @Immutable
 data class TarazinoExtendedColors(
@@ -721,15 +724,27 @@ fun TarazinoTheme(
         TarazinoThemeMode.VELVET_AMETHYST -> VelvetAmethystExtendedColors
     }
 
-    // Single Animatable with explicit spring replaces 66 concurrent animateColorAsState coroutines!
+    // Central AnimationController manages the shared theme crossfade channel & spring budget!
+    val animationController = rememberAnimationController()
     var fromScheme by remember { mutableStateOf(targetColorScheme) }
     var fromExtended by remember { mutableStateOf(targetExtendedColors) }
-    val morphAnim = remember { Animatable(1f, visibilityThreshold = 0.015f) }
+    val morphAnim = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "theme_morph",
+            initialValue = 1f,
+            visibilityThreshold = 0.015f
+        )
+    }
 
-    LaunchedEffect(themeMode) {
+    LaunchedEffect(themeMode, animationController) {
         if (fromExtended.themeMode != themeMode) {
-            morphAnim.snapTo(0f)
-            morphAnim.animateTo(targetValue = 1f, animationSpec = ThemeMorphSpringSpec)
+            animationController.animateFloat(
+                animatable = morphAnim,
+                targetValue = 1f,
+                priority = AnimationPriority.PRIMARY,
+                springSpec = ThemeMorphSpringSpec,
+                snapFrom = 0f
+            )
             fromScheme = targetColorScheme
             fromExtended = targetExtendedColors
         }
@@ -762,6 +777,7 @@ fun TarazinoTheme(
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalAnimationController provides animationController,
         LocalTarazinoColors provides animatedExtendedColors,
         LocalContentColor provides animatedColorScheme.onSurface
     ) {

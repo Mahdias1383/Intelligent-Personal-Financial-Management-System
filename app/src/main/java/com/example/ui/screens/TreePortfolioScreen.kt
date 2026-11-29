@@ -234,19 +234,27 @@ fun TreePortfolioScreen(
         else -> 0
     }
     val drillKey = "${searchQuery.isNotBlank()}_${drill.selectedCategory?.name}_${drill.selectedCounterpartyId}_${drill.selectedObligationId}"
-    val drillTransitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val drillTransitionAnim = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "tree_portfolio_drill",
+            initialValue = 1f
+        )
+    }
     var previousDrillKey by remember { mutableStateOf(drillKey) }
     var previousDrillDepth by remember { mutableStateOf(drillDepth) }
     var drillSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(drillKey) {
+    LaunchedEffect(drillKey, animationController) {
         if (drillKey != previousDrillKey) {
             drillSlideDir = if (drillDepth >= previousDrillDepth) -1f else 1f
             previousDrillKey = drillKey
             previousDrillDepth = drillDepth
-            drillTransitionAnim.snapTo(0f)
-            drillTransitionAnim.animateTo(
+            animationController.animateFloat(
+                animatable = drillTransitionAnim,
                 targetValue = 1f,
-                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
+                springSpec = animationController.floatSpringSpec,
+                snapFrom = 0f
             )
         }
     }

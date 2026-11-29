@@ -149,30 +149,12 @@ fun InteractiveOnboardingTourOverlay(
     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
 
-    val infiniteTransition = rememberInfiniteTransition(label = "SpotlightPulse")
-    val pulseRadius by infiniteTransition.animateFloat(
-        initialValue = 2f,
-        targetValue = 10f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PulseRadius"
-    )
-    val pointerBouncePx by infiniteTransition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PointerBounce"
-    )
+    val pulseState = com.example.ui.animation.LocalAnimationController.current.sharedPulseProgress
 
-    val stepProgress = rememberSpringFloatAnimatable(
+    val stepProgressAnim = rememberSpringFloatAnimatable(
         targetValue = (currentStepIndex + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat(),
         springSpec = TarazinoMotionSpecs.fluidBouncySpring()
-    ).value
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -268,11 +250,13 @@ fun InteractiveOnboardingTourOverlay(
                     blendMode = BlendMode.Clear
                 )
 
+                val curPulse = 2f + (pulseState.value * 8f)
+
                 // Soft outer ambient aura ring
                 drawRoundRect(
                     color = primaryAccent.copy(alpha = 0.26f),
-                    topLeft = Offset(curLeft - pulseRadius, curTop - pulseRadius),
-                    size = Size(spotWidth + pulseRadius * 2f, spotHeight + pulseRadius * 2f),
+                    topLeft = Offset(curLeft - curPulse, curTop - curPulse),
+                    size = Size(spotWidth + curPulse * 2f, spotHeight + curPulse * 2f),
                     cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
                     style = Stroke(width = 3.2.dp.toPx())
                 )
@@ -280,8 +264,8 @@ fun InteractiveOnboardingTourOverlay(
                 // Pulsing secondary dashed radar halo
                 drawRoundRect(
                     color = primaryAccent.copy(alpha = 0.65f),
-                    topLeft = Offset(curLeft - pulseRadius * 0.55f, curTop - pulseRadius * 0.55f),
-                    size = Size(spotWidth + pulseRadius * 1.1f, spotHeight + pulseRadius * 1.1f),
+                    topLeft = Offset(curLeft - curPulse * 0.55f, curTop - curPulse * 0.55f),
+                    size = Size(spotWidth + curPulse * 1.1f, spotHeight + curPulse * 1.1f),
                     cornerRadius = CornerRadius(21.dp.toPx(), 21.dp.toPx()),
                     style = Stroke(
                         width = 1.6.dp.toPx(),
@@ -318,18 +302,19 @@ fun InteractiveOnboardingTourOverlay(
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
                     .absoluteOffset {
+                        val curBounce = -4f + (pulseState.value * 8f)
                         val animCenterX = (animLeft.value + animRight.value) / 2f
                         val pointerX = (animCenterX - pointerWidthPx / 2f)
                             .coerceIn(edgeMarginPx, (screenWidthPx - pointerWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx))
                         val pointerY = if (dockCardAtBottom) {
-                            (animBottom.value + gap10Px + pointerBouncePx)
+                            (animBottom.value + gap10Px + curBounce)
                                 .coerceIn(
                                     statusBarTopPx + edgeMarginPx,
                                     (screenHeightPx - navBarBottomPx - effectiveCardHeightPx - cardOuterVerticalPadPx - pointerPillHeightPx - 8f)
                                         .coerceAtLeast(statusBarTopPx + edgeMarginPx)
                                 )
                         } else {
-                            (animTop.value - pointerPillHeightPx - gap10Px + pointerBouncePx)
+                            (animTop.value - pointerPillHeightPx - gap10Px + curBounce)
                                 .coerceIn(
                                     statusBarTopPx + effectiveCardHeightPx + cardOuterVerticalPadPx + 8f,
                                     (screenHeightPx - navBarBottomPx - pointerPillHeightPx - edgeMarginPx)
@@ -531,7 +516,7 @@ fun InteractiveOnboardingTourOverlay(
 
                     // Slim Animated Step Progress Track
                     LinearProgressIndicator(
-                        progress = { stepProgress },
+                        progress = { stepProgressAnim.value.coerceIn(0f, 1f) },
                         color = primaryAccent,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                         modifier = Modifier

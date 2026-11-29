@@ -116,7 +116,13 @@ fun SecurityLockOverlay(
         }
     }
 
-    val shakeOffset = remember { Animatable(0f) }
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val shakeOffset = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "security_pin_shake",
+            initialValue = 0f
+        )
+    }
     val scope = rememberCoroutineScope()
 
     fun handleDigitPress(digit: String) {
@@ -130,10 +136,12 @@ fun SecurityLockOverlay(
                     errorMessage = "رمز پین واردشده نادرست است. دوباره تلاش کنید."
                     enteredPin = ""
                     scope.launch {
-                        shakeOffset.snapTo(-22f)
-                        shakeOffset.animateTo(
+                        animationController.animateFloat(
+                            animatable = shakeOffset,
                             targetValue = 0f,
-                            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                            priority = com.example.ui.animation.AnimationPriority.PRIMARY,
+                            springSpec = animationController.floatSpringSpec,
+                            snapFrom = -22f
                         )
                     }
                 }

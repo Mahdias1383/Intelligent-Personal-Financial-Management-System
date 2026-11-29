@@ -4,17 +4,12 @@ import androidx.compose.animation.Animatable as ColorAnimatable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector4D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.example.ui.animation.AnimationController
+import com.example.ui.animation.AnimationPriority
+import com.example.ui.animation.LocalAnimationController
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -123,36 +118,16 @@ import kotlin.math.sin
  * cutting tail-frame CPU/GPU work by ~45% and preventing frame drops.
  */
 object TarazinoMotionSpecs {
-    private val FluidBouncyFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.005f
-    )
-    private val FluidBouncyIntOffset = spring<IntOffset>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = IntOffset.VisibilityThreshold
-    )
-    private val FluidBouncyIntSize = spring<IntSize>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = IntSize.VisibilityThreshold
-    )
+    private val FluidBouncyFloat = AnimationController.PrimaryFloatSpring
+    private val FluidBouncyIntOffset = AnimationController.PrimaryIntOffsetSpring
+    private val FluidBouncyIntSize = AnimationController.PrimaryIntSizeSpring
     private val PressScaleFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.004f
     )
-    private val SnappyControlFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.005f
-    )
-    private val ChartSweepFloat = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.005f
-    )
+    private val SnappyControlFloat = AnimationController.PrimaryFloatSpring
+    private val ChartSweepFloat = AnimationController.PrimaryFloatSpring
     private val CardFlipFloat = spring<Float>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessLow,
@@ -163,15 +138,8 @@ object TarazinoMotionSpecs {
         stiffness = Spring.StiffnessLow,
         visibilityThreshold = 0.5f
     )
-    private val ColorMorph = spring<Color>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow
-    )
-    private val DpMotion = spring<Dp>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-        visibilityThreshold = 0.25.dp
-    )
+    private val ColorMorph = AnimationController.PrimaryColorSpring
+    private val DpMotion = AnimationController.PrimaryDpSpring
 
     fun fluidBouncySpring(): SpringSpec<Float> = FluidBouncyFloat
     fun fluidBouncyIntOffsetSpring(): SpringSpec<IntOffset> = FluidBouncyIntOffset
@@ -194,29 +162,43 @@ object TarazinoMotionSpecs {
 fun rememberSpringFloatAnimatable(
     targetValue: Float,
     initialValue: Float = targetValue,
-    springSpec: SpringSpec<Float> = TarazinoMotionSpecs.fluidBouncySpring()
+    springSpec: SpringSpec<Float> = TarazinoMotionSpecs.fluidBouncySpring(),
+    priority: AnimationPriority = AnimationPriority.PRIMARY
 ): Animatable<Float, AnimationVector1D> {
+    val controller = LocalAnimationController.current
     val animatable = remember { Animatable(initialValue, springSpec.visibilityThreshold ?: 0.005f) }
-    LaunchedEffect(targetValue, springSpec) {
-        if (animatable.targetValue != targetValue) {
-            animatable.animateTo(targetValue = targetValue, animationSpec = springSpec)
+    LaunchedEffect(targetValue, springSpec, controller) {
+        if (animatable.targetValue != targetValue || animatable.value != targetValue) {
+            controller.animateFloat(
+                animatable = animatable,
+                targetValue = targetValue,
+                priority = priority,
+                springSpec = springSpec
+            )
         }
     }
     return animatable
 }
 
 /**
- * Reusable coroutine-backed [Animatable] color holder with explicit [SpringSpec].
+ * Reusable coroutine-backed [Animatable] color holder coordinated by [LocalAnimationController].
  */
 @Composable
 fun rememberSpringColorAnimatable(
     targetColor: Color,
-    springSpec: SpringSpec<Color> = TarazinoMotionSpecs.colorMorphSpring()
+    springSpec: SpringSpec<Color> = TarazinoMotionSpecs.colorMorphSpring(),
+    priority: AnimationPriority = AnimationPriority.SECONDARY
 ): Animatable<Color, AnimationVector4D> {
-    val animatable = remember { ColorAnimatable(targetColor) }
-    LaunchedEffect(targetColor, springSpec) {
-        if (animatable.targetValue != targetColor) {
-            animatable.animateTo(targetValue = targetColor, animationSpec = springSpec)
+    val controller = LocalAnimationController.current
+    val animatable = remember(controller) { controller.createColorAnimatable(targetColor) }
+    LaunchedEffect(targetColor, springSpec, controller) {
+        if (animatable.targetValue != targetColor || animatable.value != targetColor) {
+            controller.animateColor(
+                animatable = animatable,
+                targetColor = targetColor,
+                priority = priority,
+                springSpec = springSpec
+            )
         }
     }
     return animatable
@@ -224,9 +206,8 @@ fun rememberSpringColorAnimatable(
 
 /**
  * Hardware-accelerated UI list item & screen section reveal wrapper powered by [Animatable]
- * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
- * Reads [Animatable.value] strictly inside [graphicsLayer] so zero recomposition or layout thrashing
- * occurs during list scrolling or screen transitions on lower-end devices.
+ * through [LocalAnimationController] with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Uses [AnimationPriority.SECONDARY] so bursts of dense cards automatically cap CPU overhead on low-end devices.
  */
 @Composable
 fun TarazinoStaggeredReveal(
@@ -234,14 +215,17 @@ fun TarazinoStaggeredReveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val controller = LocalAnimationController.current
     val revealAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(Unit) {
-        if (index > 0) {
+    LaunchedEffect(controller) {
+        if (index > 0 && controller.shouldAnimate(AnimationPriority.SECONDARY)) {
             delay((index.coerceAtMost(4) * 20L))
         }
-        revealAnim.animateTo(
+        controller.animateFloat(
+            animatable = revealAnim,
             targetValue = 1f,
-            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            priority = AnimationPriority.SECONDARY,
+            springSpec = controller.floatSpringSpec
         )
     }
     Box(
@@ -259,11 +243,8 @@ fun TarazinoStaggeredReveal(
 }
 
 /**
- * Single-composition, zero-lag navigation & screen transition container powered directly by [Animatable]
- * and explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
- * Unlike [AnimatedContent], this composes ONLY the single active [targetState] screen (eliminating
- * simultaneous dual-screen composition overhead) and applies directional translation, scale, and alpha
- * strictly inside [graphicsLayer] on the RenderThread.
+ * Single-composition, zero-lag navigation & screen transition container coordinated by [LocalAnimationController]
+ * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
  */
 @Composable
 fun <T> TarazinoSpringScreenTransition(
@@ -273,18 +254,21 @@ fun <T> TarazinoSpringScreenTransition(
     directionResolver: (previous: T, current: T) -> Int = { _, _ -> -1 },
     content: @Composable (T) -> Unit
 ) {
+    val controller = LocalAnimationController.current
     val transitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
     var previousState by remember { mutableStateOf(targetState) }
     var slideDirection by remember { mutableStateOf(-1) }
 
-    LaunchedEffect(targetState) {
+    LaunchedEffect(targetState, controller) {
         if (targetState != previousState) {
             slideDirection = directionResolver(previousState, targetState)
             previousState = targetState
-            transitionAnim.snapTo(0f)
-            transitionAnim.animateTo(
+            controller.animateFloat(
+                animatable = transitionAnim,
                 targetValue = 1f,
-                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                priority = AnimationPriority.PRIMARY,
+                springSpec = controller.floatSpringSpec,
+                snapFrom = 0f
             )
         }
     }
@@ -304,10 +288,8 @@ fun <T> TarazinoSpringScreenTransition(
 }
 
 /**
- * Single-composition, zero-lag conditional visibility container powered directly by [Animatable]
+ * Single-composition, zero-lag conditional visibility container coordinated by [LocalAnimationController]
  * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
- * Replaces heavy [androidx.compose.animation.AnimatedVisibility] expand/shrink transitions that cause
- * per-frame layout re-measurement thrashing on lower-end devices.
  */
 @Composable
 fun TarazinoSpringVisibility(
@@ -316,11 +298,14 @@ fun TarazinoSpringVisibility(
     slideOffsetPx: Float = 16f,
     content: @Composable () -> Unit
 ) {
+    val controller = LocalAnimationController.current
     val visibilityAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(visible) {
-        visibilityAnim.animateTo(
+    LaunchedEffect(visible, controller) {
+        controller.animateFloat(
+            animatable = visibilityAnim,
             targetValue = if (visible) 1f else 0f,
-            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            priority = AnimationPriority.PRIMARY,
+            springSpec = controller.floatSpringSpec
         )
     }
     val isMounted by remember(visible) {
@@ -343,10 +328,8 @@ fun TarazinoSpringVisibility(
 }
 
 /**
- * Full-screen overlay & secondary route navigation transition powered by [Animatable] with explicit
- * `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
- * Uses a [derivedStateOf] mount guard and RenderThread-only [graphicsLayer] transforms so opening or
- * closing full-screen destinations never triggers layout thrashing on low-end devices.
+ * Full-screen overlay & secondary route navigation transition coordinated by [LocalAnimationController]
+ * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
  */
 @Composable
 fun TarazinoSpringOverlayTransition(
@@ -355,11 +338,14 @@ fun TarazinoSpringOverlayTransition(
     slideOffsetPx: Float = 44f,
     content: @Composable () -> Unit
 ) {
+    val controller = LocalAnimationController.current
     val overlayAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(visible) {
-        overlayAnim.animateTo(
+    LaunchedEffect(visible, controller) {
+        controller.animateFloat(
+            animatable = overlayAnim,
             targetValue = if (visible) 1f else 0f,
-            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            priority = AnimationPriority.PRIMARY,
+            springSpec = controller.floatSpringSpec
         )
     }
     val isMounted by remember(visible) {
@@ -385,8 +371,8 @@ fun TarazinoSpringOverlayTransition(
 
 /**
  * Crisp luminous status dot for radar alerts & active financial indicators.
- * Uses [rememberInfiniteTransition] read strictly inside [drawBehind] so zero recompositions
- * occur during the pulse cycle on lower-end devices.
+ * Reads the single shared foreground ambient pulse from [LocalAnimationController] strictly inside
+ * [drawBehind] — zero duplicate infinite transitions and zero recomposition overhead.
  */
 @Composable
 fun TarazinoLivePulseDot(
@@ -394,16 +380,7 @@ fun TarazinoLivePulseDot(
     size: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "LivePulse")
-    val pulseState = infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "LivePulseVal"
-    )
+    val pulseState = LocalAnimationController.current.sharedPulseProgress
     Box(
         modifier = modifier
             .size(size * 2.1f)
@@ -675,16 +652,7 @@ fun LiquidWaveHealthOrb(
         initialValue = clamped,
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
-    val waveInfiniteTransition = rememberInfiniteTransition(label = "LiquidOrbWave")
-    val wavePhaseState = waveInfiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "LiquidOrbPhase"
-    )
+    val wavePhaseState = LocalAnimationController.current.sharedWavePhase
 
     Box(
         contentAlignment = Alignment.Center,
@@ -1203,12 +1171,15 @@ fun TarazinoCelebrationConfettiBurst(
     triggerKey: String,
     modifier: Modifier = Modifier
 ) {
+    val controller = LocalAnimationController.current
     val progressAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
-    LaunchedEffect(triggerKey) {
-        progressAnim.snapTo(0f)
-        progressAnim.animateTo(
+    LaunchedEffect(triggerKey, controller) {
+        controller.animateFloat(
+            animatable = progressAnim,
             targetValue = 1f,
-            animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+            priority = AnimationPriority.SECONDARY,
+            springSpec = controller.floatSpringSpec,
+            snapFrom = 0f
         )
     }
     val isActive by remember(triggerKey) {
@@ -1399,11 +1370,14 @@ fun TarazinoRtlDialog(
                 }
             }
         }
+        val controller = LocalAnimationController.current
         val enterAnim = remember { Animatable(0f, visibilityThreshold = 0.005f) }
-        LaunchedEffect(Unit) {
-            enterAnim.animateTo(
+        LaunchedEffect(controller) {
+            controller.animateFloat(
+                animatable = enterAnim,
                 targetValue = 1f,
-                animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                priority = AnimationPriority.PRIMARY,
+                springSpec = controller.floatSpringSpec
             )
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -1770,15 +1744,18 @@ fun AnimatedOdometerMoneyText(
         )
         val unitFontSize = (fittedSp * 0.48f).coerceAtLeast(10f).sp
 
+        val controller = LocalAnimationController.current
         val slideAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
         var previousFormatted by remember { mutableStateOf(formattedDigits) }
-        LaunchedEffect(formattedDigits) {
+        LaunchedEffect(formattedDigits, controller) {
             if (formattedDigits != previousFormatted) {
                 previousFormatted = formattedDigits
-                slideAnim.snapTo(0f)
-                slideAnim.animateTo(
+                controller.animateFloat(
+                    animatable = slideAnim,
                     targetValue = 1f,
-                    animationSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                    priority = AnimationPriority.SECONDARY,
+                    springSpec = controller.floatSpringSpec,
+                    snapFrom = 0f
                 )
             }
         }

@@ -7,13 +7,6 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -171,17 +164,25 @@ fun ReportsAndSettingsScreen(
         }
     }
 
-    val sectionTransitionAnim = remember { Animatable(1f, visibilityThreshold = 0.005f) }
+    val animationController = com.example.ui.animation.LocalAnimationController.current
+    val sectionTransitionAnim = remember(animationController) {
+        animationController.acquireFloatChannel(
+            channelKey = "reports_section",
+            initialValue = 1f
+        )
+    }
     var previousSectionIndex by remember { mutableIntStateOf(activeSectionIndex) }
     var sectionSlideDir by remember { mutableStateOf(-1f) }
-    LaunchedEffect(activeSectionIndex) {
+    LaunchedEffect(activeSectionIndex, animationController) {
         if (activeSectionIndex != previousSectionIndex) {
             sectionSlideDir = if (activeSectionIndex >= previousSectionIndex) -1f else 1f
             previousSectionIndex = activeSectionIndex
-            sectionTransitionAnim.snapTo(0f)
-            sectionTransitionAnim.animateTo(
+            animationController.animateFloat(
+                animatable = sectionTransitionAnim,
                 targetValue = 1f,
-                animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                priority = com.example.ui.animation.AnimationPriority.PRIMARY,
+                springSpec = animationController.floatSpringSpec,
+                snapFrom = 0f
             )
         }
     }
