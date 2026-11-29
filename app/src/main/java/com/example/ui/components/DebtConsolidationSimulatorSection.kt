@@ -201,14 +201,12 @@ fun DebtConsolidationSimulatorSection(
                 ) {
                     ConsolidationSourceMode.entries.forEach { mode ->
                         val isSel = sourceMode == mode
-                        val bg by animateColorAsState(
-                            targetValue = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            label = "consolModeBg"
-                        )
-                        val fg by animateColorAsState(
-                            targetValue = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            label = "consolModeFg"
-                        )
+                        val bg = rememberSpringColorAnimatable(
+                            targetColor = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ).value
+                        val fg = rememberSpringColorAnimatable(
+                            targetColor = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        ).value
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = bg,

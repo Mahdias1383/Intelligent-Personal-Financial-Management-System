@@ -582,10 +582,8 @@ fun FinancialHealthRadarChartCard(
             }
 
             // 5. Focused Axis Spotlight Card OR Executive Radar Summary Banner
-            AnimatedContent(
-                targetState = focusedAxis,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "FocusedRadarAxisSpotlight"
+            TarazinoSpringScreenTransition(
+                targetState = focusedAxis
             ) { selectedAxis ->
                 if (selectedAxis != null) {
                     FocusedRadarAxisDetailBanner(
@@ -965,19 +963,17 @@ private fun RadarAxisDualComparisonRow(
     val accent = Color(axis.colorHex)
     val isBufferAxis = axis.categoryTag == null
 
-    val rowBg by animateColorAsState(
-        targetValue = if (isFocused) {
+    val rowBg = rememberSpringColorAnimatable(
+        targetColor = if (isFocused) {
             accent.copy(alpha = if (ext.isDark) 0.16f else 0.10f)
         } else {
             ext.elevatedSurface.copy(alpha = if (ext.isDark) 0.68f else 0.86f)
-        },
-        label = "RadarRowBg_${axis.axisId}"
-    )
+        }
+    ).value
 
-    val rowBorder by animateColorAsState(
-        targetValue = if (isFocused) accent.copy(alpha = 0.82f) else ext.cardBorderTop,
-        label = "RadarRowBorder_${axis.axisId}"
-    )
+    val rowBorder = rememberSpringColorAnimatable(
+        targetColor = if (isFocused) accent.copy(alpha = 0.82f) else ext.cardBorderTop
+    ).value
 
     Surface(
         shape = RoundedCornerShape(15.dp),

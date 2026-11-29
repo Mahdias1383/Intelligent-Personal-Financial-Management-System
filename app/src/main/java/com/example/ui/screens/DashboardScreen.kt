@@ -808,7 +808,7 @@ fun DashboardScreen(
                                                     unitColor = cardAccentPrimary.copy(alpha = 0.95f),
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
-                                                AnimatedVisibility(visible = !masked && displayedAmount > 0L) {
+                                                com.example.ui.components.TarazinoSpringVisibility(visible = !masked && displayedAmount > 0L) {
                                                     TarazinoAutoSizeText(
                                                         text = PersianCurrencyEngine.amountToPersianWords(displayedAmount, unit),
                                                         style = MaterialTheme.typography.labelSmall,
@@ -2209,10 +2209,8 @@ private fun WeeklyJalaliCashflowStrip(
             }
 
             // Interactive Inline Drawer revealing the tapped day's exact installments!
-            AnimatedVisibility(
-                visible = selectedOffset != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+            com.example.ui.components.TarazinoSpringVisibility(
+                visible = selectedOffset != null
             ) {
                 selectedOffset?.let { off ->
                     val chosen = weekDays.getOrNull(off)

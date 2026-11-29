@@ -249,10 +249,8 @@ fun AiDailyFinancialTipCard(
             }
 
             // 3. Dynamic AI Tip State Machine (Idle / Loading / Success / Error)
-            AnimatedContent(
-                targetState = tipState,
-                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
-                label = "DailyAiFinancialTipState"
+            TarazinoSpringScreenTransition(
+                targetState = tipState
             ) { state ->
                 when (state) {
                     is DailyAiTipUiState.Loading -> {

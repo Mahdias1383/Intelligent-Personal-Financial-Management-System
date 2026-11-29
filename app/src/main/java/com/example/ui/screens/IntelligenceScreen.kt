@@ -174,9 +174,6 @@ fun IntelligenceScreen(
 
                 TarazinoGlassCard(
                     modifier = Modifier
-                        .animateContentSize(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                        )
                         .tourSpotlightTarget("intel_budget_planner")
                         .testTag("intel_budget_planner_card")
                 ) {

@@ -518,10 +518,8 @@ fun RecurringCashflowHealthSection(
             }
 
             // 4. Expandable Add New Recurring Income / Non-Loan Expense Form
-            AnimatedVisibility(
-                visible = showAddForm,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+            TarazinoSpringVisibility(
+                visible = showAddForm
             ) {
                 Surface(
                     shape = RoundedCornerShape(15.dp),

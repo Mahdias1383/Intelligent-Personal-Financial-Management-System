@@ -171,7 +171,7 @@ fun InteractiveOnboardingTourOverlay(
 
     val stepProgress = rememberSpringFloatAnimatable(
         targetValue = (currentStepIndex + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat(),
-        springSpec = TarazinoMotionSpecs.snappyControlSpring()
+        springSpec = TarazinoMotionSpecs.fluidBouncySpring()
     ).value
 
     BoxWithConstraints(
@@ -368,14 +368,8 @@ fun InteractiveOnboardingTourOverlay(
         }
 
         // 3. Single Unified Theme-Adaptive Coach-Mark Card (Dynamic height cap + safe insets)
-        AnimatedContent(
+        TarazinoSpringScreenTransition(
             targetState = step,
-            transitionSpec = {
-                (fadeIn(tween(150, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(160, easing = FastOutSlowInEasing)) { if (dockCardAtBottom) it / 16 else -it / 16 })
-                    .togetherWith(fadeOut(tween(105)))
-            },
-            label = "TourStepCardTransition",
             modifier = Modifier
                 .fillMaxWidth()
                 .then(

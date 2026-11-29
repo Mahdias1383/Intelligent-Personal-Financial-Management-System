@@ -263,10 +263,8 @@ fun DashboardGlobalSearchAndFilterBar(
         }
 
         // 2. Collapsible Multi-Criteria Filter Panel (Tags + Shamsi Due Date Range)
-        AnimatedVisibility(
-            visible = isFilterPanelExpanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+        TarazinoSpringVisibility(
+            visible = isFilterPanelExpanded
         ) {
             TarazinoGlassCard(
                 cornerRadius = 20.dp,
@@ -436,7 +434,7 @@ fun DashboardGlobalSearchAndFilterBar(
                         }
 
                         // Custom Jalali Start / End Date Selector Buttons
-                        AnimatedVisibility(visible = criteria.dueDatePreset == DueDateRangePreset.CUSTOM_RANGE) {
+                        TarazinoSpringVisibility(visible = criteria.dueDatePreset == DueDateRangePreset.CUSTOM_RANGE) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -470,10 +468,8 @@ fun DashboardGlobalSearchAndFilterBar(
         }
 
         // 3. Instant Live Search & Filter Results Drawer (shown whenever any search or filter is active)
-        AnimatedVisibility(
-            visible = criteria.isActive,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+        TarazinoSpringVisibility(
+            visible = criteria.isActive
         ) {
             TarazinoGlassCard(
                 cornerRadius = 22.dp,

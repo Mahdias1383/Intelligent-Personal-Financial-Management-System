@@ -604,12 +604,13 @@ private val VelvetAmethystScheme = darkColorScheme(
 )
 
 private val ThemeMorphSpringSpec = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessHigh,
+    dampingRatio = Spring.DampingRatioMediumBouncy,
+    stiffness = Spring.StiffnessLow,
     visibilityThreshold = 0.015f
 )
 
-private fun lerpColorScheme(from: ColorScheme, to: ColorScheme, t: Float): ColorScheme {
+private fun lerpColorScheme(from: ColorScheme, to: ColorScheme, rawT: Float): ColorScheme {
+    val t = rawT.coerceIn(0f, 1f)
     if (t >= 0.985f || from === to) return to
     if (t <= 0.015f) return from
     return to.copy(
@@ -652,8 +653,9 @@ private fun lerpColorScheme(from: ColorScheme, to: ColorScheme, t: Float): Color
 private fun lerpExtendedColors(
     from: TarazinoExtendedColors,
     to: TarazinoExtendedColors,
-    t: Float
+    rawT: Float
 ): TarazinoExtendedColors {
+    val t = rawT.coerceIn(0f, 1f)
     if (t >= 0.985f || from === to) return to
     if (t <= 0.015f) return from
     return to.copy(

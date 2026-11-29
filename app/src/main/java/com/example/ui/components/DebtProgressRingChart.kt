@@ -413,10 +413,8 @@ fun DebtPaidVsOutstandingRingCard(
                     }
 
                     // Center Readout inside the Ring
-                    AnimatedContent(
-                        targetState = focusedSegment,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "DebtRingCenterReadout"
+                    TarazinoSpringScreenTransition(
+                        targetState = focusedSegment
                     ) { segment ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

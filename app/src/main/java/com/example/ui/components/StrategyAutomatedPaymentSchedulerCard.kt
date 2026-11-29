@@ -625,10 +625,8 @@ fun StrategyAutomatedPaymentSchedulerCard(
                     }
 
                     // Expandable User Historical Income Deposit Logger
-                    AnimatedVisibility(
-                        visible = showAddIncomeLogForm,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                    TarazinoSpringVisibility(
+                        visible = showAddIncomeLogForm
                     ) {
                         Column(
                             modifier = Modifier.padding(top = 6.dp),

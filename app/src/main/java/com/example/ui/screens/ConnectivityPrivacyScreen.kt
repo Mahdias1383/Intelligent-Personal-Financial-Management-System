@@ -433,10 +433,8 @@ fun ConnectivityPrivacyScreen(
                                     accentColor = MaterialTheme.colorScheme.primary
                                 )
 
-                                AnimatedVisibility(
-                                    visible = !policy.masterOnlineAccessEnabled,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
+                                com.example.ui.components.TarazinoSpringVisibility(
+                                    visible = !policy.masterOnlineAccessEnabled
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(13.dp),
@@ -473,10 +471,8 @@ fun ConnectivityPrivacyScreen(
                                     testTagName = "toggle_ai_financial_tips"
                                 )
 
-                                AnimatedVisibility(
-                                    visible = aiEffectiveEnabled,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
+                                com.example.ui.components.TarazinoSpringVisibility(
+                                    visible = aiEffectiveEnabled
                                 ) {
                                     val candidateAiInputs = onlineInputs.copy(
                                         aiProviderMode = draftAiMode,
@@ -795,10 +791,8 @@ fun ConnectivityPrivacyScreen(
                                     testTagName = "toggle_cloud_sync"
                                 )
 
-                                AnimatedVisibility(
-                                    visible = cloudEffectiveEnabled,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
+                                com.example.ui.components.TarazinoSpringVisibility(
+                                    visible = cloudEffectiveEnabled
                                 ) {
                                     val candidateCloudInputs = onlineInputs.copy(
                                         cloudSyncEndpointUrl = draftCloudEndpoint,

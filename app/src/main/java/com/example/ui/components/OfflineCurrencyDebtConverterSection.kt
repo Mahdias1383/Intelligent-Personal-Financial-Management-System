@@ -669,10 +669,8 @@ fun OfflineCurrencyDebtConverterSection(
                     }
 
                     // Expandable Cross-Currency Equivalence Matrix
-                    AnimatedVisibility(
-                        visible = showCrossMatrix,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                    TarazinoSpringVisibility(
+                        visible = showCrossMatrix
                     ) {
                         Surface(
                             shape = RoundedCornerShape(13.dp),
@@ -724,10 +722,8 @@ fun OfflineCurrencyDebtConverterSection(
                     }
 
                     // Expandable Form to Add Converted Amount as a Tracked Multi-Currency Debt Position
-                    AnimatedVisibility(
-                        visible = showAddDebtForm,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                    TarazinoSpringVisibility(
+                        visible = showAddDebtForm
                     ) {
                         Surface(
                             shape = RoundedCornerShape(13.dp),

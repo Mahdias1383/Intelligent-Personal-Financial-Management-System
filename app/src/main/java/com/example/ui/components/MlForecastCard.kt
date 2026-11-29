@@ -153,7 +153,6 @@ fun MlFinancialForecastSection(
     TarazinoGlassCard(
         accentBorderColor = if (hasDeficits) ext.danger else MaterialTheme.colorScheme.primary,
         modifier = modifier
-            .animateContentSize()
             .testTag("ml_forecast_module_card")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -453,10 +452,8 @@ fun MlFinancialForecastSection(
                     ForecastRiskTier.TIGHT -> ext.warning
                     ForecastRiskTier.HEALTHY -> ext.positive
                 }
-                AnimatedContent(
-                    targetState = month,
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-                    label = "MlMonthInspector"
+                TarazinoSpringScreenTransition(
+                    targetState = month
                 ) { m ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),

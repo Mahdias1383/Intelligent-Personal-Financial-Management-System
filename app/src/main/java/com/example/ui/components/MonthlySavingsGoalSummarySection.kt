@@ -418,10 +418,8 @@ fun MonthlySavingsGoalDashboardSummarySection(
             }
 
             // 6. Expandable Inline Goal Target & Saved Amount Editor
-            AnimatedVisibility(
-                visible = isEditorExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+            TarazinoSpringVisibility(
+                visible = isEditorExpanded
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),

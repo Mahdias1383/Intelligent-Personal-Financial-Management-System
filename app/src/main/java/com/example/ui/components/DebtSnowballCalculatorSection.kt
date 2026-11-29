@@ -366,7 +366,7 @@ fun DebtSnowballCalculatorSection(
             }
 
             // 4. Custom Scenario Debt Adder (visible only in CUSTOM_SCENARIO mode)
-            AnimatedVisibility(visible = sourceMode == SnowballSourceMode.CUSTOM_SCENARIO) {
+            TarazinoSpringVisibility(visible = sourceMode == SnowballSourceMode.CUSTOM_SCENARIO) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -402,10 +402,8 @@ fun DebtSnowballCalculatorSection(
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = showAddDebtForm,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                    TarazinoSpringVisibility(
+                        visible = showAddDebtForm
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -764,10 +762,8 @@ fun DebtSnowballCalculatorSection(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = showMonthlyLedger,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
+                TarazinoSpringVisibility(
+                    visible = showMonthlyLedger
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1256,7 +1252,7 @@ private fun SnowballMilestoneOrderCard(
                 }
             }
 
-            AnimatedVisibility(visible = isSelected || isFirstTarget) {
+            TarazinoSpringVisibility(visible = isSelected || isFirstTarget) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     Text(

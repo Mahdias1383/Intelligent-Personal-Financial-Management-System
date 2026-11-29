@@ -629,18 +629,8 @@ fun TarazinoAppRoot(
                         .padding(innerPadding)
                 ) {
                     // Celebratory Banner on Installment Settlement
-                    AnimatedVisibility(
-                        visible = uiState.celebrationMessageFa != null,
-                        enter = expandVertically(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                        ) + fadeIn(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
-                        ),
-                        exit = shrinkVertically(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                        ) + fadeOut(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.snappyControlSpring()
-                        )
+                    com.example.ui.components.TarazinoSpringVisibility(
+                        visible = uiState.celebrationMessageFa != null
                     ) {
                         uiState.celebrationMessageFa?.let { msg ->
                             Surface(
@@ -699,18 +689,8 @@ fun TarazinoAppRoot(
                     }
 
                     // Toast Feedback Banner
-                    AnimatedVisibility(
-                        visible = uiState.toastMessageFa != null,
-                        enter = expandVertically(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                        ) + fadeIn(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
-                        ),
-                        exit = shrinkVertically(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                        ) + fadeOut(
-                            animationSpec = com.example.ui.components.TarazinoMotionSpecs.snappyControlSpring()
-                        )
+                    com.example.ui.components.TarazinoSpringVisibility(
+                        visible = uiState.toastMessageFa != null
                     ) {
                         uiState.toastMessageFa?.let { toast ->
                             Surface(

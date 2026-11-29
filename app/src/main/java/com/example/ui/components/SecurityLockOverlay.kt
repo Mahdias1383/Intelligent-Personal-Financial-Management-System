@@ -241,21 +241,20 @@ fun SecurityLockOverlay(
             ) {
                 for (i in 0 until pinLength) {
                     val filled = i < enteredPin.length
-                    val dotSize by animateDpAsState(
-                        targetValue = if (filled) 19.dp else 15.dp,
-                        animationSpec = spring(
+                    val dotSizeDp = rememberSpringFloatAnimatable(
+                        targetValue = if (filled) 19f else 15f,
+                        springSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "PinDotSize_$i"
-                    )
-                    val dotColor by animateColorAsState(
-                        targetValue = if (filled) primaryAccent else MaterialTheme.colorScheme.surfaceVariant,
-                        label = "PinDotColor_$i"
-                    )
+                            stiffness = Spring.StiffnessLow,
+                            visibilityThreshold = 0.05f
+                        )
+                    ).value.dp
+                    val dotColor = rememberSpringColorAnimatable(
+                        targetColor = if (filled) primaryAccent else MaterialTheme.colorScheme.surfaceVariant
+                    ).value
                     Box(
                         modifier = Modifier
-                            .size(dotSize)
+                            .size(dotSizeDp)
                             .clip(CircleShape)
                             .background(dotColor)
                             .border(

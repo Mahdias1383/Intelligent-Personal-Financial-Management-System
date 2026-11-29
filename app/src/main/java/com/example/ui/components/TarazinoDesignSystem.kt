@@ -179,8 +179,8 @@ object TarazinoMotionSpecs {
     )
 
     fun colorMorphSpring(): SpringSpec<Color> = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessLow
     )
 
     fun dpSpring(): SpringSpec<Dp> = spring(
@@ -199,7 +199,7 @@ object TarazinoMotionSpecs {
 fun rememberSpringFloatAnimatable(
     targetValue: Float,
     initialValue: Float = targetValue,
-    springSpec: SpringSpec<Float> = TarazinoMotionSpecs.snappyControlSpring()
+    springSpec: SpringSpec<Float> = TarazinoMotionSpecs.fluidBouncySpring()
 ): Animatable<Float, AnimationVector1D> {
     val animatable = remember { Animatable(initialValue, springSpec.visibilityThreshold ?: 0.005f) }
     LaunchedEffect(targetValue, springSpec) {
@@ -310,6 +310,46 @@ fun <T> TarazinoSpringScreenTransition(
         }
     ) {
         content(targetState)
+    }
+}
+
+/**
+ * Single-composition, zero-lag conditional visibility container powered directly by [Animatable]
+ * with explicit `spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)`.
+ * Replaces heavy [androidx.compose.animation.AnimatedVisibility] expand/shrink transitions that cause
+ * per-frame layout re-measurement thrashing on lower-end devices.
+ */
+@Composable
+fun TarazinoSpringVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    slideOffsetPx: Float = 16f,
+    content: @Composable () -> Unit
+) {
+    val visibilityAnim = remember { Animatable(if (visible) 1f else 0f, visibilityThreshold = 0.005f) }
+    LaunchedEffect(visible) {
+        visibilityAnim.animateTo(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessLow,
+                visibilityThreshold = 0.005f
+            )
+        )
+    }
+    if (visible || visibilityAnim.value > 0.01f) {
+        Box(
+            modifier = modifier.graphicsLayer {
+                val p = visibilityAnim.value.coerceIn(0f, 1.08f)
+                alpha = p.coerceIn(0f, 1f)
+                translationY = (1f - p) * slideOffsetPx
+                val scale = 0.96f + (0.04f * p)
+                scaleX = scale
+                scaleY = scale
+            }
+        ) {
+            content()
+        }
     }
 }
 
@@ -604,6 +644,16 @@ fun LiquidWaveHealthOrb(
         springSpec = TarazinoMotionSpecs.chartSweepSpring()
     )
     val animProgress = levelAnim.value
+    val waveInfiniteTransition = rememberInfiniteTransition(label = "LiquidOrbWave")
+    val wavePhaseState = waveInfiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "LiquidOrbPhase"
+    )
 
     Box(
         contentAlignment = Alignment.Center,
@@ -625,13 +675,14 @@ fun LiquidWaveHealthOrb(
                 )
                 val baseWaterY = h * (1f - (0.14f + animProgress * 0.76f))
                 val amp = h * 0.055f
+                val phase = wavePhaseState.value
 
                 val backPath = Path().apply {
                     moveTo(0f, h)
                     var x = 0f
                     val step = (w / 16f).coerceAtLeast(3f)
                     while (x <= w) {
-                        val y = baseWaterY + sin((x / w) * 2f * PI.toFloat() + 1.2f) * (amp * 0.85f)
+                        val y = baseWaterY + sin((x / w) * 2f * PI.toFloat() + 1.2f - phase * 0.65f) * (amp * 0.85f)
                         lineTo(x, y)
                         x += step
                     }
@@ -644,7 +695,7 @@ fun LiquidWaveHealthOrb(
                     var x = 0f
                     val step = (w / 16f).coerceAtLeast(3f)
                     while (x <= w) {
-                        val y = baseWaterY + sin((x / w) * 2.2f * PI.toFloat() + 0.35f) * amp
+                        val y = baseWaterY + sin((x / w) * 2.2f * PI.toFloat() + 0.35f + phase) * amp
                         lineTo(x, y)
                         x += step
                     }
@@ -1126,7 +1177,7 @@ fun TarazinoCelebrationConfettiBurst(
         progressAnim.animateTo(
             targetValue = 1f,
             animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
+                dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessLow,
                 visibilityThreshold = 0.005f
             )

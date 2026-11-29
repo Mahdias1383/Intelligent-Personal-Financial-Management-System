@@ -248,10 +248,8 @@ fun LoanContractScannerModal(
             color = MaterialTheme.colorScheme.background
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = stage,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "ScannerModalStageAnim"
+                TarazinoSpringScreenTransition(
+                    targetState = stage
                 ) { activeStage ->
                     when (activeStage) {
                         ScannerModalStage.CAMERA_CAPTURE -> {
@@ -461,7 +459,7 @@ fun LoanContractScannerModal(
                                                     contentDescription = null
                                                 )
                                             }
-                                            AnimatedVisibility(visible = showRawTextEditor) {
+                                            TarazinoSpringVisibility(visible = showRawTextEditor) {
                                                 Column(modifier = Modifier.padding(top = 8.dp)) {
                                                     OutlinedTextField(
                                                         value = rawOcrText,

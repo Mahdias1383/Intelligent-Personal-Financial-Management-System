@@ -1042,7 +1042,7 @@ private fun WizardStep1CategoryAndProvider(
                         }
                     }
 
-                    AnimatedVisibility(visible = isCreatingNewProvider) {
+                    TarazinoSpringVisibility(visible = isCreatingNewProvider) {
                         Column(modifier = Modifier.padding(top = 12.dp)) {
                             Text(
                                 text = "پیشنهادهای سریع:",
@@ -1274,7 +1274,7 @@ private fun WizardStep2AmountAndTemplate(
                         )
                     }
 
-                    AnimatedVisibility(visible = showAdvancedFeeFields) {
+                    TarazinoSpringVisibility(visible = showAdvancedFeeFields) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             MoneyInputField(
                                 labelFa = "مبلغ پیش‌پرداخت (کسر از کل)",

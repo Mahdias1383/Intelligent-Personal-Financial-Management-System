@@ -343,12 +343,8 @@ fun TreePortfolioScreen(
                 }
 
                 // Compact Interactive Breadcrumb Bar (visible only when drilled into a folder)
-                AnimatedVisibility(
-                    visible = drill.selectedCategory != null || drill.selectedCounterpartyId != null || drill.selectedObligationId != null,
-                    enter = expandVertically(animationSpec = TarazinoMotionSpecs.fluidBouncyIntSizeSpring()) +
-                        fadeIn(animationSpec = TarazinoMotionSpecs.fluidBouncySpring()),
-                    exit = shrinkVertically(animationSpec = TarazinoMotionSpecs.fluidBouncyIntSizeSpring()) +
-                        fadeOut(animationSpec = TarazinoMotionSpecs.snappyControlSpring())
+                com.example.ui.components.TarazinoSpringVisibility(
+                    visible = drill.selectedCategory != null || drill.selectedCounterpartyId != null || drill.selectedObligationId != null
                 ) {
                     Surface(
                         shape = RoundedCornerShape(15.dp),
@@ -575,10 +571,7 @@ fun TreePortfolioScreen(
                                     ext.positive.copy(alpha = if (ext.isDark) 0.14f else 0.08f)
                                 } else {
                                     MaterialTheme.colorScheme.surface
-                                },
-                                modifier = Modifier.animateContentSize(
-                                    animationSpec = TarazinoMotionSpecs.fluidBouncyIntSizeSpring()
-                                )
+                                }
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
@@ -639,12 +632,8 @@ fun TreePortfolioScreen(
                                         }
                                     }
 
-                                    AnimatedVisibility(
-                                        visible = batchSelectionIds.isNotEmpty(),
-                                        enter = expandVertically(animationSpec = TarazinoMotionSpecs.fluidBouncyIntSizeSpring()) +
-                                            fadeIn(animationSpec = TarazinoMotionSpecs.fluidBouncySpring()),
-                                        exit = shrinkVertically(animationSpec = TarazinoMotionSpecs.fluidBouncyIntSizeSpring()) +
-                                            fadeOut(animationSpec = TarazinoMotionSpecs.snappyControlSpring())
+                                    com.example.ui.components.TarazinoSpringVisibility(
+                                        visible = batchSelectionIds.isNotEmpty()
                                     ) {
                                         Column(modifier = Modifier.padding(top = 10.dp)) {
                                             HorizontalDivider(color = ext.positive.copy(alpha = 0.25f))

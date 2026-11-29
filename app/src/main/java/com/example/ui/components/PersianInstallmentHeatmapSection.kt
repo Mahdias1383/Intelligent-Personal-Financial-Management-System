@@ -399,7 +399,7 @@ fun PersianInstallmentHeatmapSection(
                                     )
                                 }
 
-                                AnimatedVisibility(visible = isPeriodFocused) {
+                                TarazinoSpringVisibility(visible = isPeriodFocused) {
                                     Text(
                                         text = period.advisoryFa,
                                         style = MaterialTheme.typography.labelSmall,
@@ -566,10 +566,8 @@ fun PersianInstallmentHeatmapSection(
             }
 
             // 9. Expandable Selected Day Inspector Drawer
-            AnimatedVisibility(
-                visible = selectedCell != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+            TarazinoSpringVisibility(
+                visible = selectedCell != null
             ) {
                 selectedCell?.let { cell ->
                     SelectedHeatmapDayInspectorCard(

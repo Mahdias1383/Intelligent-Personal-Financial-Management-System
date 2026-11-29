@@ -203,22 +203,20 @@ fun DebtFreeAcceleratorSliderCard(
                 ) {
                     AcceleratorInputMode.entries.forEach { mode ->
                         val isSelected = inputMode == mode
-                        val bgColor by animateColorAsState(
-                            targetValue = if (isSelected) {
+                        val bgColor = rememberSpringColorAnimatable(
+                            targetColor = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 Color.Transparent
-                            },
-                            label = "accelModeBg"
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = if (isSelected) {
+                            }
+                        ).value
+                        val textColor = rememberSpringColorAnimatable(
+                            targetColor = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            label = "accelModeText"
-                        )
+                            }
+                        ).value
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = bgColor,
@@ -247,10 +245,8 @@ fun DebtFreeAcceleratorSliderCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             // 2. Portfolio Summary Strip or Manual Sliders Drawer
-            AnimatedVisibility(
-                visible = inputMode == AcceleratorInputMode.LIVE_PORTFOLIO,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+            TarazinoSpringVisibility(
+                visible = inputMode == AcceleratorInputMode.LIVE_PORTFOLIO
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -334,10 +330,8 @@ fun DebtFreeAcceleratorSliderCard(
                 }
             }
 
-            AnimatedVisibility(
-                visible = inputMode == AcceleratorInputMode.CUSTOM_SLIDERS,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+            TarazinoSpringVisibility(
+                visible = inputMode == AcceleratorInputMode.CUSTOM_SLIDERS
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -601,7 +595,7 @@ fun DebtFreeAcceleratorSliderCard(
                             )
                         }
 
-                        AnimatedVisibility(visible = showLumpSumControl || oneTimeLumpSumToman > 0L) {
+                        TarazinoSpringVisibility(visible = showLumpSumControl || oneTimeLumpSumToman > 0L) {
                             Column(modifier = Modifier.padding(top = 4.dp)) {
                                 Slider(
                                     value = oneTimeLumpSumToman.coerceIn(0L, maxLumpSum).toFloat(),

@@ -15,7 +15,7 @@
 <div dir="ltr" align="left">
 
 ```text
-9535434438a689220fba9b61a01da6d1586e077c34a3ddffed8dee3dfd1b4d8a  Tarazino-v0.2.apk
+f17001809f95a17acce6dadd71b6e24bcf3e9c2325b9c473c107313ccb072845  Tarazino-v0.2.apk
 ```
 
 </div>
