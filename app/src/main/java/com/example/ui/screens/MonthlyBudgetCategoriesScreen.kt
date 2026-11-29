@@ -77,6 +77,8 @@ import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.BudgetCategoryEntity
 import com.example.data.BudgetCategoryIconKey
+import com.example.data.SavingsGoalCategory
+import com.example.data.SavingsGoalEntity
 import com.example.domain.BudgetCategoryFilter
 import com.example.domain.BudgetCategoryProgressItem
 import com.example.domain.BudgetCategoryStatus
@@ -85,6 +87,7 @@ import com.example.domain.MonthlyBudgetTrackerEngine
 import com.example.ui.animation.LocalAnimationController
 import com.example.ui.animation.standardAnimateItem
 import com.example.ui.components.BudgetCategoryEditorDialog
+import com.example.ui.components.CustomSavingsGoalsSection
 import com.example.ui.components.LogCategorySpendingDialog
 import com.example.ui.components.TarazinoGlassCard
 import com.example.ui.components.TarazinoStatusPill
@@ -119,6 +122,22 @@ fun MonthlyBudgetCategoriesScreen(
     onSetCategorySpent: (categoryId: Long, newSpentToman: Long) -> Unit,
     onDeleteCategory: (categoryId: Long) -> Unit,
     onCreateStarterTemplates: (yearMonthJalali: String) -> Unit,
+    savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    monthlyIncomeToman: Long = 0L,
+    currentMonthDebtDueToman: Long = 0L,
+    onSaveSavingsGoal: (
+        id: Long,
+        title: String,
+        category: SavingsGoalCategory,
+        targetAmountToman: Long,
+        savedAmountToman: Long,
+        monthlyContributionTargetToman: Long,
+        linkedBudgetCategoryId: Long?,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
+    onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
+    onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -355,6 +374,26 @@ fun MonthlyBudgetCategoriesScreen(
                                 modifier = standardAnimateItem(animController)
                             )
                         }
+                    }
+
+                    // 5. Custom Savings Goals Section Integrated with Active Monthly Budget Surplus
+                    item(
+                        key = "budget_custom_savings_goals_section",
+                        contentType = "custom_savings_goals_section"
+                    ) {
+                        CustomSavingsGoalsSection(
+                            savingsGoals = savingsGoals,
+                            budgetReport = report,
+                            budgetCategories = categories,
+                            monthlyIncomeToman = monthlyIncomeToman,
+                            currentMonthDebtDueToman = currentMonthDebtDueToman,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            onSaveGoal = onSaveSavingsGoal,
+                            onAddContribution = onAddSavingsGoalContribution,
+                            onSetSavedAmount = onSetSavingsGoalSavedAmount,
+                            onDeleteGoal = onDeleteSavingsGoal
+                        )
                     }
                 }
             }

@@ -900,7 +900,19 @@ fun TarazinoAppRoot(
                                     onUpdateBudgetPlannerSettings = { inc, livingPct, days ->
                                         viewModel.updateBudgetPlannerSettings(inc, livingPct, days)
                                     },
-                                    onQuickPayInstallment = { viewModel.quickPayInstallment(it) }
+                                    onQuickPayInstallment = { viewModel.quickPayInstallment(it) },
+                                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes ->
+                                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes)
+                                    },
+                                    onAddSavingsGoalContribution = { goalId, delta ->
+                                        viewModel.addContributionToSavingsGoal(goalId, delta)
+                                    },
+                                    onSetSavingsGoalSavedAmount = { goalId, newSaved ->
+                                        viewModel.setSavingsGoalSavedAmount(goalId, newSaved)
+                                    },
+                                    onDeleteSavingsGoal = { goalId ->
+                                        viewModel.deleteSavingsGoal(goalId)
+                                    }
                                 )
 
                                 TarazinoNavTab.REPORTS_SETTINGS -> ReportsAndSettingsScreen(
@@ -1109,6 +1121,21 @@ fun TarazinoAppRoot(
                     },
                     onCreateStarterTemplates = { yearMonth ->
                         viewModel.createStarterBudgetCategoriesForMonth(yearMonth)
+                    },
+                    savingsGoals = uiState.savingsGoals,
+                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                    currentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: 0L,
+                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes ->
+                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes)
+                    },
+                    onAddSavingsGoalContribution = { goalId, delta ->
+                        viewModel.addContributionToSavingsGoal(goalId, delta)
+                    },
+                    onSetSavingsGoalSavedAmount = { goalId, newSaved ->
+                        viewModel.setSavingsGoalSavedAmount(goalId, newSaved)
+                    },
+                    onDeleteSavingsGoal = { goalId ->
+                        viewModel.deleteSavingsGoal(goalId)
                     },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
                 )

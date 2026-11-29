@@ -800,4 +800,122 @@ class ExampleUnitTest {
         assertTrue(!com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("خوراک", 5_000_000L, -100L).isValid)
         assertTrue(com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("خوراک", 5_000_000L, 1_500_000L).isValid)
     }
+
+    @Test
+    fun verifyCustomSavingsGoalsEngineWithBudgetIntegration() {
+        val budgetCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 10L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 6_000_000L // 4,000,000 remaining
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 11L,
+                name = "تفریح و خرید",
+                iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 3_000_000L // 2,000,000 remaining
+            )
+        )
+        val budgetReport = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = budgetCategories
+        )
+        // Total budget limit = 15M, spent = 9M, surplus = 6M
+
+        val goals = listOf(
+            com.example.data.SavingsGoalEntity(
+                id = 1L,
+                title = "صندوق اضطراری",
+                category = com.example.data.SavingsGoalCategory.EMERGENCY_FUND.name,
+                targetAmountToman = 50_000_000L,
+                savedAmountToman = 20_000_000L, // 40%, remaining 30M
+                monthlyContributionTargetToman = 5_000_000L, // 6 months to target
+                linkedBudgetCategoryId = 10L
+            ),
+            com.example.data.SavingsGoalEntity(
+                id = 2L,
+                title = "سفر نوروزی",
+                category = com.example.data.SavingsGoalCategory.TRAVEL.name,
+                targetAmountToman = 10_000_000L,
+                savedAmountToman = 10_000_000L, // 100% achieved
+                monthlyContributionTargetToman = 2_000_000L,
+                linkedBudgetCategoryId = 11L
+            )
+        )
+
+        // 1. Fully covered portfolio (budget surplus 6M + free cashflow (30M - 5M debt - 15M budget = 10M) = 16M >= 5M active planned)
+        val covered = com.example.domain.CustomSavingsGoalsEngine.evaluatePortfolio(
+            goals = goals,
+            budgetReport = budgetReport,
+            budgetCategories = budgetCategories,
+            monthlyIncomeToman = 30_000_000L,
+            currentMonthDebtDueToman = 5_000_000L,
+            todayJalali = "1405/08/10"
+        )
+        assertEquals(60_000_000L, covered.totalTargetToman)
+        assertEquals(30_000_000L, covered.totalSavedToman)
+        assertEquals(30_000_000L, covered.totalRemainingToTargetToman)
+        assertEquals(50, covered.overallProgressPercent)
+        assertEquals(1, covered.achievedCount)
+        assertEquals(1, covered.activeCount)
+        assertEquals(5_000_000L, covered.totalMonthlyContributionTargetToman)
+        assertEquals(6_000_000L, covered.availableBudgetSurplusToman)
+        assertEquals(10_000_000L, covered.estimatedFreeCashflowToman)
+        assertEquals(16_000_000L, covered.effectiveMonthlySavingsCapacityToman)
+        assertEquals(com.example.domain.SavingsBudgetAlignmentStatus.FULLY_COVERED, covered.budgetAlignmentStatus)
+        assertEquals(100, covered.budgetCoveragePercent)
+
+        // Active goal is sorted before achieved goal
+        val emergencyProgress = covered.goals.first()
+        assertEquals(1L, emergencyProgress.entity.id)
+        assertEquals(40, emergencyProgress.progressPercent)
+        assertEquals(6, emergencyProgress.estimatedMonthsToTarget)
+        assertEquals("خوراک و سوپرمارکت", emergencyProgress.linkedBudgetCategoryName)
+        assertEquals(4_000_000L, emergencyProgress.linkedBudgetRemainingToman)
+        assertTrue(emergencyProgress.projectedCompletionMonthFa != null)
+
+        val travelProgress = covered.goals[1]
+        assertTrue(travelProgress.isAchieved)
+        assertEquals(0, travelProgress.estimatedMonthsToTarget)
+
+        // 2. Partial coverage when planned monthly exceeds budget surplus with zero free cashflow
+        val partialGoals = listOf(
+            goals.first().copy(monthlyContributionTargetToman = 12_000_000L)
+        )
+        val partial = com.example.domain.CustomSavingsGoalsEngine.evaluatePortfolio(
+            goals = partialGoals,
+            budgetReport = budgetReport,
+            budgetCategories = budgetCategories,
+            monthlyIncomeToman = 0L,
+            currentMonthDebtDueToman = 0L,
+            todayJalali = "1405/08/10"
+        )
+        assertEquals(com.example.domain.SavingsBudgetAlignmentStatus.PARTIAL_COVERAGE, partial.budgetAlignmentStatus)
+        assertEquals(50, partial.budgetCoveragePercent)
+
+        // 3. Over-allocated when no budget surplus or free cashflow exists
+        val overAllocated = com.example.domain.CustomSavingsGoalsEngine.evaluatePortfolio(
+            goals = partialGoals,
+            budgetReport = null,
+            budgetCategories = emptyList(),
+            monthlyIncomeToman = 0L,
+            currentMonthDebtDueToman = 0L,
+            todayJalali = "1405/08/10"
+        )
+        assertEquals(com.example.domain.SavingsBudgetAlignmentStatus.OVER_ALLOCATED, overAllocated.budgetAlignmentStatus)
+        assertEquals(0, overAllocated.budgetCoveragePercent)
+
+        // 4. Input validation
+        assertTrue(!com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("", 10_000_000L, 0L, 1_000_000L).isValid)
+        assertTrue(!com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف", 0L, 0L, 1_000_000L).isValid)
+        assertTrue(!com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف", 10_000_000L, -500L, 1_000_000L).isValid)
+        assertTrue(!com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف", 10_000_000L, 0L, -100L).isValid)
+        assertTrue(com.example.domain.CustomSavingsGoalsEngine.validateSavingsGoalInput("هدف خرید خودرو", 250_000_000L, 25_000_000L, 10_000_000L).isValid)
+    }
 }

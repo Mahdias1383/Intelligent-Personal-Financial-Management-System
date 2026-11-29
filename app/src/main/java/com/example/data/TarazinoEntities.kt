@@ -259,3 +259,46 @@ data class BudgetCategoryEntity(
         get() = runCatching { BudgetCategoryIconKey.valueOf(iconKey) }
             .getOrDefault(BudgetCategoryIconKey.OTHER)
 }
+
+enum class SavingsGoalCategory(
+    val labelFa: String,
+    val colorHex: Long
+) {
+    EMERGENCY_FUND("صندوق اضطراری", 0xFF35B8AB),
+    HOME_DEPOSIT("ودیعه و مسکن", 0xFFDAB978),
+    TRAVEL("سفر و تعطیلات", 0xFF4DA3B8),
+    VEHICLE("خودرو و وسیله نقلیه", 0xFF689EB8),
+    EDUCATION("آموزش و مهارت", 0xFF53C9BD),
+    GOLD_INVESTMENT("طلا و سرمایه‌گذاری", 0xFFE8C67D),
+    CUSTOM("هدف اختصاصی", 0xFFA794E8)
+}
+
+/**
+ * Room entity persisted in `savings_goals` storing custom user-defined savings goals
+ * with target amounts, current progress, planned monthly budget contributions, and
+ * optional linkage to a monthly [BudgetCategoryEntity].
+ */
+@Entity(
+    tableName = "savings_goals",
+    indices = [
+        Index(value = ["linkedBudgetCategoryId"]),
+        Index(value = ["targetDateJalali"])
+    ]
+)
+data class SavingsGoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val category: String = SavingsGoalCategory.CUSTOM.name,
+    val colorHex: Long = SavingsGoalCategory.CUSTOM.colorHex,
+    val targetAmountToman: Long,
+    val savedAmountToman: Long = 0L,
+    val monthlyContributionTargetToman: Long = 0L,
+    val targetDateJalali: String = "",
+    val linkedBudgetCategoryId: Long? = null,
+    val notes: String = "",
+    val createdAtJalali: String = ""
+) {
+    val categoryEnum: SavingsGoalCategory
+        get() = runCatching { SavingsGoalCategory.valueOf(category) }
+            .getOrDefault(SavingsGoalCategory.CUSTOM)
+}

@@ -20,6 +20,8 @@ import com.example.data.InstallmentStatus
 import com.example.data.LedgerSubRecordEntity
 import com.example.data.MonthlyMilestoneExpenseAggregate
 import com.example.data.ObligationEntity
+import com.example.data.SavingsGoalCategory
+import com.example.data.SavingsGoalEntity
 import com.example.data.TarazinoDatabase
 import com.example.data.TarazinoRepository
 import com.example.data.TarazinoThemeMode
@@ -112,6 +114,7 @@ data class TarazinoUiState(
     val events: List<EventEntity> = emptyList(),
     val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate> = emptyList(),
     val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -491,12 +494,20 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         )
     }.flowOn(Dispatchers.Default)
 
+    private data class EventsBudgetSavingsGroup(
+        val events: List<EventEntity>,
+        val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate>,
+        val budgetCategories: List<BudgetCategoryEntity>,
+        val savingsGoals: List<SavingsGoalEntity>
+    )
+
     private val eventsAndTrendsFlow = combine(
         repository.eventsFlow,
         repository.monthlyMilestoneExpenseTrendsFlow,
-        repository.budgetCategoriesFlow
-    ) { events, monthlyTrends, budgetCategories ->
-        Triple(events, monthlyTrends, budgetCategories)
+        repository.budgetCategoriesFlow,
+        repository.savingsGoalsFlow
+    ) { events, monthlyTrends, budgetCategories, savingsGoals ->
+        EventsBudgetSavingsGroup(events, monthlyTrends, budgetCategories, savingsGoals)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -505,8 +516,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         heatmapFlow,
         eventsAndTrendsFlow,
         uiOverlayFlow
-    ) { analytics, simResult, heatmapDays, eventsAndTrends, over ->
-        val (events, monthlyMilestoneExpenses, budgetCategories) = eventsAndTrends
+    ) { analytics, simResult, heatmapDays, eventsGroup, over ->
         val core = analytics.core
         TarazinoUiState(
             isLoading = false,
@@ -518,9 +528,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             obligations = core.obligations,
             installments = core.installments,
             subRecords = core.subRecords,
-            events = events,
-            monthlyMilestoneExpenses = monthlyMilestoneExpenses,
-            budgetCategories = budgetCategories,
+            events = eventsGroup.events,
+            monthlyMilestoneExpenses = eventsGroup.monthlyMilestoneExpenses,
+            budgetCategories = eventsGroup.budgetCategories,
+            savingsGoals = eventsGroup.savingsGoals,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,
@@ -1635,6 +1646,58 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             )
             repository.insertBudgetCategoriesBatch(templates)
             showToast("دسته‌های پیشنهادی بودجه ماهانه ایجاد شدند.")
+        }
+    }
+
+    // Custom Savings Goals CRUD
+    fun saveSavingsGoal(
+        id: Long,
+        title: String,
+        category: SavingsGoalCategory,
+        targetAmountToman: Long,
+        savedAmountToman: Long,
+        monthlyContributionTargetToman: Long,
+        linkedBudgetCategoryId: Long?,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            repository.saveSavingsGoal(
+                SavingsGoalEntity(
+                    id = id,
+                    title = title.trim(),
+                    category = category.name,
+                    colorHex = category.colorHex,
+                    targetAmountToman = targetAmountToman,
+                    savedAmountToman = savedAmountToman,
+                    monthlyContributionTargetToman = monthlyContributionTargetToman,
+                    linkedBudgetCategoryId = linkedBudgetCategoryId,
+                    notes = notes.trim(),
+                    createdAtJalali = JalaliCalendarEngine.todayJalali()
+                )
+            )
+            showToast(if (id == 0L) "هدف پس‌انداز «$title» ثبت شد." else "تغییرات هدف پس‌انداز «$title» ذخیره شد.")
+        }
+    }
+
+    fun addContributionToSavingsGoal(goalId: Long, deltaToman: Long) {
+        if (deltaToman <= 0L) return
+        viewModelScope.launch {
+            repository.addContributionToSavingsGoal(goalId, deltaToman)
+            showToast("واریز جدید به هدف پس‌انداز با موفقیت ثبت شد.")
+        }
+    }
+
+    fun setSavingsGoalSavedAmount(goalId: Long, newSavedToman: Long) {
+        viewModelScope.launch {
+            repository.setSavingsGoalSavedAmount(goalId, newSavedToman.coerceAtLeast(0L))
+            showToast("موجودی هدف پس‌انداز به‌روزرسانی شد.")
+        }
+    }
+
+    fun deleteSavingsGoal(goalId: Long) {
+        viewModelScope.launch {
+            repository.deleteSavingsGoalById(goalId)
+            showToast("هدف پس‌انداز حذف شد.")
         }
     }
 

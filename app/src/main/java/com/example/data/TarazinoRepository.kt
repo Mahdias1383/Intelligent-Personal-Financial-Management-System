@@ -81,6 +81,7 @@ class TarazinoRepository(
     val monthlyMilestoneExpenseTrendsFlow: Flow<List<MonthlyMilestoneExpenseAggregate>> =
         dao.observeMonthlyMilestoneExpenseTrends()
     val budgetCategoriesFlow: Flow<List<BudgetCategoryEntity>> = dao.observeAllBudgetCategories()
+    val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
 
     fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
         return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))
@@ -335,6 +336,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllSavingsGoals()
         dao.clearAllBudgetCategories()
         dao.clearAllEvents()
         dao.clearAllInstallments()
@@ -557,6 +559,35 @@ class TarazinoRepository(
 
     suspend fun deleteBudgetCategoryById(categoryId: Long) {
         dao.deleteBudgetCategoryById(categoryId)
+    }
+
+    // Custom Savings Goals CRUD
+    suspend fun saveSavingsGoal(goal: SavingsGoalEntity): Long {
+        val sanitized = goal.copy(
+            title = goal.title.trim(),
+            targetAmountToman = goal.targetAmountToman.coerceAtLeast(1L),
+            savedAmountToman = goal.savedAmountToman.coerceAtLeast(0L),
+            monthlyContributionTargetToman = goal.monthlyContributionTargetToman.coerceAtLeast(0L),
+            createdAtJalali = goal.createdAtJalali.ifBlank { JalaliCalendarEngine.todayJalali() }
+        )
+        return if (sanitized.id == 0L) {
+            dao.insertSavingsGoal(sanitized)
+        } else {
+            dao.updateSavingsGoal(sanitized)
+            sanitized.id
+        }
+    }
+
+    suspend fun addContributionToSavingsGoal(goalId: Long, deltaToman: Long) {
+        dao.addContributionToSavingsGoal(goalId, deltaToman)
+    }
+
+    suspend fun setSavingsGoalSavedAmount(goalId: Long, savedAmountToman: Long) {
+        dao.setSavingsGoalSavedAmount(goalId, savedAmountToman.coerceAtLeast(0L))
+    }
+
+    suspend fun deleteSavingsGoalById(goalId: Long) {
+        dao.deleteSavingsGoalById(goalId)
     }
 
     suspend fun addSubRecordAndSyncLedger(

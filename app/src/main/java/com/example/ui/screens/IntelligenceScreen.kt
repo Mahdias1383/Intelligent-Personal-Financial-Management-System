@@ -86,7 +86,10 @@ import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.InstallmentEntity
+import com.example.data.SavingsGoalCategory
+import com.example.domain.MonthlyBudgetTrackerEngine
 import com.example.ui.TarazinoUiState
+import com.example.ui.components.CustomSavingsGoalsSection
 import com.example.ui.components.DebtAmortizationCalculatorSection
 import com.example.ui.components.DebtConsolidationSimulatorSection
 import com.example.ui.components.DebtFreeAcceleratorSliderCard
@@ -121,12 +124,34 @@ fun IntelligenceScreen(
     onChangeHeatmapMonth: (Int) -> Unit,
     onUpdateBudgetPlannerSettings: (monthlyIncomeToman: Long, livingExpensePercent: Int, alertDays: Int) -> Unit,
     onQuickPayInstallment: ((InstallmentEntity) -> Unit)? = null,
+    onSaveSavingsGoal: (
+        id: Long,
+        title: String,
+        category: SavingsGoalCategory,
+        targetAmountToman: Long,
+        savedAmountToman: Long,
+        monthlyContributionTargetToman: Long,
+        linkedBudgetCategoryId: Long?,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
+    onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
+    onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
     val masked = uiState.preferences.privacyMaskEnabled
     val ext = LocalTarazinoColors.current
     val listState = rememberLazyListState()
+
+    val currentMonthBudgetReport = remember(uiState.budgetCategories) {
+        val todayParsed = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+        MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = todayParsed.year,
+            month = todayParsed.month,
+            categories = uiState.budgetCategories
+        )
+    }
 
     var selectedForwardBarIndex by remember { mutableIntStateOf(0) }
     var showBudgetConfigModal by remember { mutableStateOf(false) }
@@ -503,6 +528,27 @@ fun IntelligenceScreen(
                     monthlyAggregates = uiState.monthlyMilestoneExpenses,
                     currencyUnit = unit,
                     privacyMasked = masked
+                )
+            }
+        }
+
+        // =========================================================================
+        // 1A3. CUSTOM SAVINGS GOALS INTEGRATED WITH MONTHLY BUDGET TRACKING
+        // =========================================================================
+        item(key = "intel_custom_savings_goals_section", contentType = "intel_section_card") {
+            com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
+                CustomSavingsGoalsSection(
+                    savingsGoals = uiState.savingsGoals,
+                    budgetReport = currentMonthBudgetReport,
+                    budgetCategories = uiState.budgetCategories,
+                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                    currentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: 0L,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onSaveGoal = onSaveSavingsGoal,
+                    onAddContribution = onAddSavingsGoalContribution,
+                    onSetSavedAmount = onSetSavingsGoalSavedAmount,
+                    onDeleteGoal = onDeleteSavingsGoal
                 )
             }
         }

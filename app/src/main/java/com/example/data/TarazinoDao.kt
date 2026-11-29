@@ -169,7 +169,35 @@ interface TarazinoDao {
     @Query("DELETE FROM budget_categories WHERE id = :id")
     suspend fun deleteBudgetCategoryById(id: Long)
 
+    // Custom Savings Goals
+    @Query("SELECT * FROM savings_goals ORDER BY id ASC")
+    fun observeAllSavingsGoals(): Flow<List<SavingsGoalEntity>>
+
+    @Query("SELECT * FROM savings_goals ORDER BY id ASC")
+    suspend fun getAllSavingsGoalsOnce(): List<SavingsGoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoal(goal: SavingsGoalEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>)
+
+    @Update
+    suspend fun updateSavingsGoal(goal: SavingsGoalEntity)
+
+    @Query("UPDATE savings_goals SET savedAmountToman = MAX(0, savedAmountToman + :deltaToman) WHERE id = :id")
+    suspend fun addContributionToSavingsGoal(id: Long, deltaToman: Long)
+
+    @Query("UPDATE savings_goals SET savedAmountToman = MAX(0, :savedAmountToman) WHERE id = :id")
+    suspend fun setSavingsGoalSavedAmount(id: Long, savedAmountToman: Long)
+
+    @Query("DELETE FROM savings_goals WHERE id = :id")
+    suspend fun deleteSavingsGoalById(id: Long)
+
     // Full Reset
+    @Query("DELETE FROM savings_goals")
+    suspend fun clearAllSavingsGoals()
+
     @Query("DELETE FROM budget_categories")
     suspend fun clearAllBudgetCategories()
 

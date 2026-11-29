@@ -711,6 +711,52 @@ object SeedDataEngine {
             )
         )
 
+        // 8. Seed Custom Savings Goals (Debug Builds Only)
+        dao.clearAllSavingsGoals()
+        val seededBudgets = dao.getAllBudgetCategoriesOnce()
+        val housingBudgetId = seededBudgets.firstOrNull { it.iconKey == BudgetCategoryIconKey.HOUSING.name }?.id
+        val entertainmentBudgetId = seededBudgets.firstOrNull { it.iconKey == BudgetCategoryIconKey.ENTERTAINMENT.name }?.id
+        dao.insertSavingsGoals(
+            listOf(
+                SavingsGoalEntity(
+                    title = "صندوق اضطراری ۶ ماهه",
+                    category = SavingsGoalCategory.EMERGENCY_FUND.name,
+                    colorHex = SavingsGoalCategory.EMERGENCY_FUND.colorHex,
+                    targetAmountToman = 120_000_000L,
+                    savedAmountToman = 78_000_000L,
+                    monthlyContributionTargetToman = 6_000_000L,
+                    targetDateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 7),
+                    linkedBudgetCategoryId = null,
+                    notes = "ذخیره نقدشونده برای هزینه‌های غیرمنتظره",
+                    createdAtJalali = todayStr
+                ),
+                SavingsGoalEntity(
+                    title = "ذخیره سفر نوروزی",
+                    category = SavingsGoalCategory.TRAVEL.name,
+                    colorHex = SavingsGoalCategory.TRAVEL.colorHex,
+                    targetAmountToman = 35_000_000L,
+                    savedAmountToman = 21_500_000L,
+                    monthlyContributionTargetToman = 3_000_000L,
+                    targetDateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 5),
+                    linkedBudgetCategoryId = entertainmentBudgetId,
+                    notes = "تامین از صرفه‌جویی بودجه تفریح و کافه",
+                    createdAtJalali = todayStr
+                ),
+                SavingsGoalEntity(
+                    title = "افزایش ودیعه مسکن",
+                    category = SavingsGoalCategory.HOME_DEPOSIT.name,
+                    colorHex = SavingsGoalCategory.HOME_DEPOSIT.colorHex,
+                    targetAmountToman = 200_000_000L,
+                    savedAmountToman = 64_000_000L,
+                    monthlyContributionTargetToman = 10_000_000L,
+                    targetDateJalali = JalaliCalendarEngine.addJalaliMonths(todayStr, 12),
+                    linkedBudgetCategoryId = housingBudgetId,
+                    notes = "پس‌انداز بلندمدت تمدید قرارداد اجاره سال آینده",
+                    createdAtJalali = todayStr
+                )
+            )
+        )
+
         return true
     }
 }
