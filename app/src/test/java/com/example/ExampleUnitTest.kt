@@ -723,4 +723,81 @@ class ExampleUnitTest {
         assertEquals(0L, emptyReport.totalWindowExpenseToman)
         assertEquals(com.example.domain.ExpenseTrendDirection.STABLE, emptyReport.trendDirection)
     }
+
+    @Test
+    fun verifyMonthlyBudgetTrackerEngineCalculationsAndValidation() {
+        val sampleCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "مسکن و اجاره",
+                iconKey = com.example.data.BudgetCategoryIconKey.HOUSING.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 12_000_000L // 120% -> OVER_BUDGET
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 4_250_000L // 85% -> WARNING
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 3L,
+                name = "قبوض و اینترنت",
+                iconKey = com.example.data.BudgetCategoryIconKey.UTILITIES.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 2_000_000L // 40% -> HEALTHY
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 4L,
+                name = "ماه دیگر",
+                iconKey = com.example.data.BudgetCategoryIconKey.OTHER.name,
+                yearMonthJalali = "1405/09",
+                monthlyLimitToman = 4_000_000L,
+                actualSpentToman = 1_000_000L
+            )
+        )
+
+        val report = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = sampleCategories
+        )
+        assertEquals(3, report.allItems.size)
+        assertEquals(20_000_000L, report.totalLimitToman)
+        assertEquals(18_250_000L, report.totalSpentToman)
+        assertEquals(1_750_000L, report.totalRemainingToman)
+        assertEquals(0L, report.totalOverspentToman)
+        assertEquals(91, report.overallUtilizationPercent)
+        assertEquals(com.example.domain.BudgetCategoryStatus.WARNING, report.overallStatus)
+        assertEquals(1, report.overBudgetCount)
+        assertEquals(1, report.warningCount)
+        assertEquals(1, report.healthyCount)
+
+        // First sorted item should be the over-budget category
+        val firstItem = report.allItems.first()
+        assertEquals(com.example.domain.BudgetCategoryStatus.OVER_BUDGET, firstItem.status)
+        assertEquals(120, firstItem.utilizationPercent)
+        assertEquals(2_000_000L, firstItem.overspentToman)
+        assertEquals(1f, firstItem.progressBarFraction, 0.0001f)
+
+        // Filter OVER_BUDGET
+        val overOnly = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = sampleCategories,
+            filter = com.example.domain.BudgetCategoryFilter.OVER_BUDGET
+        )
+        assertEquals(1, overOnly.filteredItems.size)
+        assertEquals(1L, overOnly.filteredItems.first().entity.id)
+
+        // Input validation checks
+        assertTrue(!com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("", 5_000_000L, 0L).isValid)
+        assertTrue(!com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("خوراک", 0L, 0L).isValid)
+        assertTrue(!com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("خوراک", 5_000_000L, -100L).isValid)
+        assertTrue(com.example.domain.MonthlyBudgetTrackerEngine.validateCategoryInput("خوراک", 5_000_000L, 1_500_000L).isValid)
+    }
 }

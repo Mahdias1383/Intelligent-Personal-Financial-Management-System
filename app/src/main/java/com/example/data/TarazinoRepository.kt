@@ -80,6 +80,7 @@ class TarazinoRepository(
     val eventsFlow: Flow<List<EventEntity>> = dao.observeAllEvents()
     val monthlyMilestoneExpenseTrendsFlow: Flow<List<MonthlyMilestoneExpenseAggregate>> =
         dao.observeMonthlyMilestoneExpenseTrends()
+    val budgetCategoriesFlow: Flow<List<BudgetCategoryEntity>> = dao.observeAllBudgetCategories()
 
     fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
         return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))
@@ -334,6 +335,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllBudgetCategories()
         dao.clearAllEvents()
         dao.clearAllInstallments()
         dao.clearAllSubRecords()
@@ -521,6 +523,40 @@ class TarazinoRepository(
 
     suspend fun deleteCalendarEventById(eventId: Long) {
         dao.deleteEventById(eventId)
+    }
+
+    // Monthly Budget Categories CRUD
+    suspend fun saveBudgetCategory(category: BudgetCategoryEntity): Long {
+        val sanitized = category.copy(
+            name = category.name.trim(),
+            monthlyLimitToman = category.monthlyLimitToman.coerceAtLeast(1L),
+            actualSpentToman = category.actualSpentToman.coerceAtLeast(0L),
+            createdAtJalali = category.createdAtJalali.ifBlank { JalaliCalendarEngine.todayJalali() }
+        )
+        return if (sanitized.id == 0L) {
+            dao.insertBudgetCategory(sanitized)
+        } else {
+            dao.updateBudgetCategory(sanitized)
+            sanitized.id
+        }
+    }
+
+    suspend fun insertBudgetCategoriesBatch(categories: List<BudgetCategoryEntity>) {
+        if (categories.isNotEmpty()) {
+            dao.insertBudgetCategories(categories)
+        }
+    }
+
+    suspend fun addBudgetCategorySpending(categoryId: Long, deltaToman: Long) {
+        dao.addSpendingToBudgetCategory(categoryId, deltaToman)
+    }
+
+    suspend fun setBudgetCategorySpent(categoryId: Long, spentToman: Long) {
+        dao.setBudgetCategorySpent(categoryId, spentToman.coerceAtLeast(0L))
+    }
+
+    suspend fun deleteBudgetCategoryById(categoryId: Long) {
+        dao.deleteBudgetCategoryById(categoryId)
     }
 
     suspend fun addSubRecordAndSyncLedger(

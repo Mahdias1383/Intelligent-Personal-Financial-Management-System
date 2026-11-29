@@ -8,6 +8,8 @@ import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.core.SecurityVaultEngine
+import com.example.data.BudgetCategoryEntity
+import com.example.data.BudgetCategoryIconKey
 import com.example.data.CounterpartyEntity
 import com.example.data.EntityCategory
 import com.example.data.EventEntity
@@ -109,6 +111,7 @@ data class TarazinoUiState(
     val subRecords: List<LedgerSubRecordEntity> = emptyList(),
     val events: List<EventEntity> = emptyList(),
     val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate> = emptyList(),
+    val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -126,6 +129,7 @@ data class TarazinoUiState(
     val isContractScannerOpen: Boolean = false,
     val isConnectivityPrivacyOpen: Boolean = false,
     val isLoanCalculatorOpen: Boolean = false,
+    val isBudgetTrackerOpen: Boolean = false,
     val isCloudSyncRunning: Boolean = false,
     val dailySpendingSnapshot: SpendingAndDebtSnapshot? = null,
     val dailyAiTipState: DailyAiTipUiState = DailyAiTipUiState.Idle,
@@ -155,6 +159,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _isContractScannerOpen = MutableStateFlow(false)
     private val _isConnectivityPrivacyOpen = MutableStateFlow(false)
     private val _isLoanCalculatorOpen = MutableStateFlow(false)
+    private val _isBudgetTrackerOpen = MutableStateFlow(false)
     private val _isCloudSyncRunning = MutableStateFlow(false)
     private val _dailyAiTipState = MutableStateFlow<DailyAiTipUiState>(DailyAiTipUiState.Idle)
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -307,6 +312,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isScannerOpen: Boolean,
         val isConnectivityPrivacyOpen: Boolean,
         val isLoanCalculatorOpen: Boolean,
+        val isBudgetTrackerOpen: Boolean,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -324,6 +330,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private data class OverlayFlagsGroup(
         val isConnectivityPrivacyOpen: Boolean,
         val isLoanCalculatorOpen: Boolean,
+        val isBudgetTrackerOpen: Boolean,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -333,8 +340,14 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         combine(_extraPayoffBudgetToman, _heatmapYearMonth, _isVaultLocked) { b, ym, l -> Triple(b, ym, l) },
         combine(_isTourActive, _tourStepIndex, _activeA4Report) { tour, step, rep -> Triple(tour, step, rep) },
         combine(_toastMessage, _celebrationMessage, _isContractScannerOpen) { tst, cel, scan -> Triple(tst, cel, scan) },
-        combine(_isConnectivityPrivacyOpen, _isLoanCalculatorOpen, _isCloudSyncRunning, _dailyAiTipState) { connOpen, loanCalcOpen, syncBusy, aiTip ->
-            OverlayFlagsGroup(connOpen, loanCalcOpen, syncBusy, aiTip)
+        combine(
+            _isConnectivityPrivacyOpen,
+            _isLoanCalculatorOpen,
+            _isBudgetTrackerOpen,
+            _isCloudSyncRunning,
+            _dailyAiTipState
+        ) { connOpen, loanCalcOpen, budgetOpen, syncBusy, aiTip ->
+            OverlayFlagsGroup(connOpen, loanCalcOpen, budgetOpen, syncBusy, aiTip)
         }
     ) { g1, g2, g3, g4, g5 ->
         UiOverlayBundle(
@@ -352,6 +365,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isScannerOpen = g4.third,
             isConnectivityPrivacyOpen = g5.isConnectivityPrivacyOpen,
             isLoanCalculatorOpen = g5.isLoanCalculatorOpen,
+            isBudgetTrackerOpen = g5.isBudgetTrackerOpen,
             isCloudSyncRunning = g5.isCloudSyncRunning,
             dailyAiTipState = g5.dailyAiTipState
         )
@@ -479,9 +493,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     private val eventsAndTrendsFlow = combine(
         repository.eventsFlow,
-        repository.monthlyMilestoneExpenseTrendsFlow
-    ) { events, monthlyTrends ->
-        events to monthlyTrends
+        repository.monthlyMilestoneExpenseTrendsFlow,
+        repository.budgetCategoriesFlow
+    ) { events, monthlyTrends, budgetCategories ->
+        Triple(events, monthlyTrends, budgetCategories)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -491,7 +506,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         eventsAndTrendsFlow,
         uiOverlayFlow
     ) { analytics, simResult, heatmapDays, eventsAndTrends, over ->
-        val (events, monthlyMilestoneExpenses) = eventsAndTrends
+        val (events, monthlyMilestoneExpenses, budgetCategories) = eventsAndTrends
         val core = analytics.core
         TarazinoUiState(
             isLoading = false,
@@ -505,6 +520,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             subRecords = core.subRecords,
             events = events,
             monthlyMilestoneExpenses = monthlyMilestoneExpenses,
+            budgetCategories = budgetCategories,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,
@@ -522,6 +538,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isContractScannerOpen = over.isScannerOpen,
             isConnectivityPrivacyOpen = over.isConnectivityPrivacyOpen,
             isLoanCalculatorOpen = over.isLoanCalculatorOpen,
+            isBudgetTrackerOpen = over.isBudgetTrackerOpen,
             isCloudSyncRunning = over.isCloudSyncRunning,
             dailySpendingSnapshot = analytics.spendingSnapshot,
             dailyAiTipState = over.dailyAiTipState,
@@ -1552,6 +1569,73 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     fun closeLoanCalculatorScreen() {
         _isLoanCalculatorOpen.value = false
+    }
+
+    fun openBudgetTrackerScreen() {
+        _isBudgetTrackerOpen.value = true
+    }
+
+    fun closeBudgetTrackerScreen() {
+        _isBudgetTrackerOpen.value = false
+    }
+
+    fun saveBudgetCategory(
+        id: Long,
+        name: String,
+        iconKey: BudgetCategoryIconKey,
+        yearMonthJalali: String,
+        monthlyLimitToman: Long,
+        actualSpentToman: Long,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            repository.saveBudgetCategory(
+                BudgetCategoryEntity(
+                    id = id,
+                    name = name.trim(),
+                    iconKey = iconKey.name,
+                    colorHex = iconKey.colorHex,
+                    yearMonthJalali = yearMonthJalali,
+                    monthlyLimitToman = monthlyLimitToman,
+                    actualSpentToman = actualSpentToman,
+                    notes = notes.trim(),
+                    createdAtJalali = JalaliCalendarEngine.todayJalali()
+                )
+            )
+            showToast(if (id == 0L) "دسته بودجه «$name» با موفقیت افزوده شد." else "تغییرات دسته بودجه «$name» ذخیره شد.")
+        }
+    }
+
+    fun addBudgetCategorySpending(categoryId: Long, deltaToman: Long) {
+        if (deltaToman <= 0L) return
+        viewModelScope.launch {
+            repository.addBudgetCategorySpending(categoryId, deltaToman)
+            showToast("هزینه جدید با موفقیت در بودجه ماهانه ثبت شد.")
+        }
+    }
+
+    fun setBudgetCategorySpent(categoryId: Long, newSpentToman: Long) {
+        viewModelScope.launch {
+            repository.setBudgetCategorySpent(categoryId, newSpentToman.coerceAtLeast(0L))
+            showToast("مبلغ هزینه‌شده به‌روزرسانی شد.")
+        }
+    }
+
+    fun deleteBudgetCategory(categoryId: Long) {
+        viewModelScope.launch {
+            repository.deleteBudgetCategoryById(categoryId)
+            showToast("دسته بودجه حذف شد.")
+        }
+    }
+
+    fun createStarterBudgetCategoriesForMonth(yearMonthJalali: String) {
+        viewModelScope.launch {
+            val templates = com.example.domain.MonthlyBudgetTrackerEngine.buildStarterTemplatesForMonth(
+                yearMonthJalali = yearMonthJalali
+            )
+            repository.insertBudgetCategoriesBatch(templates)
+            showToast("دسته‌های پیشنهادی بودجه ماهانه ایجاد شدند.")
+        }
     }
 
     fun updateConnectivityPrivacyPolicy(

@@ -144,7 +144,35 @@ interface TarazinoDao {
     @Query("DELETE FROM events WHERE installmentId = :installmentId")
     suspend fun deleteEventsByInstallmentId(installmentId: Long)
 
+    // Monthly Budget Categories & Actual Spending Tracker
+    @Query("SELECT * FROM budget_categories ORDER BY yearMonthJalali DESC, id ASC")
+    fun observeAllBudgetCategories(): Flow<List<BudgetCategoryEntity>>
+
+    @Query("SELECT * FROM budget_categories ORDER BY yearMonthJalali DESC, id ASC")
+    suspend fun getAllBudgetCategoriesOnce(): List<BudgetCategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBudgetCategory(category: BudgetCategoryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBudgetCategories(categories: List<BudgetCategoryEntity>)
+
+    @Update
+    suspend fun updateBudgetCategory(category: BudgetCategoryEntity)
+
+    @Query("UPDATE budget_categories SET actualSpentToman = MAX(0, actualSpentToman + :deltaToman) WHERE id = :id")
+    suspend fun addSpendingToBudgetCategory(id: Long, deltaToman: Long)
+
+    @Query("UPDATE budget_categories SET actualSpentToman = MAX(0, :spentToman) WHERE id = :id")
+    suspend fun setBudgetCategorySpent(id: Long, spentToman: Long)
+
+    @Query("DELETE FROM budget_categories WHERE id = :id")
+    suspend fun deleteBudgetCategoryById(id: Long)
+
     // Full Reset
+    @Query("DELETE FROM budget_categories")
+    suspend fun clearAllBudgetCategories()
+
     @Query("DELETE FROM events")
     suspend fun clearAllEvents()
 

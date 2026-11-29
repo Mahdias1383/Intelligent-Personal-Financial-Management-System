@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -112,6 +113,7 @@ import com.example.ui.screens.ConnectivityPrivacyScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.LoanRepaymentCalculatorScreen
+import com.example.ui.screens.MonthlyBudgetCategoriesScreen
 import com.example.ui.screens.ReportsAndSettingsScreen
 import com.example.ui.theme.ThemeSwitcherEngine
 import com.example.ui.screens.TreePortfolioScreen
@@ -440,6 +442,21 @@ fun TarazinoAppRoot(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    // Monthly Budget Categories Tracker Quick Launch Button
+                                    IconButton(
+                                        onClick = { viewModel.openBudgetTrackerScreen() },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("top_bar_budget_tracker_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PieChart,
+                                            contentDescription = "بودجه‌بندی ماهانه",
+                                            tint = MaterialTheme.colorScheme.secondary,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -1066,6 +1083,34 @@ fun TarazinoAppRoot(
                         viewModel.openStepByStepWizard()
                     },
                     onBack = { viewModel.closeLoanCalculatorScreen() }
+                )
+            }
+
+            // Monthly Budget Categories & Spending Tracker Full-Screen Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isBudgetTrackerOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_BUDGET_TRACKER
+            ) {
+                MonthlyBudgetCategoriesScreen(
+                    categories = uiState.budgetCategories,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onSaveCategory = { id, name, iconKey, yearMonth, limit, spent, notes ->
+                        viewModel.saveBudgetCategory(id, name, iconKey, yearMonth, limit, spent, notes)
+                    },
+                    onAddCategorySpending = { catId, delta ->
+                        viewModel.addBudgetCategorySpending(catId, delta)
+                    },
+                    onSetCategorySpent = { catId, newSpent ->
+                        viewModel.setBudgetCategorySpent(catId, newSpent)
+                    },
+                    onDeleteCategory = { catId ->
+                        viewModel.deleteBudgetCategory(catId)
+                    },
+                    onCreateStarterTemplates = { yearMonth ->
+                        viewModel.createStarterBudgetCategoriesForMonth(yearMonth)
+                    },
+                    onBack = { viewModel.closeBudgetTrackerScreen() }
                 )
             }
 

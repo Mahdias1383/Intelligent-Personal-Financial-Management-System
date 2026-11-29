@@ -644,6 +644,73 @@ object SeedDataEngine {
         )
         dao.insertEvents(calendarEvents)
 
+        // 7. Seed Monthly Budget Categories (Debug Builds Only)
+        dao.clearAllBudgetCategories()
+        dao.insertBudgetCategories(
+            listOf(
+                BudgetCategoryEntity(
+                    name = "مسکن و اجاره",
+                    iconKey = BudgetCategoryIconKey.HOUSING.name,
+                    colorHex = BudgetCategoryIconKey.HOUSING.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 18_000_000L,
+                    actualSpentToman = 18_000_000L,
+                    notes = "اجاره ماهانه و شارژ ساختمان",
+                    createdAtJalali = todayStr
+                ),
+                BudgetCategoryEntity(
+                    name = "خوراک و سوپرمارکت",
+                    iconKey = BudgetCategoryIconKey.FOOD.name,
+                    colorHex = BudgetCategoryIconKey.FOOD.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 9_500_000L,
+                    actualSpentToman = 6_750_000L,
+                    notes = "خرید هفتگی میوه، پروتئین و اقلام ضروری",
+                    createdAtJalali = todayStr
+                ),
+                BudgetCategoryEntity(
+                    name = "حمل‌ونقل و سوخت",
+                    iconKey = BudgetCategoryIconKey.TRANSPORT.name,
+                    colorHex = BudgetCategoryIconKey.TRANSPORT.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 3_200_000L,
+                    actualSpentToman = 3_650_000L,
+                    notes = "بنزین، تاکسی اینترنتی و سرویس دوره‌ای",
+                    createdAtJalali = todayStr
+                ),
+                BudgetCategoryEntity(
+                    name = "قبوض و اینترنت",
+                    iconKey = BudgetCategoryIconKey.UTILITIES.name,
+                    colorHex = BudgetCategoryIconKey.UTILITIES.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 2_400_000L,
+                    actualSpentToman = 1_350_000L,
+                    notes = "برق، گاز، آب و اینترنت خانگی/همراه",
+                    createdAtJalali = todayStr
+                ),
+                BudgetCategoryEntity(
+                    name = "سلامت و ورزش",
+                    iconKey = BudgetCategoryIconKey.HEALTH.name,
+                    colorHex = BudgetCategoryIconKey.HEALTH.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 3_000_000L,
+                    actualSpentToman = 2_550_000L,
+                    notes = "باشگاه، داروخانه و چکاپ ماهانه",
+                    createdAtJalali = todayStr
+                ),
+                BudgetCategoryEntity(
+                    name = "تفریح و کافه",
+                    iconKey = BudgetCategoryIconKey.ENTERTAINMENT.name,
+                    colorHex = BudgetCategoryIconKey.ENTERTAINMENT.colorHex,
+                    yearMonthJalali = currentMonthPrefix,
+                    monthlyLimitToman = 2_800_000L,
+                    actualSpentToman = 1_100_000L,
+                    notes = "رستوران، سینما و دورهمی دوستانه",
+                    createdAtJalali = todayStr
+                )
+            )
+        )
+
         return true
     }
 }

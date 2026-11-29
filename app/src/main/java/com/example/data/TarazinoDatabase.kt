@@ -22,9 +22,10 @@ import java.util.concurrent.atomic.AtomicReference
         ObligationEntity::class,
         InstallmentEntity::class,
         LedgerSubRecordEntity::class,
-        EventEntity::class
+        EventEntity::class,
+        BudgetCategoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class TarazinoDatabase : RoomDatabase() {
@@ -82,6 +83,33 @@ abstract class TarazinoDatabase : RoomDatabase() {
         }
 
         /**
+         * Preserves existing user data when upgrading from schema v2 to v3 by creating the
+         * `budget_categories` table and its Jalali year-month index in place.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `budget_categories` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `iconKey` TEXT NOT NULL,
+                        `colorHex` INTEGER NOT NULL,
+                        `yearMonthJalali` TEXT NOT NULL,
+                        `monthlyLimitToman` INTEGER NOT NULL,
+                        `actualSpentToman` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAtJalali` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_budget_categories_yearMonthJalali` ON `budget_categories` (`yearMonthJalali`)"
+                )
+            }
+        }
+
+        /**
          * Returns `true` only when every Room table in the schema contains zero rows.
          */
         suspend fun isDatabaseEmpty(dao: TarazinoDao): Boolean {
@@ -89,7 +117,8 @@ abstract class TarazinoDatabase : RoomDatabase() {
                 dao.getAllObligationsOnce().isEmpty() &&
                 dao.getAllInstallmentsOnce().isEmpty() &&
                 dao.getAllSubRecordsOnce().isEmpty() &&
-                dao.getAllEventsOnce().isEmpty()
+                dao.getAllEventsOnce().isEmpty() &&
+                dao.getAllBudgetCategoriesOnce().isEmpty()
         }
 
         fun getInstance(context: Context): TarazinoDatabase {
@@ -144,7 +173,7 @@ abstract class TarazinoDatabase : RoomDatabase() {
             if (allowMainThreadQueries) {
                 builder.allowMainThreadQueries()
             }
-            builder.addMigrations(MIGRATION_1_2)
+            builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             builder.fallbackToDestructiveMigration(dropAllTables = true)
 
             val dbRef = AtomicReference<TarazinoDatabase?>(null)

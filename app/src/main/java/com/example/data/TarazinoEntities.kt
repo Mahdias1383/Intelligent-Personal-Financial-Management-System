@@ -220,3 +220,42 @@ data class MonthlyMilestoneExpenseAggregate(
     val milestoneCount: Int,
     val completedCount: Int
 )
+
+enum class BudgetCategoryIconKey(
+    val defaultNameFa: String,
+    val colorHex: Long
+) {
+    HOUSING("مسکن و اجاره", 0xFF35B8AB),
+    FOOD("خوراک و سوپرمارکت", 0xFFDAB978),
+    TRANSPORT("حمل‌ونقل و سوخت", 0xFF4DA3B8),
+    UTILITIES("قبوض و اینترنت", 0xFF689EB8),
+    HEALTH("سلامت و درمان", 0xFFE07A86),
+    ENTERTAINMENT("تفریح و رستوران", 0xFFA794E8),
+    EDUCATION("آموزش و کتاب", 0xFF53C9BD),
+    SHOPPING("پوشاک و خرید", 0xFFC99B68),
+    OTHER("سایر هزینه‌ها", 0xFF7B93A4)
+}
+
+/**
+ * Room entity persisted in `budget_categories` storing user-defined monthly budget categories
+ * (e.g., housing, food, transport) and actual tracked spending for each Jalali year-month (`YYYY/MM`).
+ */
+@Entity(
+    tableName = "budget_categories",
+    indices = [Index(value = ["yearMonthJalali"])]
+)
+data class BudgetCategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val iconKey: String = BudgetCategoryIconKey.OTHER.name,
+    val colorHex: Long = BudgetCategoryIconKey.OTHER.colorHex,
+    val yearMonthJalali: String,
+    val monthlyLimitToman: Long,
+    val actualSpentToman: Long = 0L,
+    val notes: String = "",
+    val createdAtJalali: String = ""
+) {
+    val iconKeyEnum: BudgetCategoryIconKey
+        get() = runCatching { BudgetCategoryIconKey.valueOf(iconKey) }
+            .getOrDefault(BudgetCategoryIconKey.OTHER)
+}
