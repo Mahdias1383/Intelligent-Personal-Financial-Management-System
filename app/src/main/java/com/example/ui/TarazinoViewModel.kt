@@ -1324,6 +1324,36 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportAndShareMonthlyFinancialPdf(
+        context: Context,
+        payload: com.example.export.MonthlyFinancialPdfReportPayload
+    ) {
+        viewModelScope.launch {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.export.MonthlyFinancialPdfReportEngine.generateAndShareMonthlyPdf(
+                    context = context,
+                    payload = payload
+                )
+            }
+            showToast("گزارش PDF ماهانه ${payload.monthTitleFa} (${file.name}) آماده اشتراک‌گذاری محلی شد.")
+        }
+    }
+
+    fun openMonthlyFinancialPdfLocally(
+        context: Context,
+        payload: com.example.export.MonthlyFinancialPdfReportPayload
+    ) {
+        viewModelScope.launch {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.export.MonthlyFinancialPdfReportEngine.generateAndOpenMonthlyPdfLocally(
+                    context = context,
+                    payload = payload
+                )
+            }
+            showToast("فایل PDF ماهانه (${file.name}) باز شد.")
+        }
+    }
+
     fun exportRtlExcel(context: Context, payload: A4ReportPayload) {
         viewModelScope.launch {
             val file = ReportExportEngine.saveAndShareRtlExcelFile(context, payload)

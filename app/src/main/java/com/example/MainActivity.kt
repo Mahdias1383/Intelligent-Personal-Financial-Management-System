@@ -986,6 +986,12 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenConnectivityPrivacySettings = {
                                         viewModel.openConnectivityPrivacyScreen()
+                                    },
+                                    onShareMonthlyFinancialPdf = { payload ->
+                                        viewModel.exportAndShareMonthlyFinancialPdf(context, payload)
+                                    },
+                                    onOpenMonthlyFinancialPdfLocally = { payload ->
+                                        viewModel.openMonthlyFinancialPdfLocally(context, payload)
                                     }
                                 )
                             }

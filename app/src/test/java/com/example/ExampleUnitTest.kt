@@ -1001,4 +1001,151 @@ class ExampleUnitTest {
         assertTrue(!com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("وام", 100_000_000L, 24.0, 1_500_000L).isValid) // monthly interest is 2M > 1.5M
         assertTrue(com.example.domain.DebtStrategyCalculatorEngine.validateDebtInput("وام", 100_000_000L, 24.0, 3_500_000L).isValid)
     }
+
+    @Test
+    fun verifyMonthlyFinancialPdfReportEnginePayloadAndCaption() {
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(
+                id = 1L,
+                name = "بانک مهر ایران",
+                category = com.example.data.FinancialCategory.BANK_LOAN.name
+            )
+        )
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                category = com.example.data.FinancialCategory.BANK_LOAN.name,
+                title = "وام قرض‌الحسنه بانک مهر",
+                principalAmountToman = 30_000_000L,
+                totalPayableToman = 30_000_000L,
+                installmentCount = 3,
+                startDateJalali = "1405/07/10"
+            ),
+            // Receivables must be excluded from active debts
+            com.example.data.ObligationEntity(
+                id = 11L,
+                counterpartyId = 1L,
+                category = com.example.data.FinancialCategory.RECEIVABLE_FROM_OTHERS.name,
+                title = "طلب شخصی",
+                principalAmountToman = 5_000_000L,
+                totalPayableToman = 5_000_000L,
+                installmentCount = 1,
+                startDateJalali = "1405/08/10"
+            )
+        )
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 100L,
+                obligationId = 10L,
+                installmentNumber = 1,
+                title = "قسط ۱ وام بانک مهر",
+                dueDateJalali = "1405/07/10",
+                amountToman = 10_000_000L,
+                paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 101L,
+                obligationId = 10L,
+                installmentNumber = 2,
+                title = "قسط ۲ وام بانک مهر",
+                dueDateJalali = "1405/08/10",
+                amountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 102L,
+                obligationId = 10L,
+                installmentNumber = 3,
+                title = "قسط ۳ وام بانک مهر",
+                dueDateJalali = "1405/08/25",
+                amountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+        val savingsGoals = listOf(
+            com.example.data.SavingsGoalEntity(
+                id = 1L,
+                title = "صندوق اضطراری",
+                category = com.example.data.SavingsGoalCategory.EMERGENCY_FUND.name,
+                targetAmountToman = 40_000_000L,
+                savedAmountToman = 20_000_000L,
+                monthlyContributionTargetToman = 4_000_000L
+            )
+        )
+        val budgets = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "خوراک",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 12_000_000L,
+                actualSpentToman = 7_000_000L
+            )
+        )
+        val events = listOf(
+            // Linked to installment 101 -> must NOT be duplicated with unlinked installment 101
+            com.example.data.EventEntity(
+                id = 1L,
+                title = "قسط ۲ وام بانک مهر (معوق)",
+                eventType = com.example.data.EventType.LOAN_DUE_DATE.name,
+                dateJalali = "1405/08/10",
+                amountToman = 10_000_000L,
+                isCompleted = false,
+                installmentId = 101L,
+                counterpartyName = "بانک مهر ایران"
+            ),
+            com.example.data.EventEntity(
+                id = 2L,
+                title = "نقطه عطف تسویه ۶۶٪ وام",
+                eventType = com.example.data.EventType.PAYMENT_MILESTONE.name,
+                dateJalali = "1405/08/28",
+                amountToman = 5_000_000L,
+                isCompleted = false,
+                counterpartyName = "بانک مهر ایران"
+            )
+        )
+
+        val payload = com.example.export.MonthlyFinancialPdfReportEngine.buildMonthlyReportPayload(
+            year = 1405,
+            month = 8,
+            obligations = obligations,
+            installments = installments,
+            counterparties = counterparties,
+            savingsGoals = savingsGoals,
+            budgetCategories = budgets,
+            events = events,
+            currencyUnit = CurrencyUnit.TOMAN,
+            todayJalali = "1405/08/15"
+        )
+
+        // Active debts: only obligation 10 (receivable 11 excluded)
+        assertEquals(1, payload.activeDebtsCount)
+        assertEquals(20_000_000L, payload.totalActiveDebtRemainingToman)
+        assertEquals(10_000_000L, payload.totalActiveDebtPaidToman)
+        assertEquals(33, payload.debtSettlementProgressPercent)
+        assertEquals(2, payload.activeDebts.first().unpaidInstallmentsCount)
+
+        // Savings progress: 20M / 40M = 50%
+        assertEquals(1, payload.savingsGoalsCount)
+        assertEquals(20_000_000L, payload.totalSavingsSavedToman)
+        assertEquals(40_000_000L, payload.totalSavingsTargetToman)
+        assertEquals(50, payload.savingsOverallProgressPercent)
+
+        // Budget context
+        assertEquals(12_000_000L, payload.monthlyBudgetLimitToman)
+        assertEquals(7_000_000L, payload.monthlyBudgetSpentToman)
+        assertEquals(5_000_000L, payload.monthlyBudgetRemainingToman)
+
+        // Upcoming milestones: Event 1 (linked to inst 101, overdue), unlinked inst 102, Event 2 = 3 total (no dup!)
+        assertEquals(3, payload.upcomingMilestonesCount)
+        assertEquals(25_000_000L, payload.upcomingMilestonesTotalToman)
+        assertEquals(1, payload.overdueMilestonesCount)
+        assertTrue(payload.upcomingMilestones.first().isOverdue)
+
+        val caption = com.example.export.MonthlyFinancialPdfReportEngine.buildShareCaptionFa(payload)
+        assertTrue(caption.contains(payload.monthTitleFa))
+        assertTrue(caption.contains("۵۰٪"))
+    }
 }

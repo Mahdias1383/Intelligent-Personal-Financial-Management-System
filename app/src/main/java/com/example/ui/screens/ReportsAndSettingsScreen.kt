@@ -104,12 +104,14 @@ import com.example.data.TarazinoThemeMode
 import com.example.domain.ConnectivityPrivacyEngine
 import com.example.domain.DebtCategoryTag
 import com.example.export.A4ReportPayload
+import com.example.export.MonthlyFinancialPdfReportPayload
 import com.example.export.ReportExportEngine
 import com.example.ui.TarazinoUiState
 import com.example.ui.animation.controllerScreenTransitionLayer
 import com.example.ui.animation.rememberScreenNavigationTransition
 import com.example.ui.components.CounterpartyMonogramAvatar
 import com.example.ui.components.DetailedCategorySpendingReportSection
+import com.example.ui.components.MonthlyFinancialPdfReportCard
 import com.example.ui.components.PrintableFinancialSummaryPdfStudioCard
 import com.example.ui.components.TarazinoAutoSizeText
 import com.example.ui.components.TarazinoGlassCard
@@ -148,6 +150,8 @@ fun ReportsAndSettingsScreen(
     onShowToast: (String) -> Unit,
     onOpenCustomA4ReportPayload: (A4ReportPayload) -> Unit = {},
     onOpenConnectivityPrivacySettings: () -> Unit = {},
+    onShareMonthlyFinancialPdf: (MonthlyFinancialPdfReportPayload) -> Unit = {},
+    onOpenMonthlyFinancialPdfLocally: (MonthlyFinancialPdfReportPayload) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -301,8 +305,18 @@ fun ReportsAndSettingsScreen(
         // SECTION 0: A4 PDF & RTL EXCEL EXPORT STUDIO
         // =========================================================================
         if (activeSectionIndex == 0) {
-            item(key = "reports_printable_pdf_studio", contentType = "report_card") {
+            item(key = "reports_monthly_financial_pdf_card", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
+                    MonthlyFinancialPdfReportCard(
+                        uiState = uiState,
+                        onSharePdfReport = onShareMonthlyFinancialPdf,
+                        onOpenPdfLocally = onOpenMonthlyFinancialPdfLocally
+                    )
+                }
+            }
+
+            item(key = "reports_printable_pdf_studio", contentType = "report_card") {
+                com.example.ui.components.TarazinoStaggeredReveal(index = 1) {
                     PrintableFinancialSummaryPdfStudioCard(
                         obligations = uiState.obligations,
                         installments = uiState.installments,
