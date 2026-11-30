@@ -1245,6 +1245,73 @@ class ExampleUnitTest {
         assertEquals(0.25f, fallbackModel.overspendFraction, 0.001f)
         assertEquals(com.example.domain.BudgetCategoryStatus.OVER_BUDGET, fallbackModel.overallStatus)
     }
+
+    @Test
+    fun verifyDebtSnowballVisualizationEnginePayoffOrderAndRolloverCascade() {
+        val sampleDebts = listOf(
+            com.example.domain.CalculatorDebtItem(
+                id = "d_large",
+                name = "وام بزرگ مسکن",
+                balanceToman = 90_000_000L,
+                annualInterestRatePercent = 18.0,
+                minimumPaymentToman = 4_000_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d_small",
+                name = "خرید اقساطی اسنپ‌پی",
+                balanceToman = 6_000_000L,
+                annualInterestRatePercent = 0.0,
+                minimumPaymentToman = 1_500_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d_mid",
+                name = "وام کارت اعتباری",
+                balanceToman = 24_000_000L,
+                annualInterestRatePercent = 23.0,
+                minimumPaymentToman = 2_000_000L
+            )
+        )
+        val extraMonthly = 1_500_000L
+        val report = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = sampleDebts,
+            extraMonthlyPaymentToman = extraMonthly,
+            startDateJalali = "1405/08/01"
+        )
+        val vizModel = com.example.ui.components.DebtSnowballVisualizationEngine.buildSnowballVisualizationModel(
+            report = report,
+            strategy = com.example.domain.DebtPayoffStrategy.SNOWBALL
+        )
+
+        assertEquals(3, vizModel.steps.size)
+        // Step 1 in Snowball order MUST be the smallest balance debt ("d_small" = 6M)
+        val step1 = vizModel.steps[0]
+        assertEquals(1, step1.rank)
+        assertEquals("d_small", step1.debt.id)
+        assertEquals(0, step1.attackStartMonthIndex)
+        assertEquals(0L, step1.rolledOverFromPreviousDebtsToman)
+        // Step 1 total attack power = 1.5M base + 0 rollover + 1.5M extra = 3.0M (2.0x multiplier)
+        assertEquals(3_000_000L, step1.totalSnowballAttackPowerToman)
+        assertEquals(2.0f, step1.snowballGrowthMultiplier, 0.01f)
+
+        // Step 2 MUST be the medium balance debt ("d_mid" = 24M) and inherit step 1's 1.5M freed payment
+        val step2 = vizModel.steps[1]
+        assertEquals(2, step2.rank)
+        assertEquals("d_mid", step2.debt.id)
+        assertEquals(1_500_000L, step2.rolledOverFromPreviousDebtsToman)
+        // Step 2 total attack power = 2.0M base + 1.5M rollover + 1.5M extra = 5.0M
+        assertEquals(5_000_000L, step2.totalSnowballAttackPowerToman)
+        assertTrue(step2.payoffMonthIndex >= step1.payoffMonthIndex)
+
+        // Step 3 MUST be the largest balance debt ("d_large" = 90M) and inherit 1.5M + 2.0M = 3.5M freed payments
+        val step3 = vizModel.steps[2]
+        assertEquals(3, step3.rank)
+        assertEquals("d_large", step3.debt.id)
+        assertEquals(3_500_000L, step3.rolledOverFromPreviousDebtsToman)
+        // Step 3 total attack power = 4.0M base + 3.5M rollover + 1.5M extra = 9.0M
+        assertEquals(9_000_000L, step3.totalSnowballAttackPowerToman)
+        assertTrue(vizModel.totalMonthsSaved > 0)
+    }
 }
+
 
 

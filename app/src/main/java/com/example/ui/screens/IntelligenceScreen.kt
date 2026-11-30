@@ -1105,6 +1105,37 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 4.5. DEBT SNOWBALL PAYOFF ORDER & ROLLOVER CASCADE VISUALIZATION TOOL
+        // =========================================================================
+        item(key = "intel_debt_snowball_payoff_order_viz_card", contentType = "intel_simulator_card") {
+            val snowballDebts = remember(uiState.obligations, uiState.installments, uiState.counterparties) {
+                val imported = com.example.domain.DebtStrategyCalculatorEngine.importFromPortfolio(
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    counterparties = uiState.counterparties
+                )
+                if (imported.isNotEmpty()) imported else com.example.domain.DebtStrategyCalculatorEngine.createSampleScenarioDebts()
+            }
+            val snowballReport = remember(snowballDebts, uiState.extraPayoffBudgetToman) {
+                com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+                    debts = snowballDebts,
+                    extraMonthlyPaymentToman = uiState.extraPayoffBudgetToman
+                )
+            }
+            var vizStrategy by remember {
+                mutableStateOf(com.example.domain.DebtPayoffStrategy.SNOWBALL)
+            }
+            com.example.ui.components.DebtSnowballPayoffOrderVisualizationCard(
+                report = snowballReport,
+                activeStrategy = vizStrategy,
+                onSelectStrategy = { vizStrategy = it },
+                onOpenFullCalculator = onOpenDebtStrategyCalculator,
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
         // 5. DEDICATED DEBT SNOWBALL CALCULATOR MODULE (ماشین‌حساب استراتژی گلوله برفی)
         // =========================================================================
         item(key = "intel_snowball_calculator_card", contentType = "intel_simulator_card") {

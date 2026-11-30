@@ -140,8 +140,8 @@ fun DebtStrategyCalculatorScreen(
             if (portfolioDebts.isNotEmpty()) portfolioDebts else DebtStrategyCalculatorEngine.createSampleScenarioDebts()
         )
     }
-    var activeStrategy by remember { mutableStateOf(DebtPayoffStrategy.AVALANCHE) }
-    var sortCriterion by remember { mutableStateOf(DebtSortCriterion.INTEREST_RATE_DESC) }
+    var activeStrategy by remember { mutableStateOf(DebtPayoffStrategy.SNOWBALL) }
+    var sortCriterion by remember { mutableStateOf(DebtSortCriterion.BALANCE_ASC) }
     var extraBudgetToman by remember { mutableLongStateOf(initialExtraBudgetToman.coerceAtLeast(0L)) }
     var extraBudgetInput by remember { mutableStateOf(initialExtraBudgetToman.coerceAtLeast(0L).toString()) }
 
@@ -325,6 +325,24 @@ fun DebtStrategyCalculatorScreen(
                             DebtPayoffComparisonChartCard(
                                 report = report,
                                 activeStrategy = activeStrategy,
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked
+                            )
+                        }
+
+                        // 3.5. Dedicated Debt Snowball Payoff Order & Rollover Cascade Visualization Tool
+                        item(key = "debt_snowball_payoff_order_visualization") {
+                            com.example.ui.components.DebtSnowballPayoffOrderVisualizationCard(
+                                report = report,
+                                activeStrategy = activeStrategy,
+                                onSelectStrategy = { nextStrategy ->
+                                    activeStrategy = nextStrategy
+                                    sortCriterion = if (nextStrategy == DebtPayoffStrategy.AVALANCHE) {
+                                        DebtSortCriterion.INTEREST_RATE_DESC
+                                    } else {
+                                        DebtSortCriterion.BALANCE_ASC
+                                    }
+                                },
                                 currencyUnit = currencyUnit,
                                 privacyMasked = privacyMasked
                             )
