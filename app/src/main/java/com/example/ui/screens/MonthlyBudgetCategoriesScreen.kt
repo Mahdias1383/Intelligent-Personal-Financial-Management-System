@@ -138,6 +138,12 @@ fun MonthlyBudgetCategoriesScreen(
     onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
     onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
+    onParseAndAutoSaveVoiceExpense: (
+        transcript: String,
+        yearMonthJalali: String,
+        onSaved: (com.example.domain.VoiceExpenseAutoSavedRecord) -> Unit,
+        onInvalidAmount: (com.example.domain.ParsedVoiceExpenseResult) -> Unit
+    ) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -151,6 +157,7 @@ fun MonthlyBudgetCategoriesScreen(
     var activeFilter by remember { mutableStateOf(BudgetCategoryFilter.ALL) }
 
     var showEditorDialog by remember { mutableStateOf(false) }
+    var showTopBarVoiceDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<BudgetCategoryEntity?>(null) }
     var loggingSpendingItem by remember { mutableStateOf<BudgetCategoryProgressItem?>(null) }
 
@@ -209,6 +216,20 @@ fun MonthlyBudgetCategoriesScreen(
                                 text = "تعریف سقف هزینه‌ها و پیگیری مصرف واقعی",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { showTopBarVoiceDialog = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("budget_top_bar_voice_mic_btn")
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.AutoAwesome,
+                                contentDescription = "ثبت صوتی هزینه با میکروفون و هوش مصنوعی",
+                                tint = ext.positive
                             )
                         }
                     }
@@ -284,6 +305,33 @@ fun MonthlyBudgetCategoriesScreen(
                             report = report,
                             currencyUnit = currencyUnit,
                             privacyMasked = privacyMasked
+                        )
+                    }
+
+                    // 2.2. Circular Progress Chart (Current Month Total Spending vs Monthly Budget Limit)
+                    item(key = "budget_circular_progress_chart_card") {
+                        val fallbackMonthlyBudgetLimit = remember(monthlyIncomeToman) {
+                            if (monthlyIncomeToman > 0L) (monthlyIncomeToman / 2L) else 25_000_000L
+                        }
+                        com.example.ui.components.MonthlyBudgetCircularProgressChartCard(
+                            report = report,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            fallbackMonthlyBudgetLimitToman = fallbackMonthlyBudgetLimit,
+                            fallbackSpentToman = currentMonthDebtDueToman,
+                            onCreateStarterTemplates = {
+                                onCreateStarterTemplates(report.yearMonthJalali)
+                            }
+                        )
+                    }
+
+                    // 2.5. Voice Expense Microphone & AI Natural Language Auto-Parser Card
+                    item(key = "budget_voice_expense_mic_card") {
+                        com.example.ui.components.VoiceExpenseMicrophoneCard(
+                            yearMonthJalali = report.yearMonthJalali,
+                            monthTitleFa = report.monthTitleFa,
+                            currencyUnit = currencyUnit,
+                            onParseAndAutoSaveVoiceExpense = onParseAndAutoSaveVoiceExpense
                         )
                     }
 
@@ -437,6 +485,23 @@ fun MonthlyBudgetCategoriesScreen(
             onConfirmSetExactSpent = { newSpent ->
                 onSetCategorySpent(target.entity.id, newSpent)
                 loggingSpendingItem = null
+            }
+        )
+    }
+
+    if (showTopBarVoiceDialog) {
+        com.example.ui.components.VoiceExpenseMicrophoneDialog(
+            yearMonthJalali = report.yearMonthJalali,
+            monthTitleFa = report.monthTitleFa,
+            currencyUnit = currencyUnit,
+            onDismiss = { showTopBarVoiceDialog = false },
+            onParseAndAutoSave = { transcript, onSaved, onInvalid ->
+                onParseAndAutoSaveVoiceExpense(
+                    transcript,
+                    report.yearMonthJalali,
+                    onSaved,
+                    onInvalid
+                )
             }
         )
     }

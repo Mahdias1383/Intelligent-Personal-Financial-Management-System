@@ -1700,6 +1700,41 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private val voiceExpenseAiRepository: com.example.domain.VoiceExpenseAiRepository =
+        com.example.domain.PlaceholderVoiceExpenseAiRepository()
+
+    fun parseAndSaveVoiceExpense(
+        transcript: String,
+        yearMonthJalali: String,
+        onSaved: (com.example.domain.VoiceExpenseAutoSavedRecord) -> Unit = {},
+        onInvalidAmount: (com.example.domain.ParsedVoiceExpenseResult) -> Unit = {}
+    ) {
+        val cleanTranscript = transcript.trim()
+        if (cleanTranscript.isEmpty()) {
+            showToast("لطفاً جمله هزینه را بیان یا وارد کنید (مثلاً: ۵۰۰ هزار تومان خوراک).")
+            return
+        }
+        viewModelScope.launch {
+            val parsed = voiceExpenseAiRepository.parseSpokenExpense(cleanTranscript)
+            if (!parsed.isValidAmount || parsed.amountToman <= 0L) {
+                onInvalidAmount(parsed)
+                showToast("مبلغ در عبارت صوتی تشخیص داده نشد؛ لطفاً مبلغ را همراه با دسته بیان کنید.")
+                return@launch
+            }
+            val record = repository.recordVoiceParsedExpenseToDatabase(
+                parsed = parsed,
+                yearMonthJalali = yearMonthJalali
+            )
+            onSaved(record)
+            val formattedAmount = PersianCurrencyEngine.formatAmount(
+                amountToman = parsed.amountToman,
+                unit = repository.preferencesState.value.currencyUnit
+            )
+            val actionVerb = if (record.wasNewCategoryCreated) "ایجاد و ثبت شد" else "به بودجه اضافه شد"
+            showToast("هزینه صوتی $formattedAmount در دسته «${record.updatedCategory.name}» $actionVerb.")
+        }
+    }
+
     // Custom Savings Goals CRUD
     fun saveSavingsGoal(
         id: Long,

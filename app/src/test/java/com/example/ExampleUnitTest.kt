@@ -1008,30 +1008,28 @@ class ExampleUnitTest {
             com.example.data.CounterpartyEntity(
                 id = 1L,
                 name = "بانک مهر ایران",
-                category = com.example.data.FinancialCategory.BANK_LOAN.name
+                category = com.example.data.EntityCategory.BANK.name
             )
         )
         val obligations = listOf(
             com.example.data.ObligationEntity(
                 id = 10L,
                 counterpartyId = 1L,
-                category = com.example.data.FinancialCategory.BANK_LOAN.name,
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
                 title = "وام قرض‌الحسنه بانک مهر",
                 principalAmountToman = 30_000_000L,
-                totalPayableToman = 30_000_000L,
                 installmentCount = 3,
-                startDateJalali = "1405/07/10"
+                firstDueDateJalali = "1405/07/10"
             ),
             // Receivables must be excluded from active debts
             com.example.data.ObligationEntity(
                 id = 11L,
                 counterpartyId = 1L,
-                category = com.example.data.FinancialCategory.RECEIVABLE_FROM_OTHERS.name,
+                category = com.example.data.ObligationCategory.PERSONAL_RECEIVABLE.name,
                 title = "طلب شخصی",
                 principalAmountToman = 5_000_000L,
-                totalPayableToman = 5_000_000L,
                 installmentCount = 1,
-                startDateJalali = "1405/08/10"
+                firstDueDateJalali = "1405/08/10"
             )
         )
         val installments = listOf(
@@ -1148,4 +1146,105 @@ class ExampleUnitTest {
         assertTrue(caption.contains(payload.monthTitleFa))
         assertTrue(caption.contains("۵۰٪"))
     }
+
+    @Test
+    fun verifyVoiceExpenseAiParserEngineBilingualAndCategories() = kotlinx.coroutines.runBlocking {
+        val repo: com.example.domain.VoiceExpenseAiRepository =
+            com.example.domain.PlaceholderVoiceExpenseAiRepository()
+
+        // 1. English prompt example: "Spent 500k on food"
+        val resEnFood = repo.parseSpokenExpense("Spent 500k on food")
+        assertTrue(resEnFood.isValidAmount)
+        assertEquals(500_000L, resEnFood.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, resEnFood.categoryIconKey)
+        assertTrue(resEnFood.isPlaceholderAiResponse)
+        assertTrue(resEnFood.firebaseRequiredNoticeFa.contains("Firebase"))
+
+        // 2. Persian equivalent: "۵۰۰ هزار تومان برای خوراک خرج کردم"
+        val resFaFood = repo.parseSpokenExpense("۵۰۰ هزار تومان برای خوراک خرج کردم")
+        assertTrue(resFaFood.isValidAmount)
+        assertEquals(500_000L, resFaFood.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, resFaFood.categoryIconKey)
+
+        // 3. Transport: "۲۵۰ هزار تومن کرایه اسنپ و تاکسی"
+        val resTransport = repo.parseSpokenExpense("۲۵۰ هزار تومن کرایه اسنپ و تاکسی")
+        assertEquals(250_000L, resTransport.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.TRANSPORT, resTransport.categoryIconKey)
+
+        // 4. Million decimal: "Spent 1.2m on shopping and clothes"
+        val resShopping = repo.parseSpokenExpense("Spent 1.2m on shopping and clothes")
+        assertEquals(1_200_000L, resShopping.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.SHOPPING, resShopping.categoryIconKey)
+
+        // 5. Explicit Rial conversion to Toman: "۶ میلیون ریال داروخانه و دکتر" -> 600,000 Toman
+        val resHealthRial = repo.parseSpokenExpense("۶ میلیون ریال داروخانه و دکتر")
+        assertEquals(600_000L, resHealthRial.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.HEALTH, resHealthRial.categoryIconKey)
+
+        // 6. Spoken Persian word numbers: "پانصد هزار تومان قبض برق"
+        val resWordNum = repo.parseSpokenExpense("پانصد هزار تومان قبض برق")
+        assertEquals(500_000L, resWordNum.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.UTILITIES, resWordNum.categoryIconKey)
+    }
+
+    @Test
+    fun verifyMonthlyBudgetCircularChartEngineModelAndThresholds() {
+        val categories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "مسکن و اجاره",
+                iconKey = com.example.data.BudgetCategoryIconKey.HOUSING.name,
+                colorHex = com.example.data.BudgetCategoryIconKey.HOUSING.colorHex,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 7_500_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                colorHex = com.example.data.BudgetCategoryIconKey.FOOD.colorHex,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 4_500_000L
+            )
+        )
+        val report = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = categories
+        )
+        val model = com.example.ui.components.MonthlyBudgetCircularChartEngine.buildChartModel(report)
+
+        assertTrue(model.hasConfiguredCategories)
+        assertEquals(15_000_000L, model.totalLimitToman)
+        assertEquals(12_000_000L, model.totalSpentToman)
+        assertEquals(3_000_000L, model.remainingBudgetToman)
+        assertEquals(0L, model.overspentToman)
+        assertEquals(80, model.utilizationPercent)
+        assertEquals(0.80f, model.clampedProgressFraction, 0.001f)
+        assertEquals(com.example.domain.BudgetCategoryStatus.WARNING, model.overallStatus)
+        assertEquals(2, model.slices.size)
+
+        // Verify fallback when no categories exist yet
+        val emptyReport = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = emptyList()
+        )
+        val fallbackModel = com.example.ui.components.MonthlyBudgetCircularChartEngine.buildChartModel(
+            report = emptyReport,
+            fallbackMonthlyBudgetLimitToman = 20_000_000L,
+            fallbackSpentToman = 25_000_000L
+        )
+        assertEquals(20_000_000L, fallbackModel.totalLimitToman)
+        assertEquals(25_000_000L, fallbackModel.totalSpentToman)
+        assertEquals(5_000_000L, fallbackModel.overspentToman)
+        assertEquals(125, fallbackModel.utilizationPercent)
+        assertEquals(1.0f, fallbackModel.clampedProgressFraction, 0.001f)
+        assertEquals(0.25f, fallbackModel.overspendFraction, 0.001f)
+        assertEquals(com.example.domain.BudgetCategoryStatus.OVER_BUDGET, fallbackModel.overallStatus)
+    }
 }
+
+

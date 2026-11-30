@@ -184,6 +184,7 @@ fun DashboardScreen(
     ) -> Unit = { _, _, _, _, _, _, _ -> },
     onToggleCalendarEventCompleted: (Long, Boolean) -> Unit = { _, _ -> },
     onDeleteCalendarEvent: (Long) -> Unit = {},
+    onOpenBudgetTracker: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -551,6 +552,33 @@ fun DashboardScreen(
                     onApplyPreset = onApplyDashboardFocusPreset
                 )
             }
+        }
+
+        // =========================================================================
+        // 0.75. CURRENT MONTH SPENDING VS MONTHLY BUDGET LIMIT CIRCULAR PROGRESS CHART
+        // =========================================================================
+        item(key = "dashboard_current_month_circular_budget_chart") {
+            val currentMonthBudgetReport = remember(uiState.budgetCategories) {
+                val todayParsed = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+                com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+                    year = todayParsed.year,
+                    month = todayParsed.month,
+                    categories = uiState.budgetCategories
+                )
+            }
+            val fallbackLimit = remember(uiState.preferences.monthlyIncomeToman, uiState.preferences.livingExpensePercent) {
+                val inc = uiState.preferences.monthlyIncomeToman
+                val pct = uiState.preferences.livingExpensePercent.coerceIn(20, 80)
+                if (inc > 0L) (inc * pct) / 100L else 25_000_000L
+            }
+            com.example.ui.components.MonthlyBudgetCircularProgressChartCard(
+                report = currentMonthBudgetReport,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                fallbackMonthlyBudgetLimitToman = fallbackLimit,
+                fallbackSpentToman = currentMonthDue,
+                onOpenBudgetTracker = onOpenBudgetTracker
+            )
         }
 
         // =========================================================================

@@ -561,6 +561,82 @@ class TarazinoRepository(
         dao.deleteBudgetCategoryById(categoryId)
     }
 
+    /**
+     * Automatically persists an AI-parsed spoken expense into the Room `budget_categories` table
+     * for [yearMonthJalali]. Updates existing matching category spending or creates the category if missing.
+     */
+    suspend fun recordVoiceParsedExpenseToDatabase(
+        parsed: com.example.domain.ParsedVoiceExpenseResult,
+        yearMonthJalali: String
+    ): com.example.domain.VoiceExpenseAutoSavedRecord {
+        val targetMonth = yearMonthJalali.ifBlank {
+            val today = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+            JalaliCalendarEngine.formatMonthPrefix(today.year, today.month)
+        }
+        val allCategories = dao.getAllBudgetCategoriesOnce()
+        val monthCategories = allCategories.filter { it.yearMonthJalali == targetMonth }
+        val matchingExisting = monthCategories.firstOrNull {
+            it.iconKeyEnum == parsed.categoryIconKey
+        } ?: monthCategories.firstOrNull {
+            it.name.contains(parsed.categoryNameFa) || parsed.categoryNameFa.contains(it.name)
+        }
+
+        val todayStr = JalaliCalendarEngine.todayJalali()
+        val voiceNoteLine = "ثبت صوتی ($todayStr): ${parsed.rawTranscript.ifBlank { parsed.expenseTitleFa }}"
+
+        return if (matchingExisting != null) {
+            val previousSpent = matchingExisting.actualSpentToman
+            val updatedSpent = (previousSpent + parsed.amountToman).coerceAtLeast(0L)
+            val mergedNotes = if (matchingExisting.notes.isBlank()) {
+                voiceNoteLine
+            } else {
+                "${matchingExisting.notes}\n$voiceNoteLine".takeLast(320)
+            }
+            val updatedEntity = matchingExisting.copy(
+                actualSpentToman = updatedSpent,
+                notes = mergedNotes
+            )
+            dao.updateBudgetCategory(updatedEntity)
+            com.example.domain.VoiceExpenseAutoSavedRecord(
+                parsed = parsed,
+                updatedCategory = updatedEntity,
+                wasNewCategoryCreated = false,
+                previousSpentToman = previousSpent
+            )
+        } else {
+            val defaultLimit = when (parsed.categoryIconKey) {
+                BudgetCategoryIconKey.HOUSING -> 18_000_000L
+                BudgetCategoryIconKey.FOOD -> 10_000_000L
+                BudgetCategoryIconKey.TRANSPORT -> 4_000_000L
+                BudgetCategoryIconKey.UTILITIES -> 2_500_000L
+                BudgetCategoryIconKey.HEALTH -> 4_000_000L
+                BudgetCategoryIconKey.SHOPPING -> 6_000_000L
+                BudgetCategoryIconKey.ENTERTAINMENT -> 3_500_000L
+                BudgetCategoryIconKey.EDUCATION -> 4_000_000L
+                BudgetCategoryIconKey.OTHER -> 4_000_000L
+            }.coerceAtLeast(parsed.amountToman * 2L)
+
+            val newCategory = BudgetCategoryEntity(
+                name = parsed.categoryIconKey.defaultNameFa,
+                iconKey = parsed.categoryIconKey.name,
+                colorHex = parsed.categoryIconKey.colorHex,
+                yearMonthJalali = targetMonth,
+                monthlyLimitToman = defaultLimit,
+                actualSpentToman = parsed.amountToman.coerceAtLeast(0L),
+                notes = voiceNoteLine,
+                createdAtJalali = todayStr
+            )
+            val insertedId = dao.insertBudgetCategory(newCategory)
+            val persistedEntity = newCategory.copy(id = insertedId)
+            com.example.domain.VoiceExpenseAutoSavedRecord(
+                parsed = parsed,
+                updatedCategory = persistedEntity,
+                wasNewCategoryCreated = true,
+                previousSpentToman = 0L
+            )
+        }
+    }
+
     // Custom Savings Goals CRUD
     suspend fun saveSavingsGoal(goal: SavingsGoalEntity): Long {
         val sanitized = goal.copy(

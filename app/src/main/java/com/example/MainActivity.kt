@@ -829,6 +829,9 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteCalendarEvent = { eventId ->
                                         viewModel.deleteCalendarEvent(eventId)
+                                    },
+                                    onOpenBudgetTracker = {
+                                        viewModel.openBudgetTrackerScreen()
                                     }
                                 )
 
@@ -1166,6 +1169,14 @@ fun TarazinoAppRoot(
                     },
                     onDeleteSavingsGoal = { goalId ->
                         viewModel.deleteSavingsGoal(goalId)
+                    },
+                    onParseAndAutoSaveVoiceExpense = { transcript, yearMonth, onSaved, onInvalid ->
+                        viewModel.parseAndSaveVoiceExpense(
+                            transcript = transcript,
+                            yearMonthJalali = yearMonth,
+                            onSaved = onSaved,
+                            onInvalidAmount = onInvalid
+                        )
                     },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
                 )
