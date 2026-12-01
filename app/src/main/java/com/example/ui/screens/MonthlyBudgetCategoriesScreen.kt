@@ -393,6 +393,22 @@ fun MonthlyBudgetCategoriesScreen(
                         )
                     }
 
+                    // 2.28. AI-Driven Remaining-Month Budget Forecasting Tool (Historical Patterns + Gemini AI)
+                    item(
+                        key = "budget_ai_remaining_month_forecast_card",
+                        contentType = "budget_ai_remaining_month_forecast"
+                    ) {
+                        com.example.ui.components.AiRemainingMonthBudgetForecastCard(
+                            budgetCategories = categories,
+                            recurringBills = recurringBills,
+                            monthlyIncomeToman = monthlyIncomeToman,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            targetYear = activeYear,
+                            targetMonth = activeMonth
+                        )
+                    }
+
                     // 2.3. Automated 50% / 80% / 100% Monthly Spending Limit Notification System Card
                     item(
                         key = "budget_50_80_100_alert_notification_card",

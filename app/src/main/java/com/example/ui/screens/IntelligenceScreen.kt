@@ -573,6 +573,26 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 1A2.3. AI-DRIVEN REMAINING-MONTH BUDGET FORECASTING TOOL
+        // =========================================================================
+        item(key = "intel_ai_remaining_month_budget_forecast_card", contentType = "intel_chart_card") {
+            com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
+                com.example.ui.components.AiRemainingMonthBudgetForecastCard(
+                    budgetCategories = uiState.budgetCategories,
+                    recurringBills = uiState.recurringBills,
+                    historicalMilestoneExpenses = uiState.monthlyMilestoneExpenses,
+                    installments = uiState.installments,
+                    obligations = uiState.obligations,
+                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                    livingExpensePercent = uiState.preferences.livingExpensePercent,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onlineInputs = uiState.preferences.onlineInputs
+                )
+            }
+        }
+
+        // =========================================================================
         // 1A2.5. RECURRING MONTHLY BILLS (RENT, SUBSCRIPTIONS, FIXED UTILITIES)
         //        WITH AUTOMATIC SUBTRACTION FROM PROJECTED MONTHLY BUDGET
         // =========================================================================

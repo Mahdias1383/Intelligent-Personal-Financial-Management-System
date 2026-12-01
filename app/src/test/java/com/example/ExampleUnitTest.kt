@@ -1927,6 +1927,124 @@ class ExampleUnitTest {
         assertEquals(17_000_000L, variableOnly.totalMonthlySpendingToman)
         assertEquals(8_000_000L, variableOnly.topExpenseDriver?.totalSpentToman)
     }
+
+    @Test
+    fun verifyAiRemainingMonthBudgetForecastEngineAnalyzesHistoricalPatternsAndRemainingDays() {
+        val historicalAndCurrentCategories = listOf(
+            // Historical Month 1405/06 (Spent 15M)
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/06",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 9_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L,
+                name = "حمل‌ونقل",
+                iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/06",
+                monthlyLimitToman = 8_000_000L,
+                actualSpentToman = 6_000_000L
+            ),
+            // Historical Month 1405/07 (Spent 16M)
+            com.example.data.BudgetCategoryEntity(
+                id = 3L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/07",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 9_500_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 4L,
+                name = "حمل‌ونقل",
+                iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/07",
+                monthlyLimitToman = 8_000_000L,
+                actualSpentToman = 6_500_000L
+            ),
+            // Current Month 1405/08 at Day 10 of 30 (Safe trajectory: spent 4.5M out of 20M limit in 10 days)
+            com.example.data.BudgetCategoryEntity(
+                id = 5L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 12_000_000L,
+                actualSpentToman = 3_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 6L,
+                name = "حمل‌ونقل",
+                iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 8_000_000L,
+                actualSpentToman = 1_500_000L
+            )
+        )
+
+        // 1. Safe within-budget scenario on 1405/08/10 (10 elapsed days, 20 remaining days)
+        val safeForecast = com.example.domain.AiRemainingMonthBudgetForecastEngine.analyzeRemainingMonthForecast(
+            budgetCategories = historicalAndCurrentCategories,
+            todayJalali = "1405/08/10"
+        )
+        assertEquals(10, safeForecast.elapsedDays)
+        assertEquals(20, safeForecast.remainingDays)
+        assertEquals(30, safeForecast.totalDaysInMonth)
+        assertEquals(20_000_000L, safeForecast.monthlyBudgetLimitToman)
+        assertEquals(4_500_000L, safeForecast.totalSpentSoFarToman)
+        assertEquals(15_500_000L, safeForecast.remainingBudgetForRestOfMonthToman)
+        assertEquals(2, safeForecast.historicalMonthsAnalyzedCount)
+        assertTrue(safeForecast.willStayWithinBudget)
+        assertEquals(
+            com.example.domain.RemainingMonthForecastVerdict.STAY_WITHIN_BUDGET,
+            safeForecast.verdict
+        )
+        assertTrue(safeForecast.projectedVarianceToman > 0L)
+        assertEquals(30, safeForecast.dailyTrajectoryPoints.size)
+
+        // 2. Overspending scenario on 1405/08/10 (spent 12M out of 15M limit in first 10 days)
+        val overspendCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 10L,
+                name = "تفریح و خرید",
+                iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/07",
+                monthlyLimitToman = 15_000_000L,
+                actualSpentToman = 18_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 11L,
+                name = "تفریح و خرید",
+                iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 15_000_000L,
+                actualSpentToman = 12_000_000L
+            )
+        )
+        val overspendForecast = com.example.domain.AiRemainingMonthBudgetForecastEngine.analyzeRemainingMonthForecast(
+            budgetCategories = overspendCategories,
+            todayJalali = "1405/08/10"
+        )
+        assertTrue(!overspendForecast.willStayWithinBudget)
+        assertEquals(
+            com.example.domain.RemainingMonthForecastVerdict.PROJECTED_OVERSPEND,
+            overspendForecast.verdict
+        )
+        assertTrue(overspendForecast.projectedEndOfMonthTotalSpendToman > overspendForecast.monthlyBudgetLimitToman)
+        assertTrue(overspendForecast.projectedVarianceToman < 0L)
+        assertTrue(overspendForecast.requiredDailyReductionToman > 0L)
+        assertTrue(overspendForecast.estimatedExhaustionDayOfMonth != null)
+
+        // 3. Gemini prompt includes historical metrics and remaining-days context
+        val geminiPrompt = com.example.domain.AiRemainingMonthBudgetForecastEngine.buildGeminiPrompt(
+            report = overspendForecast,
+            currencyUnit = com.example.core.CurrencyUnit.TOMAN
+        )
+        assertTrue(geminiPrompt.contains("1405/08/10"))
+        assertTrue(geminiPrompt.contains("تفریح و خرید"))
+    }
 }
 
 

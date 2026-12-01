@@ -1935,6 +1935,22 @@ fun DashboardScreen(
                                         }
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                com.example.ui.components.AiRemainingMonthBudgetForecastCard(
+                                    budgetCategories = uiState.budgetCategories,
+                                    recurringBills = uiState.recurringBills,
+                                    historicalMilestoneExpenses = uiState.monthlyMilestoneExpenses,
+                                    installments = uiState.installments,
+                                    obligations = uiState.obligations,
+                                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                                    livingExpensePercent = uiState.preferences.livingExpensePercent,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onlineInputs = uiState.preferences.onlineInputs,
+                                    onOpenBudgetTracker = onOpenBudgetTracker
+                                )
                             }
                         }
                     }
