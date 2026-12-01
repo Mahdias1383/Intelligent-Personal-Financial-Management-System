@@ -1001,15 +1001,27 @@ fun TarazinoAppRoot(
                                         viewModel.exportRtlExcel(context, payload)
                                     },
                                     onDirectExportCsv = {
-                                        val payload = ReportExportEngine.buildReportPayload(
-                                            reportTitleFa = "گزارش جامع وضعیت اقساط و تعهدات مالی",
-                                            subtitleFa = "خروجی CSV جهانی ترازینو",
+                                        val auditPayload = com.example.export.HistoricalTransactionCsvExportEngine.buildHistoricalAuditPayload(
                                             obligations = uiState.obligations,
                                             installments = uiState.installments,
+                                            subRecords = uiState.subRecords,
                                             counterparties = uiState.counterparties,
+                                            budgetCategories = uiState.budgetCategories,
+                                            recurringBills = uiState.recurringBills,
+                                            savingsGoals = uiState.savingsGoals,
+                                            events = uiState.events,
                                             currencyUnit = uiState.preferences.currencyUnit
                                         )
-                                        viewModel.exportUtf8Csv(context, payload)
+                                        com.example.export.HistoricalTransactionCsvExportEngine.exportAndShareAuditCsv(
+                                            context = context,
+                                            payload = auditPayload,
+                                            useEnglishDigitsForNumbers = true
+                                        )
+                                        viewModel.showToast(
+                                            "فایل CSV حسابرسی تاریخچه تراکنش‌ها (${
+                                                com.example.core.PersianCurrencyEngine.toPersianDigits(auditPayload.rows.size.toString())
+                                            } رکورد) صادر شد."
+                                        )
                                     },
                                     onSetThemeMode = { viewModel.setThemeMode(it) },
                                     onSetCurrencyUnit = { viewModel.setCurrencyUnit(it) },

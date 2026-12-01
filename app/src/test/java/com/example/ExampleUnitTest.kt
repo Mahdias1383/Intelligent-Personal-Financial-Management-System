@@ -1563,7 +1563,133 @@ class ExampleUnitTest {
         assertEquals(350_000L, item.requiredDailyAfterAvailableFundsToman)
         assertEquals(10_500_000L, item.requiredMonthlyAfterAvailableFundsToman)
     }
+
+    @Test
+    fun verifyHistoricalTransactionCsvAuditExportEngine() {
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(
+                id = 1L,
+                name = "بانک ملت",
+                category = com.example.data.EntityCategory.BANK.name
+            )
+        )
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                title = "وام مسکن",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 100_000_000L,
+                installmentCount = 12,
+                firstDueDateJalali = "1405/08/10"
+            )
+        )
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 100L,
+                obligationId = 10L,
+                installmentNumber = 1,
+                title = "قسط ۱, وام مسکن", // includes comma to verify RFC-4180 CSV escaping
+                dueDateJalali = "1405/08/10",
+                paidDateJalali = "1405/08/09",
+                amountToman = 8_500_000L,
+                paidAmountToman = 8_500_000L,
+                status = com.example.data.InstallmentStatus.PAID.name,
+                trackingCode = "TRK-991"
+            )
+        )
+        val subRecords = listOf(
+            com.example.data.LedgerSubRecordEntity(
+                id = 200L,
+                obligationId = 10L,
+                title = "پرداخت علی‌الحساب",
+                dateJalali = "1405/08/12",
+                amountToman = 2_000_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name,
+                receiptCode = "RCP-77"
+            )
+        )
+        val budgetCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 300L,
+                name = "خوراک و خانه",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 6_400_000L
+            )
+        )
+        val recurringBills = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 400L,
+                title = "اشتراک اینترنت فیبر نوری",
+                category = com.example.data.RecurringBillCategory.UTILITIES_INTERNET.name,
+                amountToman = 600_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 5,
+                lastPaidYearMonthJalali = "1405/08"
+            )
+        )
+        val savingsGoals = listOf(
+            com.example.data.SavingsGoalEntity(
+                id = 500L,
+                title = "صندوق اضطراری",
+                category = com.example.data.SavingsGoalCategory.EMERGENCY_FUND.name,
+                targetAmountToman = 50_000_000L,
+                savedAmountToman = 20_000_000L,
+                targetDateJalali = "1405/12/29"
+            )
+        )
+        val events = listOf(
+            com.example.data.EventEntity(
+                id = 600L,
+                title = "چک صیادی اجاره",
+                eventType = com.example.data.EventType.CHECK_MATURITY.name,
+                dateJalali = "1405/08/25",
+                amountToman = 15_000_000L,
+                isCompleted = false
+            )
+        )
+
+        val auditPayload = com.example.export.HistoricalTransactionCsvExportEngine.buildHistoricalAuditPayload(
+            obligations = obligations,
+            installments = installments,
+            subRecords = subRecords,
+            counterparties = counterparties,
+            budgetCategories = budgetCategories,
+            recurringBills = recurringBills,
+            savingsGoals = savingsGoals,
+            events = events,
+            scopeFilter = com.example.export.HistoricalAuditScopeFilter.ALL_TRANSACTIONS,
+            todayJalali = "1405/08/15"
+        )
+
+        // All 6 historical sources must be represented
+        assertEquals(6, auditPayload.rows.size)
+        assertEquals(86_100_000L, auditPayload.totalGrossAmountToman)
+        assertEquals(37_500_000L, auditPayload.totalSettledAmountToman)
+
+        val csvText = com.example.export.HistoricalTransactionCsvExportEngine.generateAuditCsvString(
+            payload = auditPayload,
+            useEnglishDigitsForNumbers = true,
+            includeSummaryFooter = true
+        )
+
+        // Must start with UTF-8 BOM for spreadsheet compatibility
+        assertTrue(csvText.startsWith("\uFEFF"))
+        // Comma inside installment title must be quoted per RFC-4180
+        assertTrue(csvText.contains("\"قسط ۱, وام مسکن\""))
+        // Must contain all audit transaction IDs and summary row
+        assertTrue(csvText.contains("INST-100"))
+        assertTrue(csvText.contains("LEDGER-200"))
+        assertTrue(csvText.contains("BUDGET-300"))
+        assertTrue(csvText.contains("BILL-400"))
+        assertTrue(csvText.contains("GOAL-500"))
+        assertTrue(csvText.contains("EVENT-600"))
+        assertTrue(csvText.contains("AUDIT_SUMMARY"))
+    }
 }
+
 
 
 

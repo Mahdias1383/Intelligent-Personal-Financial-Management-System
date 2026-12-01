@@ -305,8 +305,17 @@ fun ReportsAndSettingsScreen(
         // SECTION 0: A4 PDF & RTL EXCEL EXPORT STUDIO
         // =========================================================================
         if (activeSectionIndex == 0) {
-            item(key = "reports_monthly_financial_pdf_card", contentType = "report_card") {
+            item(key = "reports_historical_transaction_csv_audit_card", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
+                    com.example.ui.components.HistoricalTransactionCsvAuditCard(
+                        uiState = uiState,
+                        onShowToast = onShowToast
+                    )
+                }
+            }
+
+            item(key = "reports_monthly_financial_pdf_card", contentType = "report_card") {
+                com.example.ui.components.TarazinoStaggeredReveal(index = 1) {
                     MonthlyFinancialPdfReportCard(
                         uiState = uiState,
                         onSharePdfReport = onShareMonthlyFinancialPdf,
@@ -2103,6 +2112,13 @@ fun ReportsAndSettingsScreen(
         // SECTION 2: OFFLINE DATA MANAGEMENT, RESET & JSON BACKUP
         // =========================================================================
         if (activeSectionIndex == 2) {
+            item(key = "data_historical_csv_audit_card", contentType = "data_card") {
+                com.example.ui.components.HistoricalTransactionCsvAuditCard(
+                    uiState = uiState,
+                    onShowToast = onShowToast
+                )
+            }
+
             item(key = "data_backup_and_reset_card", contentType = "data_card") {
                 val sampleDataAllowed = com.example.data.TarazinoDatabase.shouldSeedSampleData()
                 TarazinoGlassCard {
