@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contactless
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.FlipCameraAndroid
@@ -203,6 +204,7 @@ fun DashboardScreen(
     onOpenLoanCalculator: () -> Unit = {},
     onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
+    onOpenCurrencyConverter: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -1355,6 +1357,79 @@ fun DashboardScreen(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "محاسبه کل سود پرداختی، مبلغ قسط و جدول زمان‌بندی ماهانه شمسی بر اساس اصل، نرخ سود و مدت",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.60f),
+                                                ext.positive.copy(alpha = 0.45f)
+                                            )
+                                        )
+                                    ),
+                                    shadowElevation = if (ext.isDark) 0.dp else 4.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .tarazinoPressScale(scaleDown = 0.98f) { onOpenCurrencyConverter() }
+                                        .testTag("dashboard_open_currency_converter_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        MaterialTheme.colorScheme.secondary.copy(alpha = if (ext.isDark) 0.16f else 0.09f),
+                                                        ext.positive.copy(alpha = if (ext.isDark) 0.12f else 0.06f)
+                                                    )
+                                                )
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        TarazinoIconBadge(
+                                            icon = Icons.Default.CurrencyExchange,
+                                            accentColor = MaterialTheme.colorScheme.secondary,
+                                            size = 44.dp,
+                                            iconSize = 22.dp,
+                                            cornerRadius = 14.dp
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "مبدل ارز و ثبت تراکنش ارزی",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (uiState.recordedForeignTransactions.isNotEmpty()) {
+                                                    TarazinoStatusPill(
+                                                        text = "${PersianCurrencyEngine.toPersianDigits(uiState.recordedForeignTransactions.size.toString())} تراکنش",
+                                                        accentColor = MaterialTheme.colorScheme.secondary
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "ثبت هزینه، بدهی یا دریافتی با دلار، یورو، درهم، پوند و طلا با تبدیل خودکار به تومان بر اساس نرخ دستی",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,

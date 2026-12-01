@@ -138,6 +138,10 @@ data class TarazinoUiState(
     val isLoanCalculatorOpen: Boolean = false,
     val isBudgetTrackerOpen: Boolean = false,
     val isDebtStrategyCalculatorOpen: Boolean = false,
+    val isCurrencyConverterOpen: Boolean = false,
+    val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long> =
+        com.example.domain.OfflineCurrencyDebtConverterEngine.defaultManualRatesMap(),
+    val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord> = emptyList(),
     val isCloudSyncRunning: Boolean = false,
     val dailySpendingSnapshot: SpendingAndDebtSnapshot? = null,
     val dailyAiTipState: DailyAiTipUiState = DailyAiTipUiState.Idle,
@@ -169,6 +173,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _isLoanCalculatorOpen = MutableStateFlow(false)
     private val _isBudgetTrackerOpen = MutableStateFlow(false)
     private val _isDebtStrategyCalculatorOpen = MutableStateFlow(false)
+    private val _isCurrencyConverterOpen = MutableStateFlow(false)
     private val _isCloudSyncRunning = MutableStateFlow(false)
     private val _dailyAiTipState = MutableStateFlow<DailyAiTipUiState>(DailyAiTipUiState.Idle)
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -323,6 +328,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isLoanCalculatorOpen: Boolean,
         val isBudgetTrackerOpen: Boolean,
         val isDebtStrategyCalculatorOpen: Boolean,
+        val isCurrencyConverterOpen: Boolean,
+        val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long>,
+        val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord>,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
@@ -342,9 +350,18 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isLoanCalculatorOpen: Boolean,
         val isBudgetTrackerOpen: Boolean,
         val isDebtStrategyCalculatorOpen: Boolean,
+        val isCurrencyConverterOpen: Boolean,
+        val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long>,
+        val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord>,
         val isCloudSyncRunning: Boolean,
         val dailyAiTipState: DailyAiTipUiState
     )
+
+    private val fxToolOverlayFlow = combine(
+        _isCurrencyConverterOpen,
+        repository.manualFxRatesState,
+        repository.foreignTransactionsState
+    ) { isOpen, rates, txs -> Triple(isOpen, rates, txs) }
 
     private val uiOverlayFlow = combine(
         combine(_activeTab, _treeDrill, _wizardPreset) { t, d, w -> Triple(t, d, w) },
@@ -354,15 +371,18 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         combine(
             _isConnectivityPrivacyOpen,
             combine(_isLoanCalculatorOpen, _isDebtStrategyCalculatorOpen) { loan, debt -> loan to debt },
-            _isBudgetTrackerOpen,
+            combine(_isBudgetTrackerOpen, fxToolOverlayFlow) { budgetOpen, fxTriple -> budgetOpen to fxTriple },
             _isCloudSyncRunning,
             _dailyAiTipState
-        ) { connOpen, calcPair, budgetOpen, syncBusy, aiTip ->
+        ) { connOpen, calcPair, budgetAndFx, syncBusy, aiTip ->
             OverlayFlagsGroup(
                 isConnectivityPrivacyOpen = connOpen,
                 isLoanCalculatorOpen = calcPair.first,
-                isBudgetTrackerOpen = budgetOpen,
+                isBudgetTrackerOpen = budgetAndFx.first,
                 isDebtStrategyCalculatorOpen = calcPair.second,
+                isCurrencyConverterOpen = budgetAndFx.second.first,
+                manualFxRates = budgetAndFx.second.second,
+                recordedForeignTransactions = budgetAndFx.second.third,
                 isCloudSyncRunning = syncBusy,
                 dailyAiTipState = aiTip
             )
@@ -385,6 +405,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isLoanCalculatorOpen = g5.isLoanCalculatorOpen,
             isBudgetTrackerOpen = g5.isBudgetTrackerOpen,
             isDebtStrategyCalculatorOpen = g5.isDebtStrategyCalculatorOpen,
+            isCurrencyConverterOpen = g5.isCurrencyConverterOpen,
+            manualFxRates = g5.manualFxRates,
+            recordedForeignTransactions = g5.recordedForeignTransactions,
             isCloudSyncRunning = g5.isCloudSyncRunning,
             dailyAiTipState = g5.dailyAiTipState
         )
@@ -570,6 +593,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isLoanCalculatorOpen = over.isLoanCalculatorOpen,
             isBudgetTrackerOpen = over.isBudgetTrackerOpen,
             isDebtStrategyCalculatorOpen = over.isDebtStrategyCalculatorOpen,
+            isCurrencyConverterOpen = over.isCurrencyConverterOpen,
+            manualFxRates = over.manualFxRates,
+            recordedForeignTransactions = over.recordedForeignTransactions,
             isCloudSyncRunning = over.isCloudSyncRunning,
             dailySpendingSnapshot = analytics.spendingSnapshot,
             dailyAiTipState = over.dailyAiTipState,
@@ -1680,6 +1706,68 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     fun closeDebtStrategyCalculatorScreen() {
         _isDebtStrategyCalculatorOpen.value = false
+    }
+
+    fun openCurrencyConverterScreen() {
+        _isCurrencyConverterOpen.value = true
+    }
+
+    fun closeCurrencyConverterScreen() {
+        _isCurrencyConverterOpen.value = false
+    }
+
+    fun updateManualExchangeRate(currency: com.example.domain.ForeignDebtCurrency, rateToman: Long) {
+        repository.updateManualExchangeRate(currency, rateToman)
+    }
+
+    fun resetManualExchangeRate(currency: com.example.domain.ForeignDebtCurrency) {
+        repository.resetManualExchangeRate(currency)
+        showToast("نرخ دستی ${currency.shortLabelFa} به نرخ پایه بازگردانده شد.")
+    }
+
+    fun recordForeignCurrencyTransaction(
+        title: String,
+        currency: com.example.domain.ForeignDebtCurrency,
+        foreignAmount: Double,
+        manualRateToman: Long,
+        kind: com.example.domain.ForeignTransactionKind,
+        budgetCategoryIconKey: BudgetCategoryIconKey = BudgetCategoryIconKey.OTHER,
+        dateJalali: String = JalaliCalendarEngine.todayJalali(),
+        note: String = ""
+    ) {
+        if (foreignAmount <= 0.0 || manualRateToman <= 0L) return
+        viewModelScope.launch {
+            val saved = repository.recordForeignCurrencyTransaction(
+                title = title,
+                currency = currency,
+                foreignAmount = foreignAmount,
+                manualRateToman = manualRateToman,
+                kind = kind,
+                budgetCategoryIconKey = budgetCategoryIconKey,
+                dateJalali = dateJalali,
+                note = note
+            )
+            if (saved != null) {
+                if (saved.kind == com.example.domain.ForeignTransactionKind.EXPENSE) {
+                    evaluateAndTriggerBudgetMilestoneAlerts(saved.dateJalali.take(7))
+                }
+                val unit = uiState.value.preferences.currencyUnit
+                val foreignFa = com.example.domain.OfflineCurrencyDebtConverterEngine.formatForeignAmount(
+                    saved.foreignAmount,
+                    saved.currency
+                )
+                val localFa = PersianCurrencyEngine.formatAmount(saved.convertedAmountToman, unit)
+                _celebrationMessage.value =
+                    "تراکنش «${saved.titleFa}» ($foreignFa) با تبدیل خودکار به $localFa ثبت شد!"
+            }
+        }
+    }
+
+    fun deleteRecordedForeignTransaction(recordId: Long) {
+        viewModelScope.launch {
+            repository.deleteRecordedForeignTransaction(recordId)
+            showToast("تراکنش ارزی حذف شد.")
+        }
     }
 
     private suspend fun evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali: String? = null) {

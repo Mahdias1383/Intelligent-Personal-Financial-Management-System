@@ -162,6 +162,7 @@ fun IntelligenceScreen(
     onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     onOpenLoanCalculator: (() -> Unit)? = null,
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
+    onOpenCurrencyConverter: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -1307,7 +1308,8 @@ fun IntelligenceScreen(
             OfflineCurrencyDebtConverterSection(
                 currencyUnit = unit,
                 privacyMasked = masked,
-                domesticRemainingDebtToman = uiState.totalDebtRemainingToman
+                domesticRemainingDebtToman = uiState.totalDebtRemainingToman,
+                onOpenForeignTransactionRecorder = onOpenCurrencyConverter
             )
         }
     }

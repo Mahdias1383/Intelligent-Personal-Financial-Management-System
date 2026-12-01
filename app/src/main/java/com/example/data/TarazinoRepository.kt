@@ -6,7 +6,12 @@ import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.domain.DebtPayoffProgressTrackerEngine
+import com.example.domain.ForeignCurrencyTransactionEngine
+import com.example.domain.ForeignDebtCurrency
+import com.example.domain.ForeignTransactionKind
+import com.example.domain.OfflineCurrencyDebtConverterEngine
 import com.example.domain.PartialPaymentAllocationPlan
+import com.example.domain.RecordedForeignTransactionRecord
 import com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider
 import com.example.widget.TarazinoQuickLogWidgetProvider
 import kotlinx.coroutines.flow.Flow
@@ -87,6 +92,39 @@ class TarazinoRepository(
     val budgetCategoriesFlow: Flow<List<BudgetCategoryEntity>> = dao.observeAllBudgetCategories()
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
     val recurringBillsFlow: Flow<List<RecurringBillEntity>> = dao.observeAllRecurringBills()
+
+    private val _manualFxRatesState = MutableStateFlow(
+        OfflineCurrencyDebtConverterEngine.deserializeRatesFromJson(
+            prefs.getString("offline_manual_fx_rates_json_v1", null)
+        )
+    )
+    val manualFxRatesState: StateFlow<Map<ForeignDebtCurrency, Long>> = _manualFxRatesState.asStateFlow()
+
+    private val _foreignTransactionsState = MutableStateFlow(
+        ForeignCurrencyTransactionEngine.deserializeTransactions(
+            prefs.getString("recorded_foreign_transactions_v1", null)
+        )
+    )
+    val foreignTransactionsState: StateFlow<List<RecordedForeignTransactionRecord>> =
+        _foreignTransactionsState.asStateFlow()
+
+    fun updateManualExchangeRate(currency: ForeignDebtCurrency, rateToman: Long) {
+        val safeRate = rateToman.coerceAtLeast(1L)
+        val updated = _manualFxRatesState.value.toMutableMap().apply {
+            put(currency, safeRate)
+        }
+        _manualFxRatesState.value = updated
+        prefs.edit()
+            .putString(
+                "offline_manual_fx_rates_json_v1",
+                OfflineCurrencyDebtConverterEngine.serializeRatesToJson(updated)
+            )
+            .apply()
+    }
+
+    fun resetManualExchangeRate(currency: ForeignDebtCurrency) {
+        updateManualExchangeRate(currency, currency.defaultManualRateToman)
+    }
 
     fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
         return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))
@@ -763,6 +801,146 @@ class TarazinoRepository(
         com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
 
         return "«$cleanTitle» (${PersianCurrencyEngine.formatAmount(safeAmount)}) در دسته «${budgetCategoryIconKey.defaultNameFa}» ثبت شد."
+    }
+
+    /**
+     * Records a transaction entered in a foreign currency, automatically converting it into the
+     * local currency (Toman) using the user's manually set exchange rate, persisting it into Room
+     * (Monthly Budget Categories for expenses + Obligation/Installment ledger), and saving the
+     * auditable foreign-currency record with locked entry rate.
+     */
+    suspend fun recordForeignCurrencyTransaction(
+        title: String,
+        currency: ForeignDebtCurrency,
+        foreignAmount: Double,
+        manualRateToman: Long,
+        kind: ForeignTransactionKind,
+        budgetCategoryIconKey: BudgetCategoryIconKey = BudgetCategoryIconKey.OTHER,
+        dateJalali: String = JalaliCalendarEngine.todayJalali(),
+        note: String = ""
+    ): RecordedForeignTransactionRecord? {
+        val normalizedDate = JalaliCalendarEngine.normalizeJalaliDate(dateJalali.ifBlank { JalaliCalendarEngine.todayJalali() })
+        val conversion = ForeignCurrencyTransactionEngine.convertTransaction(
+            title = title,
+            currency = currency,
+            foreignAmount = foreignAmount,
+            manualRateToman = manualRateToman,
+            kind = kind,
+            note = note,
+            displayUnit = _preferencesState.value.currencyUnit
+        )
+        if (conversion.convertedAmountToman <= 0L) return null
+
+        // Persist the manually set rate so it stays synced across the app
+        updateManualExchangeRate(currency, conversion.manualRateToman)
+
+        // 1. If EXPENSE, update/create current month's local BudgetCategoryEntity spending
+        if (kind == ForeignTransactionKind.EXPENSE) {
+            val allCategories = dao.getAllBudgetCategoriesOnce()
+            val targetCategory = com.example.widget.QuickLogWidgetEngine.buildUpdatedOrNewBudgetCategoryForQuickExpense(
+                existingCategories = allCategories,
+                title = "${conversion.cleanTitle} (${conversion.formattedForeignAmountFa})",
+                amountToman = conversion.convertedAmountToman,
+                selectedIconKey = budgetCategoryIconKey,
+                dateJalali = normalizedDate
+            )
+            saveBudgetCategory(targetCategory)
+        }
+
+        // 2. Persist converted local-currency record into Room ledger for audit/CSV/portfolio sync
+        val fxCounterpartyName = "تراکنش‌های ارزی (مبدل نرخ دستی)"
+        val existingCps = dao.getAllCounterpartiesOnce()
+        val fxCpId = existingCps.firstOrNull { it.name == fxCounterpartyName }?.id ?: saveCounterparty(
+            CounterpartyEntity(
+                name = fxCounterpartyName,
+                category = EntityCategory.INSTITUTION.name,
+                avatarColorHex = currency.accentColorHex,
+                createdAtJalali = normalizedDate
+            )
+        )
+
+        val obligationCategory = when (kind) {
+            ForeignTransactionKind.EXPENSE -> ObligationCategory.PERSONAL_DEBT
+            ForeignTransactionKind.DEBT_LIABILITY -> ObligationCategory.PERSONAL_DEBT
+            ForeignTransactionKind.INCOME_RECEIVABLE -> ObligationCategory.PERSONAL_RECEIVABLE
+        }
+        val isPaidNow = kind == ForeignTransactionKind.EXPENSE
+        val obligation = ObligationEntity(
+            counterpartyId = fxCpId,
+            title = conversion.cleanTitle,
+            category = obligationCategory.name,
+            scheduleMode = ScheduleMode.RUNNING_LEDGER.name,
+            principalAmountToman = conversion.convertedAmountToman,
+            profitOrFeeToman = 0L,
+            downPaymentToman = 0L,
+            installmentCount = 1,
+            paymentInterval = PaymentInterval.MONTHLY.name,
+            firstDueDateJalali = normalizedDate,
+            trustPriority = TrustPriority.NORMAL.name,
+            notes = conversion.auditNoteFa,
+            createdAtJalali = normalizedDate
+        )
+        val installment = InstallmentEntity(
+            obligationId = 0L,
+            installmentNumber = 1,
+            title = "${conversion.cleanTitle} (${conversion.formattedForeignAmountFa})",
+            dueDateJalali = normalizedDate,
+            amountToman = conversion.convertedAmountToman,
+            paidAmountToman = if (isPaidNow) conversion.convertedAmountToman else 0L,
+            status = if (isPaidNow) InstallmentStatus.PAID.name else InstallmentStatus.PENDING.name,
+            paidDateJalali = if (isPaidNow) normalizedDate else "",
+            note = conversion.auditNoteFa
+        )
+        val linkedObligationId = createObligationWithSchedule(
+            obligation = obligation,
+            installments = listOf(installment)
+        )
+
+        // 3. Save structured Foreign Currency Transaction Record for FX log & revaluation tracking
+        val currentList = _foreignTransactionsState.value
+        val nextId = (currentList.maxOfOrNull { it.id } ?: 0L) + 1L
+        val record = RecordedForeignTransactionRecord(
+            id = nextId,
+            titleFa = conversion.cleanTitle,
+            currency = currency,
+            foreignAmount = conversion.foreignAmount,
+            manualRateToman = conversion.manualRateToman,
+            convertedAmountToman = conversion.convertedAmountToman,
+            kind = kind,
+            budgetCategoryIconKey = budgetCategoryIconKey,
+            dateJalali = normalizedDate,
+            note = note.trim(),
+            linkedObligationId = linkedObligationId
+        )
+        val updatedList = listOf(record) + currentList
+        _foreignTransactionsState.value = updatedList
+        prefs.edit()
+            .putString(
+                "recorded_foreign_transactions_v1",
+                ForeignCurrencyTransactionEngine.serializeTransactions(updatedList)
+            )
+            .apply()
+
+        TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+        TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
+        return record
+    }
+
+    suspend fun deleteRecordedForeignTransaction(recordId: Long) {
+        val currentList = _foreignTransactionsState.value
+        val target = currentList.firstOrNull { it.id == recordId }
+        val updatedList = currentList.filterNot { it.id == recordId }
+        _foreignTransactionsState.value = updatedList
+        prefs.edit()
+            .putString(
+                "recorded_foreign_transactions_v1",
+                ForeignCurrencyTransactionEngine.serializeTransactions(updatedList)
+            )
+            .apply()
+        target?.linkedObligationId?.let { obId ->
+            deleteObligation(obId)
+        }
+        TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
     }
 
     // Custom Savings Goals CRUD

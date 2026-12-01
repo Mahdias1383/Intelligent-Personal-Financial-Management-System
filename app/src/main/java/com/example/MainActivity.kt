@@ -856,6 +856,9 @@ fun TarazinoAppRoot(
                                     },
                                     onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
                                         viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
+                                    },
+                                    onOpenCurrencyConverter = {
+                                        viewModel.openCurrencyConverterScreen()
                                     }
                                 )
 
@@ -979,6 +982,9 @@ fun TarazinoAppRoot(
                                     },
                                     onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
                                         viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
+                                    },
+                                    onOpenCurrencyConverter = {
+                                        viewModel.openCurrencyConverterScreen()
                                     }
                                 )
 
@@ -1204,6 +1210,41 @@ fun TarazinoAppRoot(
                     onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
                         viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
                     }
+                )
+            }
+
+            // Foreign Currency Converter & Multi-Currency Transaction Recorder Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isCurrencyConverterOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_CURRENCY_CONVERTER
+            ) {
+                com.example.ui.screens.ForeignCurrencyConverterScreen(
+                    manualRates = uiState.manualFxRates,
+                    recordedTransactions = uiState.recordedForeignTransactions,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onUpdateManualRate = { currency, rate ->
+                        viewModel.updateManualExchangeRate(currency, rate)
+                    },
+                    onResetManualRate = { currency ->
+                        viewModel.resetManualExchangeRate(currency)
+                    },
+                    onRecordForeignTransaction = { title, currency, foreignAmt, rate, kind, catKey, dateJalali, note ->
+                        viewModel.recordForeignCurrencyTransaction(
+                            title = title,
+                            currency = currency,
+                            foreignAmount = foreignAmt,
+                            manualRateToman = rate,
+                            kind = kind,
+                            budgetCategoryIconKey = catKey,
+                            dateJalali = dateJalali,
+                            note = note
+                        )
+                    },
+                    onDeleteRecordedTransaction = { recId ->
+                        viewModel.deleteRecordedForeignTransaction(recId)
+                    },
+                    onBack = { viewModel.closeCurrencyConverterScreen() }
                 )
             }
 

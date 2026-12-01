@@ -73,6 +73,24 @@ enum class ForeignDebtCurrency(
         defaultManualRateToman = 2_150L,
         decimalPlaces = 2,
         accentColorHex = 0xFFC99B68
+    ),
+    GBP(
+        code = "GBP",
+        labelFa = "پوند انگلیس (\u2066GBP\u2069)",
+        shortLabelFa = "پوند",
+        symbol = "£",
+        defaultManualRateToman = 91_000L,
+        decimalPlaces = 2,
+        accentColorHex = 0xFF8B5CF6
+    ),
+    CAD(
+        code = "CAD",
+        labelFa = "دلار کانادا (\u2066CAD\u2069)",
+        shortLabelFa = "دلار کانادا",
+        symbol = "C$",
+        defaultManualRateToman = 52_000L,
+        decimalPlaces = 2,
+        accentColorHex = 0xFFEC4899
     );
 
     companion object {

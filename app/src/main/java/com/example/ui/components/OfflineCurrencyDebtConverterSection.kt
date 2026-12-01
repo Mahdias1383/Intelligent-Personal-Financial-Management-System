@@ -77,6 +77,7 @@ fun OfflineCurrencyDebtConverterSection(
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     domesticRemainingDebtToman: Long = 0L,
+    onOpenForeignTransactionRecorder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -657,11 +658,42 @@ fun OfflineCurrencyDebtConverterSection(
                                 .testTag("toggle_cross_currency_matrix_btn")
                         ) {
                             TarazinoAutoSizeText(
-                                text = if (showCrossMatrix) "بستن جدول برابری" else "برابری ۶ ارز/طلا",
+                                text = if (showCrossMatrix) {
+                                    "بستن جدول برابری"
+                                } else {
+                                    "برابری ${PersianCurrencyEngine.toPersianDigits(ForeignDebtCurrency.entries.size.toString())} ارز/طلا"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 minFontSize = 8.5.sp
+                            )
+                        }
+                    }
+
+                    if (onOpenForeignTransactionRecorder != null) {
+                        Button(
+                            onClick = onOpenForeignTransactionRecorder,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = Color(0xFF1A1407)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("open_foreign_tx_recorder_from_intel_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CurrencyExchange,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "ثبت تراکنش ارزی با تبدیل خودکار به تومان (نرخ دستی)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }

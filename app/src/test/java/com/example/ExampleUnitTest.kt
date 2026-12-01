@@ -2314,6 +2314,91 @@ class ExampleUnitTest {
         assertEquals(11_000_000L, finalSummary.totalPaidDebtToman)
         assertEquals(15_000_000L, finalSummary.totalRemainingDebtToman)
     }
+
+    @Test
+    fun verifyForeignCurrencyTransactionEngineManualRateConversionAndRevaluation() {
+        // 1. Convert 125.50 EUR at manual rate 80,000 Toman/EUR -> 10,040,000 Toman (100,400,000 Rial)
+        val eurConversion = com.example.domain.ForeignCurrencyTransactionEngine.convertTransaction(
+            title = "رزرو هتل اروپا",
+            currency = com.example.domain.ForeignDebtCurrency.EUR,
+            foreignAmount = 125.5,
+            manualRateToman = 80_000L,
+            kind = com.example.domain.ForeignTransactionKind.EXPENSE,
+            note = "پرداخت با کارت بین‌المللی"
+        )
+        assertEquals("رزرو هتل اروپا", eurConversion.cleanTitle)
+        assertEquals(10_040_000L, eurConversion.convertedAmountToman)
+        assertEquals(100_400_000L, eurConversion.convertedAmountRial)
+        assertTrue(eurConversion.auditNoteFa.contains("یورو"))
+        assertTrue(eurConversion.auditNoteFa.contains("پرداخت با کارت بین‌المللی"))
+
+        // 2. Convert 200 GBP at manual rate 91,000 Toman/GBP -> 18,200,000 Toman
+        val gbpConversion = com.example.domain.ForeignCurrencyTransactionEngine.convertTransaction(
+            title = "قرض پوندی",
+            currency = com.example.domain.ForeignDebtCurrency.GBP,
+            foreignAmount = 200.0,
+            manualRateToman = 91_000L,
+            kind = com.example.domain.ForeignTransactionKind.DEBT_LIABILITY
+        )
+        assertEquals(18_200_000L, gbpConversion.convertedAmountToman)
+
+        // 3. Serialize & deserialize recorded foreign transactions round-trip
+        val records = listOf(
+            com.example.domain.RecordedForeignTransactionRecord(
+                id = 1L,
+                titleFa = eurConversion.cleanTitle,
+                currency = com.example.domain.ForeignDebtCurrency.EUR,
+                foreignAmount = 125.5,
+                manualRateToman = 80_000L,
+                convertedAmountToman = eurConversion.convertedAmountToman,
+                kind = com.example.domain.ForeignTransactionKind.EXPENSE,
+                budgetCategoryIconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT,
+                dateJalali = "1405/08/14",
+                note = "سفر کاری",
+                linkedObligationId = 77L
+            ),
+            com.example.domain.RecordedForeignTransactionRecord(
+                id = 2L,
+                titleFa = gbpConversion.cleanTitle,
+                currency = com.example.domain.ForeignDebtCurrency.GBP,
+                foreignAmount = 200.0,
+                manualRateToman = 91_000L,
+                convertedAmountToman = gbpConversion.convertedAmountToman,
+                kind = com.example.domain.ForeignTransactionKind.DEBT_LIABILITY,
+                budgetCategoryIconKey = com.example.data.BudgetCategoryIconKey.OTHER,
+                dateJalali = "1405/08/15",
+                note = "",
+                linkedObligationId = 78L
+            )
+        )
+        val serialized = com.example.domain.ForeignCurrencyTransactionEngine.serializeTransactions(records)
+        val restored = com.example.domain.ForeignCurrencyTransactionEngine.deserializeTransactions(serialized)
+        assertEquals(2, restored.size)
+        assertEquals(125.5, restored[0].foreignAmount, 0.001)
+        assertEquals(80_000L, restored[0].manualRateToman)
+        assertEquals(10_040_000L, restored[0].convertedAmountToman)
+        assertEquals(77L, restored[0].linkedObligationId)
+        assertEquals(com.example.domain.ForeignDebtCurrency.GBP, restored[1].currency)
+
+        // 4. Summarize portfolio and verify revaluation delta when EUR manual rate rises from 80k to 84k (+502,000 Toman)
+        val updatedRates = mapOf(
+            com.example.domain.ForeignDebtCurrency.EUR to 84_000L,
+            com.example.domain.ForeignDebtCurrency.GBP to 91_000L
+        )
+        val summary = com.example.domain.ForeignCurrencyTransactionEngine.summarizeTransactions(
+            records = restored,
+            currentManualRates = updatedRates
+        )
+        assertEquals(2, summary.totalCount)
+        assertEquals(10_040_000L, summary.totalExpensesToman)
+        assertEquals(18_200_000L, summary.totalDebtsToman)
+        assertEquals(0L, summary.totalIncomeToman)
+        assertEquals(28_240_000L, summary.totalRecordedVolumeToman)
+        // Revalued EUR = 125.5 * 84,000 = 10,542,000 (+502,000 delta)
+        assertEquals(28_742_000L, summary.totalRevaluedVolumeToman)
+        assertEquals(502_000L, summary.totalFxDeltaToman)
+        assertEquals(2, summary.breakdownByCurrency.size)
+    }
 }
 
 
