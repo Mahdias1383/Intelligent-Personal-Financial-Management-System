@@ -2045,6 +2045,72 @@ class ExampleUnitTest {
         assertTrue(geminiPrompt.contains("1405/08/10"))
         assertTrue(geminiPrompt.contains("تفریح و خرید"))
     }
+
+    @Test
+    fun verifyHomeScreenQuickAddExpenseButtonEngineAndBudgetCategorySync() {
+        // 1. Category inference from Persian expense titles & presets
+        assertEquals(
+            com.example.data.BudgetCategoryIconKey.FOOD,
+            com.example.widget.QuickLogWidgetEngine.inferBudgetCategoryIconKey("خرید سوپرمارکت و میوه")
+        )
+        assertEquals(
+            com.example.data.BudgetCategoryIconKey.TRANSPORT,
+            com.example.widget.QuickLogWidgetEngine.inferBudgetCategoryIconKey("تاکسی اسنپ و بنزین")
+        )
+        assertEquals(
+            com.example.data.BudgetCategoryIconKey.UTILITIES,
+            com.example.widget.QuickLogWidgetEngine.inferBudgetCategoryIconKey("قبض برق و اینترنت")
+        )
+        assertEquals(
+            com.example.data.BudgetCategoryIconKey.ENTERTAINMENT,
+            com.example.widget.QuickLogWidgetEngine.inferBudgetCategoryIconKey("کافه و رستوران")
+        )
+
+        // 2. Updating an existing current-month budget category when recording a quick expense
+        val existingCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 55L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = 2_400_000L
+            )
+        )
+        val updatedFood = com.example.widget.QuickLogWidgetEngine.buildUpdatedOrNewBudgetCategoryForQuickExpense(
+            existingCategories = existingCategories,
+            title = "خرید روزمره و خواروبار",
+            amountToman = 350_000L,
+            selectedIconKey = com.example.data.BudgetCategoryIconKey.FOOD,
+            dateJalali = "1405/08/14"
+        )
+        assertEquals(55L, updatedFood.id)
+        assertEquals(2_750_000L, updatedFood.actualSpentToman)
+        assertTrue(updatedFood.notes.contains("خرید روزمره و خواروبار"))
+
+        // 3. Auto-creating a new current-month budget category when missing
+        val newTransport = com.example.widget.QuickLogWidgetEngine.buildUpdatedOrNewBudgetCategoryForQuickExpense(
+            existingCategories = existingCategories,
+            title = "تاکسی فرودگاه",
+            amountToman = 250_000L,
+            selectedIconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT,
+            dateJalali = "1405/08/14"
+        )
+        assertEquals(0L, newTransport.id)
+        assertEquals("1405/08", newTransport.yearMonthJalali)
+        assertEquals(250_000L, newTransport.actualSpentToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.TRANSPORT, newTransport.iconKeyEnum)
+
+        // 4. Snapshot includes current month budget spending for the compact quick-add button widget
+        val snapshot = com.example.widget.QuickLogWidgetEngine.buildSnapshot(
+            obligations = emptyList(),
+            installments = emptyList(),
+            todayJalali = "1405/08/14",
+            budgetCategories = listOf(updatedFood)
+        )
+        assertEquals(2_750_000L, snapshot.currentMonthBudgetSpentToman)
+        assertEquals(10_000_000L, snapshot.currentMonthBudgetLimitToman)
+    }
 }
 
 

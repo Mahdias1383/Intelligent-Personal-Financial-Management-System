@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutDisabledMessage="@string/shortcut_quick_add_expense_long_label"
+        android:shortcutId="quick_add_expense_shortcut"
+        android:shortcutLongLabel="@string/shortcut_quick_add_expense_long_label"
+        android:shortcutShortLabel="@string/shortcut_quick_add_expense_short_label">
+        <intent
+            android:action="com.example.widget.ACTION_QUICK_ADD_EXPENSE"
+            android:targetClass="com.example.widget.QuickLogWidgetActivity"
+            android:targetPackage="com.aistudio.tarazino.fntk" />
+    </shortcut>
+</shortcuts>

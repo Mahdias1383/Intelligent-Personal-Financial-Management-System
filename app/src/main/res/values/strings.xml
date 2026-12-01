@@ -24,4 +24,14 @@
     <string name="widget_log_expense_cd">ثبت سریع هزینه جدید</string>
     <string name="widget_log_payment_label">پرداخت بدهی</string>
     <string name="widget_log_payment_cd">ثبت سریع پرداخت بدهی یا قسط</string>
+    <string name="widget_quick_add_btn_title">ترازینو • دکمه ثبت سریع هزینه</string>
+    <string name="widget_quick_add_btn_description">دکمه فشرده صفحه اصلی برای ثبت فوری هزینه جدید در پنجره شناور بدون باز کردن برنامه</string>
+    <string name="widget_quick_add_btn_label">+ ثبت سریع هزینه</string>
+    <string name="widget_quick_add_btn_cd">ثبت فوری هزینه جدید بدون باز کردن کامل برنامه</string>
+    <string name="widget_quick_add_ready_status">ثبت آنی</string>
+    <string name="widget_preset_food_label">+ سوپرمارکت</string>
+    <string name="widget_preset_transport_label">+ تاکسی/سوخت</string>
+    <string name="widget_preset_bills_label">+ قبض/اینترنت</string>
+    <string name="shortcut_quick_add_expense_short_label">+ ثبت هزینه</string>
+    <string name="shortcut_quick_add_expense_long_label">ثبت سریع هزینه جدید (شناور)</string>
 </resources>

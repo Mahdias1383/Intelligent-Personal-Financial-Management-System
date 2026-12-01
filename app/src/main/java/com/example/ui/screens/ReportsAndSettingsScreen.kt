@@ -1244,6 +1244,32 @@ fun ReportsAndSettingsScreen(
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val pinned = com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider
+                                    .requestPinQuickAddLauncherShortcut(context)
+                                val msg = if (pinned) {
+                                    "دکمه میانبر «+ ثبت هزینه» به صفحه اصلی گوشی اضافه شد."
+                                } else {
+                                    "روی آیکون ترازینو در صفحه اصلی گوشی نگه دارید و «+ ثبت هزینه» را به صفحه اصلی بکشید."
+                                }
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("settings_pin_quick_add_shortcut_btn")
+                        ) {
+                            TarazinoAutoSizeText(
+                                text = "نصب دکمه میانبر «+ ثبت سریع هزینه» در صفحه اصلی گوشی",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                minFontSize = 9.5.sp
+                            )
+                        }
                     }
                 }
             }

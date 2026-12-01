@@ -639,6 +639,71 @@ class TarazinoRepository(
         }
     }
 
+    /**
+     * Atomically records a quick expense triggered from the Home Screen Quick-Add Button or Widget:
+     * 1. Updates/creates the current Jalali month's [BudgetCategoryEntity] spending in Room.
+     * 2. Creates a paid/pending ledger obligation + installment record under "هزینه‌های روزمره (ویجت سریع)".
+     * 3. Refreshes all placed Home Screen Widgets.
+     */
+    suspend fun recordQuickExpenseFromHomeScreen(
+        title: String,
+        amountToman: Long,
+        budgetCategoryIconKey: BudgetCategoryIconKey = com.example.widget.QuickLogWidgetEngine.inferBudgetCategoryIconKey(title),
+        markAsPaidImmediately: Boolean = true,
+        note: String = "",
+        dateJalali: String = JalaliCalendarEngine.todayJalali()
+    ): String {
+        val safeAmount = amountToman.coerceAtLeast(1L)
+        val cleanTitle = title.trim().ifBlank { budgetCategoryIconKey.defaultNameFa }
+
+        // 1. Update Monthly Budget Category spending when marked as paid expense
+        if (markAsPaidImmediately) {
+            val allCategories = dao.getAllBudgetCategoriesOnce()
+            val targetCategory = com.example.widget.QuickLogWidgetEngine.buildUpdatedOrNewBudgetCategoryForQuickExpense(
+                existingCategories = allCategories,
+                title = cleanTitle,
+                amountToman = safeAmount,
+                selectedIconKey = budgetCategoryIconKey,
+                dateJalali = dateJalali
+            )
+            saveBudgetCategory(targetCategory)
+        }
+
+        // 2. Persist ledger record for audit/CSV/history
+        val existingCps = dao.getAllCounterpartiesOnce()
+        val quickCpId = existingCps.firstOrNull {
+            it.name == "هزینه‌های روزمره (ویجت سریع)"
+        }?.id ?: saveCounterparty(
+            CounterpartyEntity(
+                name = "هزینه‌های روزمره (ویجت سریع)",
+                category = EntityCategory.PERSON.name,
+                avatarColorHex = budgetCategoryIconKey.colorHex,
+                createdAtJalali = dateJalali
+            )
+        )
+
+        val bundle = com.example.widget.QuickLogWidgetEngine.createQuickExpenseBundle(
+            counterpartyId = quickCpId,
+            title = cleanTitle,
+            amountToman = safeAmount,
+            category = ObligationCategory.PERSONAL_DEBT,
+            budgetCategoryIconKey = budgetCategoryIconKey,
+            markAsPaidImmediately = markAsPaidImmediately,
+            note = note,
+            dateJalali = dateJalali
+        )
+        createObligationWithSchedule(
+            obligation = bundle.obligation,
+            installments = listOf(bundle.installment)
+        )
+
+        // 3. Refresh all placed Home Screen widgets
+        TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+        com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
+
+        return "«$cleanTitle» (${PersianCurrencyEngine.formatAmount(safeAmount)}) در دسته «${budgetCategoryIconKey.defaultNameFa}» ثبت شد."
+    }
+
     // Custom Savings Goals CRUD
     suspend fun saveSavingsGoal(goal: SavingsGoalEntity): Long {
         val sanitized = goal.copy(

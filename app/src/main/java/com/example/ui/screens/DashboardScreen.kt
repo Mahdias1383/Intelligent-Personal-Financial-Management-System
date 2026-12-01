@@ -1215,6 +1215,11 @@ fun DashboardScreen(
                                     )
                                 }
 
+                                com.example.ui.components.HomeScreenQuickAddExpenseCard(
+                                    currencyUnit = unit,
+                                    privacyMasked = masked
+                                )
+
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surface,

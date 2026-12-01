@@ -1,11 +1,11 @@
 package com.example.widget
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,10 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -47,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,12 +62,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
-import com.example.data.CounterpartyEntity
-import com.example.data.EntityCategory
+import com.example.data.BudgetCategoryIconKey
 import com.example.data.InstallmentEntity
 import com.example.data.InstallmentStatus
-import com.example.data.ObligationCategory
-import com.example.data.ObligationEntity
 import com.example.data.TarazinoDatabase
 import com.example.data.TarazinoRepository
 import com.example.ui.animation.AnimationController
@@ -77,22 +72,16 @@ import com.example.ui.animation.LocalAnimationController
 import com.example.ui.animation.controllerOverlayTransitionLayer
 import com.example.ui.animation.controllerScreenTransitionLayer
 import com.example.ui.animation.rememberScreenNavigationTransition
+import com.example.ui.components.budgetCategoryIconVector
 import com.example.ui.theme.LocalTarazinoColors
 import com.example.ui.theme.TarazinoTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val QUICK_EXPENSE_TITLE_PRESETS = listOf(
-    "خرید روزمره و خواروبار",
-    "حمل‌ونقل و تاکسی",
-    "قبض و اینترنت",
-    "کافه و رستوران",
-    "درمان و دارو"
-)
-
 private val QUICK_AMOUNT_PRESETS_TOMAN = listOf(
     100_000L to "+۱۰۰ هزار",
+    250_000L to "+۲۵۰ هزار",
     500_000L to "+۵۰۰ هزار",
     1_000_000L to "+۱ میلیون",
     2_000_000L to "+۲ میلیون"
@@ -105,35 +94,56 @@ private data class UnpaidDebtQuickItem(
 )
 
 /**
- * Lightweight, translucent floating quick-log overlay launched directly from the Home Screen Widget.
- * Allows users to log a new expense or partial/full debt payment directly over their home screen
- * without opening the full Tarazino application.
+ * Lightweight, translucent floating quick-add overlay launched directly from the Home Screen
+ * Quick-Add Expense Button Widget, Pinned Home Screen Shortcut, or Quick-Log Widget.
+ * Allows users to instantly record a new expense (automatically updating both the Monthly
+ * Budget Category and the transaction ledger) or settle a debt payment directly over their
+ * home screen without opening the full Tarazino application interface.
  */
 class QuickLogWidgetActivity : ComponentActivity() {
+
+    private var activeIntentState by mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val requestedMode = intent?.getStringExtra(TarazinoQuickLogWidgetProvider.EXTRA_QUICK_LOG_MODE)
-            ?.let { runCatching { WidgetQuickLogMode.valueOf(it) }.getOrNull() }
-            ?: WidgetQuickLogMode.EXPENSE
+        activeIntentState = intent
 
         val db = TarazinoDatabase.getInstance(applicationContext)
         val repository = TarazinoRepository(applicationContext, db.tarazinoDao())
         val prefs = repository.preferencesState.value
 
         setContent {
+            val currentIntent = activeIntentState
+            val requestedMode = currentIntent
+                ?.getStringExtra(TarazinoQuickLogWidgetProvider.EXTRA_QUICK_LOG_MODE)
+                ?.let { runCatching { WidgetQuickLogMode.valueOf(it) }.getOrNull() }
+                ?: WidgetQuickLogMode.EXPENSE
+
+            val initialPresetTitle = currentIntent
+                ?.getStringExtra(TarazinoQuickAddExpenseButtonWidgetProvider.EXTRA_PRESET_TITLE)
+                .orEmpty()
+            val initialPresetAmount = currentIntent
+                ?.getLongExtra(TarazinoQuickAddExpenseButtonWidgetProvider.EXTRA_PRESET_AMOUNT_TOMAN, 0L)
+                ?: 0L
+            val initialPresetCategory = currentIntent
+                ?.getStringExtra(TarazinoQuickAddExpenseButtonWidgetProvider.EXTRA_PRESET_CATEGORY_KEY)
+                ?.let { runCatching { BudgetCategoryIconKey.valueOf(it) }.getOrNull() }
+
             TarazinoTheme(
                 themeMode = prefs.themeMode,
                 fontScale = prefs.fontScale
             ) {
                 QuickLogOverlaySheet(
                     initialMode = requestedMode,
+                    initialPresetTitle = initialPresetTitle,
+                    initialPresetAmountToman = initialPresetAmount,
+                    initialPresetCategory = initialPresetCategory,
                     repository = repository,
                     dao = db.tarazinoDao(),
                     onCompleted = { messageFa ->
                         TarazinoQuickLogWidgetProvider.requestRefreshAll(applicationContext)
+                        TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(applicationContext)
                         Toast.makeText(applicationContext, messageFa, Toast.LENGTH_SHORT).show()
                         finish()
                     },
@@ -142,11 +152,20 @@ class QuickLogWidgetActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        activeIntentState = intent
+    }
 }
 
 @Composable
 private fun QuickLogOverlaySheet(
     initialMode: WidgetQuickLogMode,
+    initialPresetTitle: String = "",
+    initialPresetAmountToman: Long = 0L,
+    initialPresetCategory: BudgetCategoryIconKey? = null,
     repository: TarazinoRepository,
     dao: com.example.data.TarazinoDao,
     onCompleted: (String) -> Unit,
@@ -157,9 +176,16 @@ private fun QuickLogOverlaySheet(
     val goldAccent = MaterialTheme.colorScheme.secondary
     val scope = rememberCoroutineScope()
 
-    var mode by remember { mutableStateOf(initialMode) }
-    var expenseTitle by remember { mutableStateOf("") }
-    var amountInputText by remember { mutableStateOf("") }
+    var mode by remember(initialMode) { mutableStateOf(initialMode) }
+    var expenseTitle by remember(initialPresetTitle) { mutableStateOf(initialPresetTitle) }
+    var amountInputText by remember(initialPresetAmountToman) {
+        mutableStateOf(if (initialPresetAmountToman > 0L) initialPresetAmountToman.toString() else "")
+    }
+    var selectedBudgetCategory by remember(initialPresetCategory, initialPresetTitle) {
+        mutableStateOf(
+            initialPresetCategory ?: QuickLogWidgetEngine.inferBudgetCategoryIconKey(initialPresetTitle)
+        )
+    }
     var markExpenseAsPaid by remember { mutableStateOf(true) }
     var noteText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -250,493 +276,564 @@ private fun QuickLogOverlaySheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 620.dp),
+                    .heightIn(max = 650.dp),
                 contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "widget_header") {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(tealAccent.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = if (mode == WidgetQuickLogMode.EXPENSE) {
+                                        Icons.AutoMirrored.Filled.ReceiptLong
+                                    } else {
+                                        Icons.Default.Bolt
+                                    },
+                                    contentDescription = null,
+                                    tint = tealAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "ثبت سریع هزینه (پنجره شناور)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "ثبت فوری در بودجه و دفتر کل بدون باز کردن برنامه اصلی",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(tealAccent.copy(alpha = 0.16f))
+                                .size(48.dp)
+                                .testTag("widget_quick_log_close_btn")
                         ) {
                             Icon(
-                                imageVector = if (mode == WidgetQuickLogMode.EXPENSE) {
-                                    Icons.Default.ReceiptLong
-                                } else {
-                                    Icons.Default.Bolt
-                                },
-                                contentDescription = null,
-                                tint = tealAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "ثبت سریع ترازینو",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "ثبت فوری بدون باز کردن برنامه اصلی",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "بستن پنجره ثبت سریع",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("widget_quick_log_close_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "بستن پنجره ثبت سریع",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
                 }
 
                 item(key = "widget_mode_switcher") {
-                // 2-Mode Switcher: Expense vs Debt Payment
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        WidgetQuickLogMode.entries.forEach { tab ->
-                            val isSel = mode == tab
-                            val bg = com.example.ui.components.rememberSpringColorAnimatable(
-                                targetColor = if (isSel) {
-                                    if (tab == WidgetQuickLogMode.EXPENSE) goldAccent else tealAccent
-                                } else {
-                                    Color.Transparent
-                                }
-                            ).value
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = bg,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        mode = tab
-                                        errorMessage = null
-                                        if (tab == WidgetQuickLogMode.DEBT_PAYMENT) {
-                                            val cur = unpaidItems.firstOrNull { it.installment.id == selectedInstallmentId }
-                                                ?: unpaidItems.firstOrNull()
-                                            if (cur != null) {
-                                                selectedInstallmentId = cur.installment.id
-                                                amountInputText = cur.installment.remainingToman.toString()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            WidgetQuickLogMode.entries.forEach { tab ->
+                                val isSel = mode == tab
+                                val bg = com.example.ui.components.rememberSpringColorAnimatable(
+                                    targetColor = if (isSel) {
+                                        if (tab == WidgetQuickLogMode.EXPENSE) goldAccent else tealAccent
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                ).value
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = bg,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            mode = tab
+                                            errorMessage = null
+                                            if (tab == WidgetQuickLogMode.DEBT_PAYMENT) {
+                                                val cur = unpaidItems.firstOrNull { it.installment.id == selectedInstallmentId }
+                                                    ?: unpaidItems.firstOrNull()
+                                                if (cur != null) {
+                                                    selectedInstallmentId = cur.installment.id
+                                                    amountInputText = cur.installment.remainingToman.toString()
+                                                }
                                             }
                                         }
+                                        .testTag("widget_mode_${tab.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = tab.labelFa,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.Medium,
+                                            color = if (isSel) Color(0xFF0A1619) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
                                     }
-                                    .testTag("widget_mode_${tab.name.lowercase()}")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = tab.labelFa,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.Medium,
-                                        color = if (isSel) Color(0xFF0A1619) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
                                 }
                             }
                         }
                     }
-                }
                 }
 
                 if (mode == WidgetQuickLogMode.EXPENSE) {
                     item(key = "widget_expense_fields") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.controllerScreenTransitionLayer(
-                            channel = modeChannel,
-                            slideOffsetPx = 24f,
-                            minAlpha = 0.2f,
-                            minScale = 0.98f
-                        )
-                    ) {
-                    // Expense Title + Quick Preset Chips
-                    OutlinedTextField(
-                        value = expenseTitle,
-                        onValueChange = {
-                            expenseTitle = it
-                            errorMessage = null
-                        },
-                        label = { Text("عنوان هزینه یا خرید") },
-                        placeholder = { Text("مثلاً خرید سوپرمارکت یا قبض برق") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("widget_expense_title_input")
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QUICK_EXPENSE_TITLE_PRESETS.forEach { preset ->
-                            val isSel = expenseTitle == preset
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isSel) goldAccent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (isSel) goldAccent else MaterialTheme.colorScheme.outlineVariant
-                                ),
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.controllerScreenTransitionLayer(
+                                channel = modeChannel,
+                                slideOffsetPx = 24f,
+                                minAlpha = 0.2f,
+                                minScale = 0.98f
+                            )
+                        ) {
+                            // 1-Tap Quick Expense Presets (Fills Title, Default Amount & Budget Category)
+                            Text(
+                                text = "میانبرهای آماده ثبت سریع هزینه:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        expenseTitle = preset
-                                        errorMessage = null
-                                    }
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = preset,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSel) goldAccent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                QuickLogWidgetEngine.QUICK_EXPENSE_PRESETS.forEach { preset ->
+                                    val isSel = expenseTitle == preset.titleFa
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isSel) {
+                                            goldAccent.copy(alpha = 0.22f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        },
+                                        border = BorderStroke(
+                                            0.8.dp,
+                                            if (isSel) goldAccent else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                expenseTitle = preset.titleFa
+                                                selectedBudgetCategory = preset.budgetCategory
+                                                if (parsedAmountToman <= 0L) {
+                                                    amountInputText = preset.defaultAmountToman.toString()
+                                                }
+                                                errorMessage = null
+                                            }
+                                            .testTag("widget_preset_${preset.id}")
+                                    ) {
+                                        Text(
+                                            text = "${preset.shortBadgeFa} (${PersianCurrencyEngine.formatAmount(preset.defaultAmountToman)})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.Medium,
+                                            color = if (isSel) goldAccent else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Expense Title Input
+                            OutlinedTextField(
+                                value = expenseTitle,
+                                onValueChange = {
+                                    expenseTitle = it
+                                    selectedBudgetCategory = QuickLogWidgetEngine.inferBudgetCategoryIconKey(it)
+                                    errorMessage = null
+                                },
+                                label = { Text("عنوان هزینه یا خرید") },
+                                placeholder = { Text("مثلاً خرید سوپرمارکت یا قبض برق") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("widget_expense_title_input")
+                            )
+
+                            // Monthly Budget Category Selector Strip
+                            Text(
+                                text = "سرفصل بودجه ماهانه:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                BudgetCategoryIconKey.entries.forEach { catKey ->
+                                    val isCatSelected = selectedBudgetCategory == catKey
+                                    val catColor = Color(catKey.colorHex)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isCatSelected) {
+                                            catColor.copy(alpha = 0.22f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isCatSelected) 1.2.dp else 0.75.dp,
+                                            color = if (isCatSelected) catColor else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                selectedBudgetCategory = catKey
+                                                if (expenseTitle.isBlank()) {
+                                                    expenseTitle = catKey.defaultNameFa
+                                                }
+                                            }
+                                            .testTag("widget_budget_cat_${catKey.name.lowercase()}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = budgetCategoryIconVector(catKey),
+                                                contentDescription = null,
+                                                tint = catColor,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = catKey.defaultNameFa,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isCatSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                color = if (isCatSelected) catColor else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Toggle: Paid immediately vs New unpaid debt
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (markExpenseAsPaid) {
+                                            "پرداخت نقدی / کارتی (کسر از بودجه ماه جاری)"
+                                        } else {
+                                            "ثبت به‌عنوان بدهی پرداخت‌نشده"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (markExpenseAsPaid) {
+                                            "هم‌زمان در دسته «${selectedBudgetCategory.defaultNameFa}» و گزارش هزینه‌ها ثبت می‌شود"
+                                        } else {
+                                            "به لیست اقساط در انتظار اضافه می‌شود"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = markExpenseAsPaid,
+                                    onCheckedChange = { markExpenseAsPaid = it }
                                 )
                             }
                         }
                     }
-
-                    // Toggle: Paid immediately vs New unpaid debt
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                } else {
+                    if (unpaidItems.isEmpty()) {
+                        item(key = "widget_no_unpaid") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = tealAccent.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .controllerScreenTransitionLayer(
+                                        channel = modeChannel,
+                                        slideOffsetPx = 24f,
+                                        minAlpha = 0.2f,
+                                        minScale = 0.98f
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = tealAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "هیچ قسط پرداخت‌نشده‌ای ندارید! همه بدهی‌ها تسویه شده‌اند.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "widget_unpaid_label") {
                             Text(
-                                text = if (markExpenseAsPaid) "پرداخت نقدی / کارتی (ثبت هزینه)" else "ثبت به‌عنوان بدهی پرداخت‌نشده",
+                                text = "انتخاب قسط بدهی برای ثبت پرداخت:",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = if (markExpenseAsPaid) "در گزارش هزینه‌ها ثبت می‌شود" else "به لیست اقساط در انتظار اضافه می‌شود",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = markExpenseAsPaid,
-                            onCheckedChange = { markExpenseAsPaid = it }
-                        )
-                    }
-                    }
-                    }
-                } else {
-                    // Debt Payment Target Installment Selector
-                    if (unpaidItems.isEmpty()) {
-                        item(key = "widget_no_unpaid") {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = tealAccent.copy(alpha = 0.12f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .controllerScreenTransitionLayer(
-                                    channel = modeChannel,
-                                    slideOffsetPx = 24f,
-                                    minAlpha = 0.2f,
-                                    minScale = 0.98f
-                                )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = tealAccent,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "هیچ قسط پرداخت‌نشده‌ای ندارید! همه بدهی‌ها تسویه شده‌اند.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        }
-                    } else {
-                        item(key = "widget_unpaid_label") {
-                        Text(
-                            text = "انتخاب قسط بدهی برای ثبت پرداخت:",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                         }
                         items(
                             items = unpaidItems,
                             key = { "widget_unpaid_${it.installment.id}" }
                         ) { item ->
-                                val isSelected = selectedInstallmentId == item.installment.id
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) tealAccent.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.2.dp else 0.8.dp,
-                                        color = if (isSelected) tealAccent else MaterialTheme.colorScheme.outlineVariant
-                                    ),
+                            val isSelected = selectedInstallmentId == item.installment.id
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    tealAccent.copy(alpha = 0.15f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.2.dp else 0.8.dp,
+                                    color = if (isSelected) tealAccent else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
+                                        placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                        fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
+                                    )
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        selectedInstallmentId = item.installment.id
+                                        amountInputText = item.installment.remainingToman.toString()
+                                        errorMessage = null
+                                    }
+                                    .testTag("widget_debt_item_${item.installment.id}")
+                            ) {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring(),
-                                            placementSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
-                                            fadeOutSpec = com.example.ui.components.TarazinoMotionSpecs.fluidBouncySpring()
-                                        )
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            selectedInstallmentId = item.installment.id
-                                            amountInputText = item.installment.remainingToman.toString()
-                                            errorMessage = null
-                                        }
-                                        .testTag("widget_debt_item_${item.installment.id}")
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.obligationTitle,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${item.installment.title} • ${item.relativeDueLabelFa}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = PersianCurrencyEngine.formatAmount(item.installment.remainingToman),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (isSelected) tealAccent else goldAccent
+                                            text = item.obligationTitle,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${item.installment.title} • ${item.relativeDueLabelFa}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = PersianCurrencyEngine.formatAmount(item.installment.remainingToman),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isSelected) tealAccent else goldAccent
+                                    )
                                 }
+                            }
                         }
                     }
                 }
 
                 item(key = "widget_amount_and_submit") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Amount Input (Toman) + Quick Preset Pills
-                OutlinedTextField(
-                    value = amountInputText,
-                    onValueChange = { raw ->
-                        amountInputText = PersianCurrencyEngine.toEnglishDigits(raw).filter { it.isDigit() }
-                        errorMessage = null
-                    },
-                    label = {
-                        Text(
-                            if (mode == WidgetQuickLogMode.EXPENSE) "مبلغ هزینه (تومان)"
-                            else "مبلغ پرداختی (تومان — کامل یا جزئی)"
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = amountInputText,
+                            onValueChange = { raw ->
+                                amountInputText = PersianCurrencyEngine.toEnglishDigits(raw).filter { it.isDigit() }
+                                errorMessage = null
+                            },
+                            label = {
+                                Text(
+                                    if (mode == WidgetQuickLogMode.EXPENSE) "مبلغ هزینه (تومان)"
+                                    else "مبلغ پرداختی (تومان — کامل یا جزئی)"
+                                )
+                            },
+                            supportingText = {
+                                if (parsedAmountToman > 0L) {
+                                    Text(
+                                        text = PersianCurrencyEngine.formatAmount(parsedAmountToman),
+                                        color = tealAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("widget_amount_input")
                         )
-                    },
-                    supportingText = {
-                        if (parsedAmountToman > 0L) {
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            QUICK_AMOUNT_PRESETS_TOMAN.forEach { (delta, labelFa) ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            val nextVal = parsedAmountToman + delta
+                                            amountInputText = nextVal.toString()
+                                            errorMessage = null
+                                        }
+                                ) {
+                                    Text(
+                                        text = labelFa,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = noteText,
+                            onValueChange = { noteText = it },
+                            label = { Text("یادداشت کوتاه (اختیاری)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (errorMessage != null) {
                             Text(
-                                text = PersianCurrencyEngine.formatAmount(parsedAmountToman),
-                                color = tealAccent,
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ext.danger,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("widget_amount_input")
-                )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    QUICK_AMOUNT_PRESETS_TOMAN.forEach { (delta, labelFa) ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    val nextVal = parsedAmountToman + delta
-                                    amountInputText = nextVal.toString()
-                                    errorMessage = null
+                        Button(
+                            onClick = {
+                                val effectiveTitle = if (mode == WidgetQuickLogMode.EXPENSE && expenseTitle.isBlank()) {
+                                    selectedBudgetCategory.defaultNameFa
+                                } else {
+                                    expenseTitle
                                 }
+                                val validation = QuickLogWidgetEngine.validateInput(
+                                    mode = mode,
+                                    title = effectiveTitle,
+                                    amountToman = parsedAmountToman,
+                                    selectedInstallmentId = selectedInstallmentId
+                                )
+                                if (validation is QuickLogValidationResult.Invalid) {
+                                    errorMessage = validation.errorMessageFa
+                                    return@Button
+                                }
+
+                                isSaving = true
+                                scope.launch {
+                                    val today = JalaliCalendarEngine.todayJalali()
+                                    val successMsg = withContext(Dispatchers.IO) {
+                                        if (mode == WidgetQuickLogMode.EXPENSE) {
+                                            repository.recordQuickExpenseFromHomeScreen(
+                                                title = effectiveTitle,
+                                                amountToman = parsedAmountToman,
+                                                budgetCategoryIconKey = selectedBudgetCategory,
+                                                markAsPaidImmediately = markExpenseAsPaid,
+                                                note = noteText,
+                                                dateJalali = today
+                                            )
+                                        } else {
+                                            val target = unpaidItems.firstOrNull {
+                                                it.installment.id == selectedInstallmentId
+                                            } ?: return@withContext "قسط انتخاب‌شده یافت نشد."
+                                            val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
+                                                installment = target.installment,
+                                                paymentAmountToman = parsedAmountToman,
+                                                todayJalali = today
+                                            )
+                                            repository.updateInstallment(updated)
+                                            if (updated.statusEnum == InstallmentStatus.PAID) {
+                                                "قسط «${target.obligationTitle}» به‌طور کامل تسویه شد."
+                                            } else {
+                                                "پرداخت جزئی ${PersianCurrencyEngine.formatAmount(parsedAmountToman)} برای «${target.obligationTitle}» ثبت شد."
+                                            }
+                                        }
+                                    }
+                                    isSaving = false
+                                    onCompleted(successMsg)
+                                }
+                            },
+                            enabled = !isSaving && (mode == WidgetQuickLogMode.EXPENSE || unpaidItems.isNotEmpty()),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (mode == WidgetQuickLogMode.EXPENSE) goldAccent else tealAccent,
+                                contentColor = Color(0xFF061619)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("widget_quick_log_submit_btn")
                         ) {
                             Text(
-                                text = labelFa,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                text = if (isSaving) {
+                                    "در حال ثبت..."
+                                } else if (mode == WidgetQuickLogMode.EXPENSE) {
+                                    "ثبت فوری هزینه در «${selectedBudgetCategory.defaultNameFa}»"
+                                } else {
+                                    "ثبت پرداخت بدهی"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
-                }
-
-                // Optional Note Input
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = { Text("یادداشت کوتاه (اختیاری)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage!!,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ext.danger,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // Primary Save Button (48dp+ accessible height)
-                Button(
-                    onClick = {
-                        val validation = QuickLogWidgetEngine.validateInput(
-                            mode = mode,
-                            title = expenseTitle,
-                            amountToman = parsedAmountToman,
-                            selectedInstallmentId = selectedInstallmentId
-                        )
-                        if (validation is QuickLogValidationResult.Invalid) {
-                            errorMessage = validation.errorMessageFa
-                            return@Button
-                        }
-
-                        isSaving = true
-                        scope.launch {
-                            val today = JalaliCalendarEngine.todayJalali()
-                            val successMsg = withContext(Dispatchers.IO) {
-                                if (mode == WidgetQuickLogMode.EXPENSE) {
-                                    val existingCps = dao.getAllCounterpartiesOnce()
-                                    val quickCpId = existingCps.firstOrNull {
-                                        it.name == "هزینه‌های روزمره (ویجت سریع)"
-                                    }?.id ?: repository.saveCounterparty(
-                                        CounterpartyEntity(
-                                            name = "هزینه‌های روزمره (ویجت سریع)",
-                                            category = EntityCategory.PERSON.name,
-                                            avatarColorHex = 0xFFDAB978,
-                                            createdAtJalali = today
-                                        )
-                                    )
-                                    val bundle = QuickLogWidgetEngine.createQuickExpenseBundle(
-                                        counterpartyId = quickCpId,
-                                        title = expenseTitle,
-                                        amountToman = parsedAmountToman,
-                                        category = ObligationCategory.PERSONAL_DEBT,
-                                        markAsPaidImmediately = markExpenseAsPaid,
-                                        note = noteText,
-                                        dateJalali = today
-                                    )
-                                    repository.createObligationWithSchedule(
-                                        obligation = bundle.obligation,
-                                        installments = listOf(bundle.installment)
-                                    )
-                                    "«${bundle.obligation.title}» (${PersianCurrencyEngine.formatAmount(parsedAmountToman)}) ثبت شد."
-                                } else {
-                                    val target = unpaidItems.firstOrNull {
-                                        it.installment.id == selectedInstallmentId
-                                    } ?: return@withContext "قسط انتخاب‌شده یافت نشد."
-                                    val updated = QuickLogWidgetEngine.applyQuickDebtPayment(
-                                        installment = target.installment,
-                                        paymentAmountToman = parsedAmountToman,
-                                        todayJalali = today
-                                    )
-                                    repository.updateInstallment(updated)
-                                    if (updated.statusEnum == InstallmentStatus.PAID) {
-                                        "قسط «${target.obligationTitle}» به‌طور کامل تسویه شد."
-                                    } else {
-                                        "پرداخت جزئی ${PersianCurrencyEngine.formatAmount(parsedAmountToman)} برای «${target.obligationTitle}» ثبت شد."
-                                    }
-                                }
-                            }
-                            isSaving = false
-                            onCompleted(successMsg)
-                        }
-                    },
-                    enabled = !isSaving && (mode == WidgetQuickLogMode.EXPENSE || unpaidItems.isNotEmpty()),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (mode == WidgetQuickLogMode.EXPENSE) goldAccent else tealAccent,
-                        contentColor = Color(0xFF061619)
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("widget_quick_log_submit_btn")
-                ) {
-                    Text(
-                        text = if (isSaving) {
-                            "در حال ثبت..."
-                        } else if (mode == WidgetQuickLogMode.EXPENSE) {
-                            "ثبت فوری هزینه"
-                        } else {
-                            "ثبت پرداخت بدهی"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-                }
                 }
             }
         }
