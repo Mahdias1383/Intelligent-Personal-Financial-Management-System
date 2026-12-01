@@ -2399,6 +2399,124 @@ class ExampleUnitTest {
         assertEquals(502_000L, summary.totalFxDeltaToman)
         assertEquals(2, summary.breakdownByCurrency.size)
     }
+
+    @Test
+    fun verifyDebtPriorityRulesEngineAndSnowballVisualizationIntegration() {
+        val sampleDebts = listOf(
+            com.example.domain.CalculatorDebtItem(
+                id = "d1",
+                name = "بدهی کوچک BNPL",
+                balanceToman = 3_500_000L,
+                annualInterestRatePercent = 6.0,
+                minimumPaymentToman = 1_200_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d2",
+                name = "وام پرهزینه کارت اعتباری",
+                balanceToman = 35_000_000L,
+                annualInterestRatePercent = 28.0,
+                minimumPaymentToman = 2_500_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d3",
+                name = "اقساط خودرو با قسط سنگین",
+                balanceToman = 50_000_000L,
+                annualInterestRatePercent = 18.0,
+                minimumPaymentToman = 6_000_000L
+            )
+        )
+
+        // 1. Default SMALLEST_BALANCE_FIRST ranks 3.5M -> 35M -> 50M
+        val smallestConfig = com.example.domain.DebtPriorityConfig(
+            primaryRule = com.example.domain.DebtPriorityPrimaryRule.SMALLEST_BALANCE_FIRST
+        )
+        val smallestOrder = com.example.domain.DebtPriorityRulesEngine.orderCalculatorDebts(
+            sampleDebts,
+            smallestConfig
+        )
+        assertEquals(listOf("d1", "d2", "d3"), smallestOrder.map { it.id })
+
+        // 2. HIGHEST_INTEREST_RATE_FIRST ranks 28% -> 18% -> 6%
+        val highestAprConfig = com.example.domain.DebtPriorityConfig(
+            primaryRule = com.example.domain.DebtPriorityPrimaryRule.HIGHEST_INTEREST_RATE_FIRST
+        )
+        val highestAprOrder = com.example.domain.DebtPriorityRulesEngine.orderCalculatorDebts(
+            sampleDebts,
+            highestAprConfig
+        )
+        assertEquals(listOf("d2", "d3", "d1"), highestAprOrder.map { it.id })
+
+        // 3. HIGHEST_MONTHLY_PAYMENT_FIRST ranks 6M -> 2.5M -> 1.2M
+        val highestPaymentConfig = com.example.domain.DebtPriorityConfig(
+            primaryRule = com.example.domain.DebtPriorityPrimaryRule.HIGHEST_MONTHLY_PAYMENT_FIRST
+        )
+        val highestPaymentOrder = com.example.domain.DebtPriorityRulesEngine.orderCalculatorDebts(
+            sampleDebts,
+            highestPaymentConfig
+        )
+        assertEquals(listOf("d3", "d2", "d1"), highestPaymentOrder.map { it.id })
+
+        // 4. Quick-Win override pulls 3.5M debt (under 5M threshold) to #1 even under HIGHEST_INTEREST_RATE_FIRST
+        val quickWinOverrideConfig = highestAprConfig.copy(
+            boostSmallQuickWinDebts = true,
+            quickWinThresholdToman = 5_000_000L
+        )
+        val quickWinOrder = com.example.domain.DebtPriorityRulesEngine.orderCalculatorDebts(
+            sampleDebts,
+            quickWinOverrideConfig
+        )
+        assertEquals(listOf("d1", "d2", "d3"), quickWinOrder.map { it.id })
+
+        // 5. High-APR Alert override pulls 28% debt (>= 24% threshold) ahead of 3.5M small debt when Quick-Win is off
+        val highAprAlertConfig = smallestConfig.copy(
+            prioritizeHighAprAlertDebts = true,
+            highAprThresholdPercent = 24.0
+        )
+        val highAprAlertOrder = com.example.domain.DebtPriorityRulesEngine.orderCalculatorDebts(
+            sampleDebts,
+            highAprAlertConfig
+        )
+        assertEquals("d2", highAprAlertOrder.first().id)
+
+        // 6. Verify DebtStrategyCalculatorEngine Snowball visualization reacts directly to priorityConfig
+        val reportSmallest = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = sampleDebts,
+            extraMonthlyPaymentToman = 3_000_000L,
+            priorityConfig = smallestConfig
+        )
+        val reportHighestApr = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = sampleDebts,
+            extraMonthlyPaymentToman = 3_000_000L,
+            priorityConfig = highestAprConfig
+        )
+        // Smallest balance Snowball eliminates the small 3.5M BNPL first, while Highest APR targets the 28% debt and pays less total interest
+        assertEquals("d1", reportSmallest.snowball.milestones.first().debt.id)
+        assertTrue(reportHighestApr.snowball.totalInterestPaidToman <= reportSmallest.snowball.totalInterestPaidToman)
+
+        // Disabling autoRolloverFreedPayments increases total months/interest vs rollover enabled
+        val reportNoRollover = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = sampleDebts,
+            extraMonthlyPaymentToman = 3_000_000L,
+            priorityConfig = smallestConfig.copy(autoRolloverFreedPayments = false)
+        )
+        assertTrue(reportNoRollover.snowball.monthsToDebtFree >= reportSmallest.snowball.monthsToDebtFree)
+        assertTrue(reportNoRollover.snowball.totalInterestPaidToman >= reportSmallest.snowball.totalInterestPaidToman)
+
+        // 7. Serialization & deserialization round-trip fidelity
+        val customConfig = com.example.domain.DebtPriorityConfig(
+            primaryRule = com.example.domain.DebtPriorityPrimaryRule.HYBRID_BALANCED_SCORE,
+            tieBreakerRule = com.example.domain.DebtPriorityTieBreakerRule.HIGHEST_MINIMUM_PAYMENT,
+            boostSmallQuickWinDebts = true,
+            quickWinThresholdToman = 7_500_000L,
+            prioritizeHighAprAlertDebts = true,
+            highAprThresholdPercent = 24.5,
+            hybridInterestWeightPercent = 75,
+            autoRolloverFreedPayments = false
+        )
+        val raw = com.example.domain.DebtPriorityRulesEngine.serializeConfig(customConfig)
+        val restored = com.example.domain.DebtPriorityRulesEngine.deserializeConfig(raw)
+        assertEquals(customConfig, restored)
+    }
 }
 
 

@@ -271,7 +271,8 @@ object DebtStrategyCalculatorEngine {
     fun compareStrategies(
         debts: List<CalculatorDebtItem>,
         extraMonthlyPaymentToman: Long,
-        startDateJalali: String = JalaliCalendarEngine.todayJalali()
+        startDateJalali: String = JalaliCalendarEngine.todayJalali(),
+        priorityConfig: DebtPriorityConfig? = null
     ): DebtStrategyComparisonReport {
         val sanitized = debts
             .filter { it.balanceToman > 0L && it.minimumPaymentToman > 0L }
@@ -367,8 +368,12 @@ object DebtStrategyCalculatorEngine {
             baselineInterest = baseline.totalInterestToman
         )
 
-        // 3. Debt Snowball (smallest remaining balance first, tie-break highest interest rate)
-        val snowballOrder = sortDebts(sanitized, DebtSortCriterion.BALANCE_ASC)
+        // 3. Debt Snowball (governed by custom DebtPriorityConfig rules when configured, otherwise classic smallest balance)
+        val snowballOrder = if (priorityConfig != null) {
+            DebtPriorityRulesEngine.orderCalculatorDebts(sanitized, priorityConfig)
+        } else {
+            sortDebts(sanitized, DebtSortCriterion.BALANCE_ASC)
+        }
         val snowballProj = simulateStrategy(
             strategy = DebtPayoffStrategy.SNOWBALL,
             orderedDebts = snowballOrder,
@@ -376,7 +381,8 @@ object DebtStrategyCalculatorEngine {
             startDateJalali = startDateJalali,
             startMonthLabel = startMonthLabel,
             baselineMonths = baseline.months,
-            baselineInterest = baseline.totalInterestToman
+            baselineInterest = baseline.totalInterestToman,
+            autoRolloverFreedPayments = priorityConfig?.autoRolloverFreedPayments ?: true
         )
 
         val avalancheInterestAdv = snowballProj.totalInterestPaidToman - avalancheProj.totalInterestPaidToman
@@ -504,7 +510,8 @@ object DebtStrategyCalculatorEngine {
         startDateJalali: String,
         startMonthLabel: String,
         baselineMonths: Int,
-        baselineInterest: Long
+        baselineInterest: Long,
+        autoRolloverFreedPayments: Boolean = true
     ): SingleStrategyProjection {
         val balances = orderedDebts.map { it.balanceToman }.toMutableList()
         val interestPerDebt = LongArray(orderedDebts.size)
@@ -545,8 +552,15 @@ object DebtStrategyCalculatorEngine {
                 }
             }
 
-            // 2. Pay minimums across all active debts from the unified monthly commitment pool
-            var remainingPool = totalMonthlyCommitment
+            // 2. Compute monthly payment pool (with or without freed minimum payment rollover)
+            var remainingPool = if (autoRolloverFreedPayments) {
+                totalMonthlyCommitment
+            } else {
+                val activeMinimums = orderedDebts.indices
+                    .filter { balances[it] > 0L }
+                    .sumOf { orderedDebts[it].minimumPaymentToman }
+                activeMinimums + extraMonthlyPaymentToman
+            }
             var monthPayment = 0L
             for (i in orderedDebts.indices) {
                 val bal = balances[i]

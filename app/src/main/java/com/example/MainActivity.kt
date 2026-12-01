@@ -859,6 +859,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenCurrencyConverter = {
                                         viewModel.openCurrencyConverterScreen()
+                                    },
+                                    onOpenDebtPriorityConfig = {
+                                        viewModel.openDebtPriorityConfigScreen()
                                     }
                                 )
 
@@ -985,6 +988,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenCurrencyConverter = {
                                         viewModel.openCurrencyConverterScreen()
+                                    },
+                                    onOpenDebtPriorityConfig = {
+                                        viewModel.openDebtPriorityConfigScreen()
                                     }
                                 )
 
@@ -1209,7 +1215,34 @@ fun TarazinoAppRoot(
                     portfolioSubRecords = uiState.subRecords,
                     onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
                         viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
+                    },
+                    debtPriorityConfig = uiState.debtPriorityConfig,
+                    onOpenDebtPriorityConfig = {
+                        viewModel.openDebtPriorityConfigScreen()
                     }
+                )
+            }
+
+            // Debt Priority Automated Rules Configuration Full-Screen Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isDebtPriorityConfigOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_DEBT_PRIORITY
+            ) {
+                com.example.ui.screens.DebtPriorityConfigScreen(
+                    currentConfig = uiState.debtPriorityConfig,
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    counterparties = uiState.counterparties,
+                    extraMonthlyBudgetToman = uiState.extraPayoffBudgetToman,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onSaveAndApplyConfig = { config ->
+                        viewModel.saveDebtPriorityConfig(config)
+                    },
+                    onResetToDefault = {
+                        viewModel.resetDebtPriorityConfig()
+                    },
+                    onBack = { viewModel.closeDebtPriorityConfigScreen() }
                 )
             }
 

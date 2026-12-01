@@ -205,6 +205,7 @@ fun DashboardScreen(
     onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     onOpenCurrencyConverter: () -> Unit = {},
+    onOpenDebtPriorityConfig: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -515,7 +516,9 @@ fun DashboardScreen(
                         preferredSecondaryPayDayOfMonth = uiState.preferences.preferredSecondaryPayDayOfMonth,
                         onSaveAutomatedSchedule = onSaveAutomatedSchedule,
                         subRecords = uiState.subRecords,
-                        onLogPartialPaymentForDebt = onLogPartialPaymentForDebt
+                        onLogPartialPaymentForDebt = onLogPartialPaymentForDebt,
+                        debtPriorityConfig = uiState.debtPriorityConfig,
+                        onOpenDebtPriorityConfig = onOpenDebtPriorityConfig
                     )
                 }
             }

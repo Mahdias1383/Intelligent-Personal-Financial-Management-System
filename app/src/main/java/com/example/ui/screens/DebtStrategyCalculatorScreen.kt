@@ -122,7 +122,9 @@ fun DebtStrategyCalculatorScreen(
     privacyMasked: Boolean,
     onBack: () -> Unit,
     portfolioSubRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
-    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> }
+    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
+    debtPriorityConfig: com.example.domain.DebtPriorityConfig = com.example.domain.DebtPriorityConfig(),
+    onOpenDebtPriorityConfig: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -160,10 +162,11 @@ fun DebtStrategyCalculatorScreen(
         DebtStrategyCalculatorEngine.sortDebts(debts, sortCriterion)
     }
 
-    val report: DebtStrategyComparisonReport = remember(debts, extraBudgetToman) {
+    val report: DebtStrategyComparisonReport = remember(debts, extraBudgetToman, debtPriorityConfig) {
         DebtStrategyCalculatorEngine.compareStrategies(
             debts = debts,
-            extraMonthlyPaymentToman = extraBudgetToman
+            extraMonthlyPaymentToman = extraBudgetToman,
+            priorityConfig = debtPriorityConfig
         )
     }
 
@@ -351,6 +354,8 @@ fun DebtStrategyCalculatorScreen(
                                         DebtSortCriterion.BALANCE_ASC
                                     }
                                 },
+                                priorityConfig = debtPriorityConfig,
+                                onOpenPriorityConfig = onOpenDebtPriorityConfig,
                                 currencyUnit = currencyUnit,
                                 privacyMasked = privacyMasked
                             )
@@ -369,7 +374,8 @@ fun DebtStrategyCalculatorScreen(
                                     onLogPartialPayment = { obId, amount, dateJalali, note ->
                                         hasCustomEdits = false
                                         onLogPartialPaymentForDebt(obId, amount, dateJalali, note)
-                                    }
+                                    },
+                                    priorityConfig = debtPriorityConfig
                                 )
                             }
                         }

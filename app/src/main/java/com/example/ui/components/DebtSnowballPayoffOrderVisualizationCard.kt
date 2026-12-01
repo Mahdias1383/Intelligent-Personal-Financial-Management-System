@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -247,6 +248,8 @@ fun DebtSnowballPayoffOrderVisualizationCard(
     activeStrategy: DebtPayoffStrategy = DebtPayoffStrategy.SNOWBALL,
     onSelectStrategy: ((DebtPayoffStrategy) -> Unit)? = null,
     onOpenFullCalculator: (() -> Unit)? = null,
+    priorityConfig: com.example.domain.DebtPriorityConfig = com.example.domain.DebtPriorityConfig(),
+    onOpenPriorityConfig: (() -> Unit)? = null,
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     modifier: Modifier = Modifier
@@ -333,6 +336,52 @@ fun DebtSnowballPayoffOrderVisualizationCard(
                         text = "${PersianCurrencyEngine.toPersianDigits(model.totalMonthsSaved.toString())} ماه سریع‌تر",
                         accentColor = ext.positive
                     )
+                }
+            }
+
+            // Active Automated Debt Priority Rule Bar + Configure Button
+            if (onOpenPriorityConfig != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = primaryAccent.copy(alpha = 0.10f),
+                    border = BorderStroke(0.9.dp, primaryAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenPriorityConfig() }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .testTag("snowball_viz_open_priority_config_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = com.example.domain.DebtPriorityRulesEngine.activeRuleSummaryBadgeFa(priorityConfig),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TarazinoStatusPill(
+                            text = "تنظیم قوانین",
+                            accentColor = primaryAccent
+                        )
+                    }
                 }
             }
 

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -69,6 +70,8 @@ import com.example.data.InstallmentEntity
 import com.example.data.ObligationEntity
 import com.example.domain.DebtPayoffStrategyRankingEngine
 import com.example.domain.DebtPayoffStrategyReport
+import com.example.domain.DebtPriorityConfig
+import com.example.domain.DebtPriorityRulesEngine
 import com.example.domain.DebtUrgencyLevel
 import com.example.domain.PayoffRankingMode
 import com.example.domain.RankedPayoffDebtItem
@@ -110,6 +113,8 @@ fun DashboardStrategyTabContent(
     onSaveAutomatedSchedule: (enabled: Boolean, primaryDay: Int, secondaryDay: Int?) -> Unit = { _, _, _ -> },
     subRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
+    debtPriorityConfig: DebtPriorityConfig = DebtPriorityConfig(),
+    onOpenDebtPriorityConfig: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -150,6 +155,88 @@ fun DashboardStrategyTabContent(
             privacyMasked = privacyMasked
         )
 
+        // 1.15. Automated Debt Priority Configuration Quick-Launch Banner
+        if (onOpenDebtPriorityConfig != null) {
+            val activeRuleSummary = remember(debtPriorityConfig) {
+                DebtPriorityRulesEngine.activeRuleSummaryBadgeFa(debtPriorityConfig)
+            }
+            TarazinoGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenDebtPriorityConfig)
+                    .testTag("strategy_open_debt_priority_config_btn")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "تنظیم قوانین اولویت‌بندی بدهی‌ها",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "قوانین اولویت‌بندی خودکار بدهی‌ها (گلوله برفی)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = activeRuleSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tealAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "تنظیم قوانین",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 1.25. Interactive Debt Payoff Progress Tracker & Manual Partial Payment Logger
         DebtPayoffProgressTrackerSection(
             obligations = obligations,
@@ -158,7 +245,8 @@ fun DashboardStrategyTabContent(
             subRecords = subRecords,
             currencyUnit = currencyUnit,
             privacyMasked = privacyMasked,
-            onLogPartialPayment = onLogPartialPaymentForDebt
+            onLogPartialPayment = onLogPartialPaymentForDebt,
+            priorityConfig = debtPriorityConfig
         )
 
         // 1.5. Automated Optimal Payment-Day Scheduler Based on Historical Income Cycles

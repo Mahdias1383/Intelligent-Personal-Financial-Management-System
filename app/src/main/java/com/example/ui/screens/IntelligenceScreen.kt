@@ -163,6 +163,7 @@ fun IntelligenceScreen(
     onOpenLoanCalculator: (() -> Unit)? = null,
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     onOpenCurrencyConverter: (() -> Unit)? = null,
+    onOpenDebtPriorityConfig: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -1228,10 +1229,11 @@ fun IntelligenceScreen(
                 )
                 if (imported.isNotEmpty()) imported else com.example.domain.DebtStrategyCalculatorEngine.createSampleScenarioDebts()
             }
-            val snowballReport = remember(snowballDebts, uiState.extraPayoffBudgetToman) {
+            val snowballReport = remember(snowballDebts, uiState.extraPayoffBudgetToman, uiState.debtPriorityConfig) {
                 com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
                     debts = snowballDebts,
-                    extraMonthlyPaymentToman = uiState.extraPayoffBudgetToman
+                    extraMonthlyPaymentToman = uiState.extraPayoffBudgetToman,
+                    priorityConfig = uiState.debtPriorityConfig
                 )
             }
             var vizStrategy by remember {
@@ -1242,6 +1244,8 @@ fun IntelligenceScreen(
                 activeStrategy = vizStrategy,
                 onSelectStrategy = { vizStrategy = it },
                 onOpenFullCalculator = onOpenDebtStrategyCalculator,
+                priorityConfig = uiState.debtPriorityConfig,
+                onOpenPriorityConfig = onOpenDebtPriorityConfig,
                 currencyUnit = unit,
                 privacyMasked = masked
             )
@@ -1258,7 +1262,8 @@ fun IntelligenceScreen(
                 subRecords = uiState.subRecords,
                 currencyUnit = unit,
                 privacyMasked = masked,
-                onLogPartialPayment = onLogPartialPaymentForDebt
+                onLogPartialPayment = onLogPartialPaymentForDebt,
+                priorityConfig = uiState.debtPriorityConfig
             )
         }
 

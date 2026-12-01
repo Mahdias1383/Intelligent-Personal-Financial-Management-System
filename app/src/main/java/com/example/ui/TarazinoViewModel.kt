@@ -139,6 +139,9 @@ data class TarazinoUiState(
     val isBudgetTrackerOpen: Boolean = false,
     val isDebtStrategyCalculatorOpen: Boolean = false,
     val isCurrencyConverterOpen: Boolean = false,
+    val isDebtPriorityConfigOpen: Boolean = false,
+    val debtPriorityConfig: com.example.domain.DebtPriorityConfig =
+        com.example.domain.DebtPriorityConfig(),
     val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long> =
         com.example.domain.OfflineCurrencyDebtConverterEngine.defaultManualRatesMap(),
     val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord> = emptyList(),
@@ -174,6 +177,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _isBudgetTrackerOpen = MutableStateFlow(false)
     private val _isDebtStrategyCalculatorOpen = MutableStateFlow(false)
     private val _isCurrencyConverterOpen = MutableStateFlow(false)
+    private val _isDebtPriorityConfigOpen = MutableStateFlow(false)
     private val _isCloudSyncRunning = MutableStateFlow(false)
     private val _dailyAiTipState = MutableStateFlow<DailyAiTipUiState>(DailyAiTipUiState.Idle)
     private val _toastMessage = MutableStateFlow<String?>(null)
@@ -329,6 +333,8 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isBudgetTrackerOpen: Boolean,
         val isDebtStrategyCalculatorOpen: Boolean,
         val isCurrencyConverterOpen: Boolean,
+        val isDebtPriorityConfigOpen: Boolean,
+        val debtPriorityConfig: com.example.domain.DebtPriorityConfig,
         val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long>,
         val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord>,
         val isCloudSyncRunning: Boolean,
@@ -351,6 +357,8 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val isBudgetTrackerOpen: Boolean,
         val isDebtStrategyCalculatorOpen: Boolean,
         val isCurrencyConverterOpen: Boolean,
+        val isDebtPriorityConfigOpen: Boolean,
+        val debtPriorityConfig: com.example.domain.DebtPriorityConfig,
         val manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long>,
         val recordedForeignTransactions: List<com.example.domain.RecordedForeignTransactionRecord>,
         val isCloudSyncRunning: Boolean,
@@ -363,24 +371,31 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         repository.foreignTransactionsState
     ) { isOpen, rates, txs -> Triple(isOpen, rates, txs) }
 
+    private val debtPriorityOverlayFlow = combine(
+        _isDebtPriorityConfigOpen,
+        repository.debtPriorityConfigState
+    ) { isOpen, config -> isOpen to config }
+
     private val uiOverlayFlow = combine(
         combine(_activeTab, _treeDrill, _wizardPreset) { t, d, w -> Triple(t, d, w) },
         combine(_extraPayoffBudgetToman, _heatmapYearMonth, _isVaultLocked) { b, ym, l -> Triple(b, ym, l) },
         combine(_isTourActive, _tourStepIndex, _activeA4Report) { tour, step, rep -> Triple(tour, step, rep) },
         combine(_toastMessage, _celebrationMessage, _isContractScannerOpen) { tst, cel, scan -> Triple(tst, cel, scan) },
         combine(
-            _isConnectivityPrivacyOpen,
+            combine(_isConnectivityPrivacyOpen, debtPriorityOverlayFlow) { conn, prio -> conn to prio },
             combine(_isLoanCalculatorOpen, _isDebtStrategyCalculatorOpen) { loan, debt -> loan to debt },
             combine(_isBudgetTrackerOpen, fxToolOverlayFlow) { budgetOpen, fxTriple -> budgetOpen to fxTriple },
             _isCloudSyncRunning,
             _dailyAiTipState
-        ) { connOpen, calcPair, budgetAndFx, syncBusy, aiTip ->
+        ) { connAndPrio, calcPair, budgetAndFx, syncBusy, aiTip ->
             OverlayFlagsGroup(
-                isConnectivityPrivacyOpen = connOpen,
+                isConnectivityPrivacyOpen = connAndPrio.first,
                 isLoanCalculatorOpen = calcPair.first,
                 isBudgetTrackerOpen = budgetAndFx.first,
                 isDebtStrategyCalculatorOpen = calcPair.second,
                 isCurrencyConverterOpen = budgetAndFx.second.first,
+                isDebtPriorityConfigOpen = connAndPrio.second.first,
+                debtPriorityConfig = connAndPrio.second.second,
                 manualFxRates = budgetAndFx.second.second,
                 recordedForeignTransactions = budgetAndFx.second.third,
                 isCloudSyncRunning = syncBusy,
@@ -406,6 +421,8 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isBudgetTrackerOpen = g5.isBudgetTrackerOpen,
             isDebtStrategyCalculatorOpen = g5.isDebtStrategyCalculatorOpen,
             isCurrencyConverterOpen = g5.isCurrencyConverterOpen,
+            isDebtPriorityConfigOpen = g5.isDebtPriorityConfigOpen,
+            debtPriorityConfig = g5.debtPriorityConfig,
             manualFxRates = g5.manualFxRates,
             recordedForeignTransactions = g5.recordedForeignTransactions,
             isCloudSyncRunning = g5.isCloudSyncRunning,
@@ -594,6 +611,8 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             isBudgetTrackerOpen = over.isBudgetTrackerOpen,
             isDebtStrategyCalculatorOpen = over.isDebtStrategyCalculatorOpen,
             isCurrencyConverterOpen = over.isCurrencyConverterOpen,
+            isDebtPriorityConfigOpen = over.isDebtPriorityConfigOpen,
+            debtPriorityConfig = over.debtPriorityConfig,
             manualFxRates = over.manualFxRates,
             recordedForeignTransactions = over.recordedForeignTransactions,
             isCloudSyncRunning = over.isCloudSyncRunning,
@@ -1714,6 +1733,26 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     fun closeCurrencyConverterScreen() {
         _isCurrencyConverterOpen.value = false
+    }
+
+    fun openDebtPriorityConfigScreen() {
+        _isDebtPriorityConfigOpen.value = true
+    }
+
+    fun closeDebtPriorityConfigScreen() {
+        _isDebtPriorityConfigOpen.value = false
+    }
+
+    fun saveDebtPriorityConfig(config: com.example.domain.DebtPriorityConfig) {
+        repository.saveDebtPriorityConfig(config)
+        _isDebtPriorityConfigOpen.value = false
+        val badge = com.example.domain.DebtPriorityRulesEngine.activeRuleSummaryBadgeFa(config)
+        _celebrationMessage.value = "قوانین اولویت‌بندی خودکار گلوله برفی ذخیره و اعمال شد: $badge"
+    }
+
+    fun resetDebtPriorityConfig() {
+        repository.resetDebtPriorityConfig()
+        showToast("قوانین اولویت‌بندی بدهی‌ها به حالت پیش‌فرض (کوچک‌ترین مانده) بازگردانده شد.")
     }
 
     fun updateManualExchangeRate(currency: com.example.domain.ForeignDebtCurrency, rateToman: Long) {

@@ -6,6 +6,8 @@ import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.domain.DebtPayoffProgressTrackerEngine
+import com.example.domain.DebtPriorityConfig
+import com.example.domain.DebtPriorityRulesEngine
 import com.example.domain.ForeignCurrencyTransactionEngine
 import com.example.domain.ForeignDebtCurrency
 import com.example.domain.ForeignTransactionKind
@@ -120,6 +122,33 @@ class TarazinoRepository(
                 OfflineCurrencyDebtConverterEngine.serializeRatesToJson(updated)
             )
             .apply()
+    }
+
+    private val _debtPriorityConfigState = MutableStateFlow(
+        DebtPriorityRulesEngine.deserializeConfig(
+            prefs.getString("debt_priority_rules_config_v1", null)
+        )
+    )
+    val debtPriorityConfigState: StateFlow<DebtPriorityConfig> =
+        _debtPriorityConfigState.asStateFlow()
+
+    fun saveDebtPriorityConfig(config: DebtPriorityConfig) {
+        val sanitized = config.copy(
+            hybridInterestWeightPercent = config.hybridInterestWeightPercent.coerceIn(0, 100),
+            quickWinThresholdToman = config.quickWinThresholdToman.coerceAtLeast(1_000_000L),
+            highAprThresholdPercent = config.highAprThresholdPercent.coerceIn(1.0, 100.0)
+        )
+        _debtPriorityConfigState.value = sanitized
+        prefs.edit()
+            .putString(
+                "debt_priority_rules_config_v1",
+                DebtPriorityRulesEngine.serializeConfig(sanitized)
+            )
+            .apply()
+    }
+
+    fun resetDebtPriorityConfig() {
+        saveDebtPriorityConfig(DebtPriorityConfig())
     }
 
     fun resetManualExchangeRate(currency: ForeignDebtCurrency) {

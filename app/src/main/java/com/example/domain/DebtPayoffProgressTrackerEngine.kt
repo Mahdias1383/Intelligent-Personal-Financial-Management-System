@@ -100,7 +100,8 @@ object DebtPayoffProgressTrackerEngine {
         obligations: List<ObligationEntity>,
         installments: List<InstallmentEntity>,
         counterparties: List<CounterpartyEntity>,
-        subRecords: List<LedgerSubRecordEntity>
+        subRecords: List<LedgerSubRecordEntity>,
+        priorityConfig: DebtPriorityConfig = DebtPriorityConfig()
     ): DebtPayoffPortfolioSummary {
         val cpById = counterparties.associateBy { it.id }
         val instByObligation = installments.groupBy { it.obligationId }
@@ -170,14 +171,35 @@ object DebtPayoffProgressTrackerEngine {
             )
         }
 
-        // Order active debts strictly in Debt Snowball order: smallest remaining balance first.
-        val activeOrdered = rawItems
-            .filter { !it.isFullyPaidOff && it.remainingToman > 0L }
-            .sortedWith(
-                compareBy<DebtPayoffItemProgress> { it.remainingToman }
-                    .thenBy { it.obligation.title }
-                    .thenBy { it.obligation.id }
+        // Order active debts according to configured automated Debt Priority Rules
+        val activeItems = rawItems.filter { !it.isFullyPaidOff && it.remainingToman > 0L }
+        val activeCalcItems = activeItems.map { item ->
+            val ob = item.obligation
+            val obInsts = instByObligation[ob.id].orEmpty()
+            val unpaidCount = obInsts.count { it.remainingToman > 0L && it.statusEnum != InstallmentStatus.PAID }.coerceAtLeast(1)
+            val minPay = (item.remainingToman / unpaidCount).coerceAtLeast(1L)
+            val inferredApr = if (ob.principalAmountToman > 0L && item.totalPayableToman > ob.principalAmountToman) {
+                val ratio = (item.totalPayableToman - ob.principalAmountToman).toDouble() / ob.principalAmountToman.toDouble()
+                val years = (obInsts.size.coerceAtLeast(1) / 12.0).coerceAtLeast(0.5)
+                ((ratio / years) * 100.0).coerceIn(0.0, 48.0)
+            } else {
+                0.0
+            }
+            CalculatorDebtItem(
+                id = ob.id.toString(),
+                name = ob.title,
+                balanceToman = item.remainingToman,
+                annualInterestRatePercent = inferredApr,
+                minimumPaymentToman = minPay,
+                isFromPortfolio = true
             )
+        }
+        val orderedIds = DebtPriorityRulesEngine.orderCalculatorDebts(activeCalcItems, priorityConfig)
+            .map { it.id }
+        val rankById = orderedIds.withIndex().associate { (idx, idStr) -> idStr to idx }
+
+        val activeOrdered = activeItems
+            .sortedBy { rankById[it.obligation.id.toString()] ?: Int.MAX_VALUE }
             .mapIndexed { idx, item ->
                 item.copy(
                     snowballRank = idx + 1,

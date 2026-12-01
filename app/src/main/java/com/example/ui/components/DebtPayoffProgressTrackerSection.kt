@@ -102,18 +102,20 @@ fun DebtPayoffProgressTrackerSection(
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     onLogPartialPayment: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit,
+    priorityConfig: com.example.domain.DebtPriorityConfig = com.example.domain.DebtPriorityConfig(),
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
     val tealAccent = ext.positive
     val goldAccent = MaterialTheme.colorScheme.secondary
 
-    val summary: DebtPayoffPortfolioSummary = remember(obligations, installments, counterparties, subRecords) {
+    val summary: DebtPayoffPortfolioSummary = remember(obligations, installments, counterparties, subRecords, priorityConfig) {
         DebtPayoffProgressTrackerEngine.buildPayoffProgressSummary(
             obligations = obligations,
             installments = installments,
             counterparties = counterparties,
-            subRecords = subRecords
+            subRecords = subRecords,
+            priorityConfig = priorityConfig
         )
     }
 
