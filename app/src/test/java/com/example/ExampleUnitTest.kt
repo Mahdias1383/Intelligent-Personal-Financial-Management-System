@@ -1311,7 +1311,260 @@ class ExampleUnitTest {
         assertEquals(9_000_000L, step3.totalSnowballAttackPowerToman)
         assertTrue(vizModel.totalMonthsSaved > 0)
     }
+
+    @Test
+    fun verifyRecurringMonthlyBillsAutomaticBudgetSubtractionAndCycles() {
+        val bills = listOf(
+            // 1. Rent: 12,000,000 Toman / Month (active, auto-deduct, paid this month)
+            com.example.data.RecurringBillEntity(
+                id = 1L,
+                title = "اجاره‌بهای آپارتمان",
+                category = com.example.data.RecurringBillCategory.RENT_HOUSING.name,
+                amountToman = 12_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 1,
+                isActive = true,
+                autoDeductFromBudget = true,
+                lastPaidYearMonthJalali = "1405/08"
+            ),
+            // 2. Streaming Subscription: 1,500,000 Toman Quarterly -> 500,000 Toman / Month (active, auto-deduct)
+            com.example.data.RecurringBillEntity(
+                id = 2L,
+                title = "اشتراک ۳ ماهه فیلیمو",
+                category = com.example.data.RecurringBillCategory.SUBSCRIPTION.name,
+                amountToman = 1_500_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.QUARTERLY.name,
+                dueDayOfMonth = 15,
+                isActive = true,
+                autoDeductFromBudget = true,
+                lastPaidYearMonthJalali = ""
+            ),
+            // 3. Annual Cloud & Domain Subscription: 2,400,000 Toman Yearly -> 200,000 Toman / Month (active, auto-deduct)
+            com.example.data.RecurringBillEntity(
+                id = 3L,
+                title = "اشتراک سالانه فضای ابری",
+                category = com.example.data.RecurringBillCategory.SUBSCRIPTION.name,
+                amountToman = 2_400_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.YEARLY.name,
+                dueDayOfMonth = 20,
+                isActive = true,
+                autoDeductFromBudget = true,
+                lastPaidYearMonthJalali = ""
+            ),
+            // 4. Fiber Internet: 800,000 Toman / Month (active, auto-deduct)
+            com.example.data.RecurringBillEntity(
+                id = 4L,
+                title = "اینترنت فیبر نوری",
+                category = com.example.data.RecurringBillCategory.UTILITIES_INTERNET.name,
+                amountToman = 800_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 10,
+                isActive = true,
+                autoDeductFromBudget = true,
+                lastPaidYearMonthJalali = ""
+            ),
+            // 5. Paused Gym Membership: 1,500,000 Toman / Month (isActive = false -> excluded from subtraction)
+            com.example.data.RecurringBillEntity(
+                id = 5L,
+                title = "باشگاه ورزشی (معلق)",
+                category = com.example.data.RecurringBillCategory.INSURANCE_EDUCATION.name,
+                amountToman = 1_500_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 5,
+                isActive = false,
+                autoDeductFromBudget = true,
+                lastPaidYearMonthJalali = ""
+            )
+        )
+
+        val grossProjectedBudget = 30_000_000L
+        val variableCategorySpent = 6_500_000L
+
+        val report = com.example.domain.RecurringMonthlyBillsEngine.buildBudgetImpactReport(
+            yearMonthJalali = "1405/08",
+            bills = bills,
+            grossProjectedBudgetToman = grossProjectedBudget,
+            actualVariableCategorySpentToman = variableCategorySpent,
+            todayDayOfMonth = 12
+        )
+
+        // Active bills total = 12,000,000 + 500,000 + 200,000 + 800,000 = 13,500,000 Toman
+        assertEquals(13_500_000L, report.activeRecurringBillsTotalToman)
+        assertEquals(13_500_000L, report.autoDeductedRecurringBillsToman)
+        assertEquals(12_000_000L, report.rentAndHousingMonthlyToman)
+        assertEquals(700_000L, report.subscriptionsMonthlyToman)
+        assertEquals(800_000L, report.utilitiesAndOtherMonthlyToman)
+
+        // Paid vs Unpaid in 1405/08
+        assertEquals(12_000_000L, report.paidThisMonthRecurringBillsToman)
+        assertEquals(1_500_000L, report.unpaidThisMonthRecurringBillsToman)
+
+        // Automatic subtraction from projected budget: 30,000,000 - 13,500,000 = 16,500,000 Toman
+        assertEquals(16_500_000L, report.netProjectedBudgetAfterBillsToman)
+        // Net remaining after variable spending: 16,500,000 - 6,500,000 = 10,000,000 Toman
+        assertEquals(10_000_000L, report.netRemainingBudgetAfterBillsAndVariableToman)
+        assertEquals(0L, report.projectedBudgetDeficitToman)
+        assertEquals(45, report.billsShareOfProjectedBudgetPercent)
+        assertTrue(!report.isBillsExceedingProjectedBudget)
+        assertTrue(!report.isCombinedExceedingProjectedBudget)
+    }
+
+    @Test
+    fun verifyMonthlyBudgetSpendingAlertEvaluator50And80And100PercentThresholds() {
+        // Total limit = 20,000,000 Toman (10M Housing + 10M Food)
+        fun categoriesWithSpent(housingSpent: Long, foodSpent: Long) = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "مسکن و اجاره",
+                iconKey = com.example.data.BudgetCategoryIconKey.HOUSING.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = housingSpent
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 10_000_000L,
+                actualSpentToman = foodSpent
+            )
+        )
+
+        // 1. Safe Zone (<50%): 8,000,000 / 20,000,000 = 40%
+        val safeEval = com.example.notification.MonthlyBudgetSpendingAlertEvaluator.evaluateCurrentMonthBudget(
+            year = 1405,
+            month = 8,
+            categories = categoriesWithSpent(4_000_000L, 4_000_000L)
+        )
+        assertEquals(40, safeEval.utilizationPercent)
+        assertEquals(com.example.notification.BudgetSpendingMilestoneTier.NONE, safeEval.highestReachedTier)
+        assertTrue(!safeEval.shouldNotify)
+        assertEquals(2_000_000L, safeEval.amountToNextMilestoneToman) // 2M left until 50% (10M)
+
+        // 2. 50% Milestone Reached: 10,000,000 / 20,000,000 = 50%
+        val tier50Eval = com.example.notification.MonthlyBudgetSpendingAlertEvaluator.evaluateCurrentMonthBudget(
+            year = 1405,
+            month = 8,
+            categories = categoriesWithSpent(6_000_000L, 4_000_000L)
+        )
+        assertEquals(50, tier50Eval.utilizationPercent)
+        assertEquals(
+            com.example.notification.BudgetSpendingMilestoneTier.TIER_50_HALFWAY,
+            tier50Eval.highestReachedTier
+        )
+        assertTrue(tier50Eval.shouldNotify)
+        assertTrue(tier50Eval.checkpoints[0].isReached) // 50% reached
+        assertTrue(!tier50Eval.checkpoints[1].isReached) // 80% not reached yet
+        assertEquals(6_000_000L, tier50Eval.amountToNextMilestoneToman) // 6M left until 80% (16M)
+
+        // 3. 80% Milestone Reached: 16,400,000 / 20,000,000 = 82%
+        val tier80Eval = com.example.notification.MonthlyBudgetSpendingAlertEvaluator.evaluateCurrentMonthBudget(
+            year = 1405,
+            month = 8,
+            categories = categoriesWithSpent(10_000_000L, 6_400_000L)
+        )
+        assertEquals(82, tier80Eval.utilizationPercent)
+        assertEquals(
+            com.example.notification.BudgetSpendingMilestoneTier.TIER_80_WARNING,
+            tier80Eval.highestReachedTier
+        )
+        assertTrue(tier80Eval.shouldNotify)
+        assertTrue(tier80Eval.checkpoints[0].isReached) // 50% reached
+        assertTrue(tier80Eval.checkpoints[1].isReached) // 80% reached
+        assertTrue(!tier80Eval.checkpoints[2].isReached) // 100% not reached yet
+        assertEquals(3_600_000L, tier80Eval.amountToNextMilestoneToman) // 3.6M left until 100% (20M)
+
+        // 4. 100% Milestone Reached / Exceeded: 21,000,000 / 20,000,000 = 105%
+        val tier100Eval = com.example.notification.MonthlyBudgetSpendingAlertEvaluator.evaluateCurrentMonthBudget(
+            year = 1405,
+            month = 8,
+            categories = categoriesWithSpent(10_000_000L, 11_000_000L)
+        )
+        assertEquals(105, tier100Eval.utilizationPercent)
+        assertEquals(
+            com.example.notification.BudgetSpendingMilestoneTier.TIER_100_LIMIT_REACHED,
+            tier100Eval.highestReachedTier
+        )
+        assertTrue(tier100Eval.shouldNotify)
+        assertEquals(1_000_000L, tier100Eval.overspentToman)
+        assertTrue(tier100Eval.checkpoints.all { it.isReached })
+    }
+
+    @Test
+    fun verifyCustomSavingsGoalsDailyAndMonthlySaveToReachRequirements() {
+        // 1. Direct Save-to-Reach requirement calculation:
+        // Target = 60,000,000 Toman, Current Available Funds = 15,000,000 Toman -> Remaining = 45,000,000 Toman
+        // From 1405/08/01 to 1405/11/01 = 30 (Aban) + 30 (Azar) + 30 (Dey) = 90 days (3 months)
+        val calc = com.example.domain.CustomSavingsGoalsEngine.calculateSaveToReachRequirements(
+            targetAmountToman = 60_000_000L,
+            currentAvailableFundsToman = 15_000_000L,
+            targetDateJalali = "1405/11/01",
+            todayJalali = "1405/08/01"
+        )
+        assertEquals(45_000_000L, calc.remainingToSaveToman)
+        assertEquals(90, calc.daysRemaining)
+        assertEquals(3, calc.monthsRemaining)
+        // Daily: 45,000,000 / 90 = 500,000 Toman/day
+        assertEquals(500_000L, calc.requiredDailySaveToman)
+        // Monthly: 45,000,000 / 3 = 15,000,000 Toman/month
+        assertEquals(15_000_000L, calc.requiredMonthlySaveToman)
+        assertTrue(!calc.isPastDue)
+        assertTrue(!calc.isAlreadyCovered)
+
+        // 2. Portfolio evaluation with available budget surplus reducing net save-to-reach requirements
+        val budgetCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 10L,
+                name = "تفریح و سفر",
+                iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 12_000_000L,
+                actualSpentToman = 3_000_000L // 9,000,000 Toman unspent available funds
+            )
+        )
+        val budgetReport = com.example.domain.MonthlyBudgetTrackerEngine.buildMonthlyReport(
+            year = 1405,
+            month = 8,
+            categories = budgetCategories
+        )
+        val goals = listOf(
+            com.example.data.SavingsGoalEntity(
+                id = 1L,
+                title = "سفر زمستانی",
+                category = com.example.data.SavingsGoalCategory.TRAVEL.name,
+                targetAmountToman = 39_000_000L,
+                savedAmountToman = 9_000_000L, // Remaining = 30,000,000 Toman over 60 days
+                monthlyContributionTargetToman = 15_000_000L,
+                targetDateJalali = "1405/10/01",
+                linkedBudgetCategoryId = 10L
+            )
+        )
+        val portfolio = com.example.domain.CustomSavingsGoalsEngine.evaluatePortfolio(
+            goals = goals,
+            budgetReport = budgetReport,
+            budgetCategories = budgetCategories,
+            monthlyIncomeToman = 45_000_000L,
+            currentMonthDebtDueToman = 10_000_000L,
+            todayJalali = "1405/08/01"
+        )
+        assertEquals(1, portfolio.goals.size)
+        val item = portfolio.goals.first()
+        assertEquals(30_000_000L, item.remainingToTargetToman)
+        assertEquals(60, item.daysRemainingToTargetDate)
+        // Base daily requirement: 30,000,000 / 60 = 500,000 Toman/day
+        assertEquals(500_000L, item.requiredDailySaveToReachToman)
+        // Base monthly requirement: 30,000,000 / 2 = 15,000,000 Toman/month
+        assertEquals(15_000_000L, item.requiredMonthlySaveToReachToman)
+        // Linked budget category has 9,000,000 Toman available funds
+        assertEquals(9_000_000L, item.allocatedAvailableFundsToman)
+        assertEquals(21_000_000L, item.netGapAfterAvailableFundsToman)
+        // After applying 9,000,000 available funds: 21,000,000 / 60 = 350,000 Toman/day
+        assertEquals(350_000L, item.requiredDailyAfterAvailableFundsToman)
+        assertEquals(10_500_000L, item.requiredMonthlyAfterAvailableFundsToman)
+    }
 }
+
 
 
 

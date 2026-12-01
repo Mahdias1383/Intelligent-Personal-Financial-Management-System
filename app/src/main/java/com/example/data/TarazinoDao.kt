@@ -194,7 +194,38 @@ interface TarazinoDao {
     @Query("DELETE FROM savings_goals WHERE id = :id")
     suspend fun deleteSavingsGoalById(id: Long)
 
+    // Recurring Monthly Bills (Rent, Subscriptions, Fixed Utilities)
+    @Query("SELECT * FROM recurring_bills ORDER BY isActive DESC, dueDayOfMonth ASC, id ASC")
+    fun observeAllRecurringBills(): Flow<List<RecurringBillEntity>>
+
+    @Query("SELECT * FROM recurring_bills ORDER BY isActive DESC, dueDayOfMonth ASC, id ASC")
+    suspend fun getAllRecurringBillsOnce(): List<RecurringBillEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurringBill(bill: RecurringBillEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurringBills(bills: List<RecurringBillEntity>)
+
+    @Update
+    suspend fun updateRecurringBill(bill: RecurringBillEntity)
+
+    @Query("UPDATE recurring_bills SET isActive = :active WHERE id = :id")
+    suspend fun setRecurringBillActive(id: Long, active: Boolean)
+
+    @Query("UPDATE recurring_bills SET autoDeductFromBudget = :autoDeduct WHERE id = :id")
+    suspend fun setRecurringBillAutoDeduct(id: Long, autoDeduct: Boolean)
+
+    @Query("UPDATE recurring_bills SET lastPaidYearMonthJalali = :yearMonthJalali WHERE id = :id")
+    suspend fun setRecurringBillPaidForMonth(id: Long, yearMonthJalali: String)
+
+    @Query("DELETE FROM recurring_bills WHERE id = :id")
+    suspend fun deleteRecurringBillById(id: Long)
+
     // Full Reset
+    @Query("DELETE FROM recurring_bills")
+    suspend fun clearAllRecurringBills()
+
     @Query("DELETE FROM savings_goals")
     suspend fun clearAllSavingsGoals()
 

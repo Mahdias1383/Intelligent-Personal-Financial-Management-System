@@ -82,6 +82,7 @@ class TarazinoRepository(
         dao.observeMonthlyMilestoneExpenseTrends()
     val budgetCategoriesFlow: Flow<List<BudgetCategoryEntity>> = dao.observeAllBudgetCategories()
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
+    val recurringBillsFlow: Flow<List<RecurringBillEntity>> = dao.observeAllRecurringBills()
 
     fun observeEventsForJalaliMonth(year: Int, month: Int): Flow<List<EventEntity>> {
         return dao.observeEventsForMonth(JalaliCalendarEngine.formatMonthPrefix(year, month))
@@ -336,6 +337,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllRecurringBills()
         dao.clearAllSavingsGoals()
         dao.clearAllBudgetCategories()
         dao.clearAllEvents()
@@ -664,6 +666,44 @@ class TarazinoRepository(
 
     suspend fun deleteSavingsGoalById(goalId: Long) {
         dao.deleteSavingsGoalById(goalId)
+    }
+
+    // Recurring Monthly Bills CRUD (Rent, Subscriptions, Fixed Utilities)
+    suspend fun saveRecurringBill(bill: RecurringBillEntity): Long {
+        val sanitized = bill.copy(
+            title = bill.title.trim(),
+            amountToman = bill.amountToman.coerceAtLeast(1L),
+            dueDayOfMonth = bill.dueDayOfMonth.coerceIn(1, 31),
+            createdAtJalali = bill.createdAtJalali.ifBlank { JalaliCalendarEngine.todayJalali() }
+        )
+        return if (sanitized.id == 0L) {
+            dao.insertRecurringBill(sanitized)
+        } else {
+            dao.updateRecurringBill(sanitized)
+            sanitized.id
+        }
+    }
+
+    suspend fun insertRecurringBillsBatch(bills: List<RecurringBillEntity>) {
+        if (bills.isNotEmpty()) {
+            dao.insertRecurringBills(bills)
+        }
+    }
+
+    suspend fun setRecurringBillActive(billId: Long, active: Boolean) {
+        dao.setRecurringBillActive(billId, active)
+    }
+
+    suspend fun setRecurringBillAutoDeduct(billId: Long, autoDeduct: Boolean) {
+        dao.setRecurringBillAutoDeduct(billId, autoDeduct)
+    }
+
+    suspend fun setRecurringBillPaidForMonth(billId: Long, yearMonthJalali: String) {
+        dao.setRecurringBillPaidForMonth(billId, yearMonthJalali)
+    }
+
+    suspend fun deleteRecurringBillById(billId: Long) {
+        dao.deleteRecurringBillById(billId)
     }
 
     suspend fun addSubRecordAndSyncLedger(

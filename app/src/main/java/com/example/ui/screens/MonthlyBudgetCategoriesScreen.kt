@@ -77,6 +77,9 @@ import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.BudgetCategoryEntity
 import com.example.data.BudgetCategoryIconKey
+import com.example.data.RecurringBillCategory
+import com.example.data.RecurringBillEntity
+import com.example.data.RecurringBillingCycle
 import com.example.data.SavingsGoalCategory
 import com.example.data.SavingsGoalEntity
 import com.example.domain.BudgetCategoryFilter
@@ -133,8 +136,9 @@ fun MonthlyBudgetCategoriesScreen(
         savedAmountToman: Long,
         monthlyContributionTargetToman: Long,
         linkedBudgetCategoryId: Long?,
-        notes: String
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        notes: String,
+        targetDateJalali: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
     onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
@@ -144,6 +148,25 @@ fun MonthlyBudgetCategoriesScreen(
         onSaved: (com.example.domain.VoiceExpenseAutoSavedRecord) -> Unit,
         onInvalidAmount: (com.example.domain.ParsedVoiceExpenseResult) -> Unit
     ) -> Unit = { _, _, _, _ -> },
+    recurringBills: List<RecurringBillEntity> = emptyList(),
+    onSaveRecurringBill: (
+        id: Long,
+        title: String,
+        category: RecurringBillCategory,
+        amountToman: Long,
+        billingCycle: RecurringBillingCycle,
+        dueDayOfMonth: Int,
+        isActive: Boolean,
+        autoDeductFromBudget: Boolean,
+        isPaidThisMonth: Boolean,
+        yearMonthJalali: String,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    onToggleRecurringBillAutoDeduct: (billId: Long, autoDeduct: Boolean) -> Unit = { _, _ -> },
+    onToggleRecurringBillActive: (billId: Long, active: Boolean) -> Unit = { _, _ -> },
+    onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
+    onDeleteRecurringBill: (billId: Long) -> Unit = {},
+    onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -167,6 +190,32 @@ fun MonthlyBudgetCategoriesScreen(
             month = activeMonth,
             categories = categories,
             filter = activeFilter
+        )
+    }
+
+    val grossProjectedBudgetToman = remember(report.totalLimitToman, monthlyIncomeToman) {
+        if (report.totalLimitToman > 0L) {
+            report.totalLimitToman
+        } else if (monthlyIncomeToman > 0L) {
+            monthlyIncomeToman / 2L
+        } else {
+            25_000_000L
+        }
+    }
+
+    val recurringBillsImpact = remember(
+        report.yearMonthJalali,
+        recurringBills,
+        grossProjectedBudgetToman,
+        report.totalSpentToman,
+        todayParsed.day
+    ) {
+        com.example.domain.RecurringMonthlyBillsEngine.buildBudgetImpactReport(
+            yearMonthJalali = report.yearMonthJalali,
+            bills = recurringBills,
+            grossProjectedBudgetToman = grossProjectedBudgetToman,
+            actualVariableCategorySpentToman = report.totalSpentToman,
+            todayDayOfMonth = todayParsed.day
         )
     }
 
@@ -299,10 +348,11 @@ fun MonthlyBudgetCategoriesScreen(
                         )
                     }
 
-                    // 2. Hero Overall Monthly Budget Summary Card with Animated Progress Bar
+                    // 2. Hero Overall Monthly Budget Summary Card with Animated Progress Bar & Auto-Subtracted Recurring Bills
                     item(key = "budget_hero_summary_card") {
                         MonthlyBudgetHeroSummaryCard(
                             report = report,
+                            recurringBillsImpact = recurringBillsImpact,
                             currencyUnit = currencyUnit,
                             privacyMasked = privacyMasked
                         )
@@ -322,6 +372,57 @@ fun MonthlyBudgetCategoriesScreen(
                             onCreateStarterTemplates = {
                                 onCreateStarterTemplates(report.yearMonthJalali)
                             }
+                        )
+                    }
+
+                    // 2.3. Automated 50% / 80% / 100% Monthly Spending Limit Notification System Card
+                    item(
+                        key = "budget_50_80_100_alert_notification_card",
+                        contentType = "budget_milestone_alert_card"
+                    ) {
+                        com.example.ui.components.MonthlyBudgetSpendingAlertCard(
+                            categories = categories,
+                            activeYear = activeYear,
+                            activeMonth = activeMonth,
+                            fallbackMonthlyLimitToman = grossProjectedBudgetToman,
+                            fallbackMonthlySpentToman = recurringBillsImpact.autoDeductedRecurringBillsToman,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked
+                        )
+                    }
+
+                    // 2.4. Recurring Monthly Bills Manager Section (Rent, Subscriptions, Fixed Utilities)
+                    item(
+                        key = "budget_recurring_monthly_bills_section",
+                        contentType = "recurring_monthly_bills_section"
+                    ) {
+                        com.example.ui.components.RecurringMonthlyBillsSection(
+                            yearMonthJalali = report.yearMonthJalali,
+                            recurringBills = recurringBills,
+                            grossProjectedBudgetToman = grossProjectedBudgetToman,
+                            actualVariableCategorySpentToman = report.totalSpentToman,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            onSaveRecurringBill = { id, title, cat, amount, cycle, dueDay, isActive, autoDeduct, isPaid, notes ->
+                                onSaveRecurringBill(
+                                    id,
+                                    title,
+                                    cat,
+                                    amount,
+                                    cycle,
+                                    dueDay,
+                                    isActive,
+                                    autoDeduct,
+                                    isPaid,
+                                    report.yearMonthJalali,
+                                    notes
+                                )
+                            },
+                            onToggleBillAutoDeduct = onToggleRecurringBillAutoDeduct,
+                            onToggleBillActive = onToggleRecurringBillActive,
+                            onToggleBillPaidForMonth = onToggleRecurringBillPaidForMonth,
+                            onDeleteRecurringBill = onDeleteRecurringBill,
+                            onCreateStarterRecurringBills = onCreateStarterRecurringBills
                         )
                     }
 
@@ -595,6 +696,7 @@ private fun BudgetMonthSwitcherBar(
 @Composable
 private fun MonthlyBudgetHeroSummaryCard(
     report: MonthlyBudgetSummaryReport,
+    recurringBillsImpact: com.example.domain.RecurringMonthlyBillsBudgetImpactReport? = null,
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean
 ) {
@@ -702,6 +804,69 @@ private fun MonthlyBudgetHeroSummaryCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Automatic Recurring Monthly Bills Subtraction Strip
+            if (recurringBillsImpact != null && recurringBillsImpact.autoDeductedRecurringBillsToman > 0L) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hero_recurring_bills_auto_deduction_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "کسر خودکار قبوض و اجاره ثابت ماهانه:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "− " + PersianCurrencyEngine.formatAmount(
+                                    amountToman = recurringBillsImpact.autoDeductedRecurringBillsToman,
+                                    unit = currencyUnit,
+                                    privacyMasked = privacyMasked
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFDAB978)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "بودجه خالص پیش‌بینی‌شده پس از قبوض ثابت:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = PersianCurrencyEngine.formatAmount(
+                                    amountToman = recurringBillsImpact.netProjectedBudgetAfterBillsToman,
+                                    unit = currencyUnit,
+                                    privacyMasked = privacyMasked
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Black,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
 

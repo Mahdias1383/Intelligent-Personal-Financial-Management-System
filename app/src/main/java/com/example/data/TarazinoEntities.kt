@@ -302,3 +302,66 @@ data class SavingsGoalEntity(
         get() = runCatching { SavingsGoalCategory.valueOf(category) }
             .getOrDefault(SavingsGoalCategory.CUSTOM)
 }
+
+enum class RecurringBillCategory(
+    val labelFa: String,
+    val shortBadgeFa: String,
+    val colorHex: Long,
+    val defaultBudgetIconKey: BudgetCategoryIconKey
+) {
+    RENT_HOUSING("اجاره مسکن و خوابگاه", "اجاره مسکن", 0xFF35B8AB, BudgetCategoryIconKey.HOUSING),
+    SUBSCRIPTION("اشتراک‌ها و پلتفرم‌ها", "اشتراک ماهانه", 0xFFA794E8, BudgetCategoryIconKey.ENTERTAINMENT),
+    UTILITIES_INTERNET("قبوض ثابت، اینترنت و موبایل", "قبوض و اینترنت", 0xFF4DA3B8, BudgetCategoryIconKey.UTILITIES),
+    BUILDING_HOA("شارژ ساختمان و خدمات", "شارژ ساختمان", 0xFFDAB978, BudgetCategoryIconKey.HOUSING),
+    INSURANCE_EDUCATION("بیمه، شهریه و باشگاه", "بیمه و شهریه", 0xFF53C9BD, BudgetCategoryIconKey.EDUCATION),
+    OTHER_BILL("سایر تعهدات ثابت ماهانه", "تعهد ثابت", 0xFF7B93A4, BudgetCategoryIconKey.OTHER)
+}
+
+enum class RecurringBillingCycle(
+    val labelFa: String,
+    val divisorMonths: Int
+) {
+    MONTHLY("ماهانه", 1),
+    QUARTERLY("فصلی (هر ۳ ماه)", 3),
+    YEARLY("سالانه (تقسیم بر ۱۲ ماه)", 12)
+}
+
+/**
+ * Room entity persisted in `recurring_bills` storing recurring monthly bills (rent, subscriptions,
+ * fixed utilities, HOA charges, insurance) that automatically subtract from the projected monthly budget.
+ */
+@Entity(
+    tableName = "recurring_bills",
+    indices = [
+        Index(value = ["category"]),
+        Index(value = ["dueDayOfMonth"])
+    ]
+)
+data class RecurringBillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val category: String = RecurringBillCategory.RENT_HOUSING.name,
+    val amountToman: Long,
+    val billingCycle: String = RecurringBillingCycle.MONTHLY.name,
+    val dueDayOfMonth: Int = 1,
+    val isActive: Boolean = true,
+    val autoDeductFromBudget: Boolean = true,
+    val lastPaidYearMonthJalali: String = "",
+    val notes: String = "",
+    val createdAtJalali: String = ""
+) {
+    val categoryEnum: RecurringBillCategory
+        get() = runCatching { RecurringBillCategory.valueOf(category) }
+            .getOrDefault(RecurringBillCategory.OTHER_BILL)
+
+    val billingCycleEnum: RecurringBillingCycle
+        get() = runCatching { RecurringBillingCycle.valueOf(billingCycle) }
+            .getOrDefault(RecurringBillingCycle.MONTHLY)
+
+    val monthlyEquivalentToman: Long
+        get() {
+            val divisor = billingCycleEnum.divisorMonths.coerceAtLeast(1)
+            return ((amountToman.coerceAtLeast(0L) + divisor - 1) / divisor)
+        }
+}
+

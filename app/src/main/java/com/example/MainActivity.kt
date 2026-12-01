@@ -129,6 +129,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import com.example.ai.configureAppCheck
 import com.example.notification.GoalThresholdNotificationManager
+import com.example.notification.MonthlyBudgetSpendingAlertNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
 import com.example.work.CloudBackupWorkScheduler
 
@@ -157,6 +158,7 @@ class MainActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
                 }
             }
@@ -199,6 +201,7 @@ fun TarazinoAppRoot(
         if (granted) {
             ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
         }
     }
     LaunchedEffect(Unit) {
@@ -832,6 +835,18 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenBudgetTracker = {
                                         viewModel.openBudgetTrackerScreen()
+                                    },
+                                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate ->
+                                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate)
+                                    },
+                                    onAddSavingsGoalContribution = { goalId, delta ->
+                                        viewModel.addContributionToSavingsGoal(goalId, delta)
+                                    },
+                                    onSetSavingsGoalSavedAmount = { goalId, newSaved ->
+                                        viewModel.setSavingsGoalSavedAmount(goalId, newSaved)
+                                    },
+                                    onDeleteSavingsGoal = { goalId ->
+                                        viewModel.deleteSavingsGoal(goalId)
                                     }
                                 )
 
@@ -905,8 +920,8 @@ fun TarazinoAppRoot(
                                         viewModel.updateBudgetPlannerSettings(inc, livingPct, days)
                                     },
                                     onQuickPayInstallment = { viewModel.quickPayInstallment(it) },
-                                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes ->
-                                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes)
+                                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate ->
+                                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate)
                                     },
                                     onAddSavingsGoalContribution = { goalId, delta ->
                                         viewModel.addContributionToSavingsGoal(goalId, delta)
@@ -916,6 +931,36 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteSavingsGoal = { goalId ->
                                         viewModel.deleteSavingsGoal(goalId)
+                                    },
+                                    onSaveRecurringBill = { id, title, cat, amount, cycle, dueDay, isActive, autoDeduct, isPaid, yearMonth, notes ->
+                                        viewModel.saveRecurringBill(
+                                            id = id,
+                                            title = title,
+                                            category = cat,
+                                            amountToman = amount,
+                                            billingCycle = cycle,
+                                            dueDayOfMonth = dueDay,
+                                            isActive = isActive,
+                                            autoDeductFromBudget = autoDeduct,
+                                            isPaidThisMonth = isPaid,
+                                            yearMonthJalali = yearMonth,
+                                            notes = notes
+                                        )
+                                    },
+                                    onToggleRecurringBillAutoDeduct = { billId, autoDeduct ->
+                                        viewModel.toggleRecurringBillAutoDeduct(billId, autoDeduct)
+                                    },
+                                    onToggleRecurringBillActive = { billId, active ->
+                                        viewModel.toggleRecurringBillActive(billId, active)
+                                    },
+                                    onToggleRecurringBillPaidForMonth = { billId, yearMonth, markPaid ->
+                                        viewModel.toggleRecurringBillPaidForMonth(billId, yearMonth, markPaid)
+                                    },
+                                    onDeleteRecurringBill = { billId ->
+                                        viewModel.deleteRecurringBill(billId)
+                                    },
+                                    onCreateStarterRecurringBills = { yearMonth ->
+                                        viewModel.createStarterRecurringBills(yearMonth)
                                     },
                                     onOpenDebtStrategyCalculator = {
                                         viewModel.openDebtStrategyCalculatorScreen()
@@ -1158,8 +1203,8 @@ fun TarazinoAppRoot(
                     savingsGoals = uiState.savingsGoals,
                     monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
                     currentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: 0L,
-                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes ->
-                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes)
+                    onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate ->
+                        viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate)
                     },
                     onAddSavingsGoalContribution = { goalId, delta ->
                         viewModel.addContributionToSavingsGoal(goalId, delta)
@@ -1177,6 +1222,37 @@ fun TarazinoAppRoot(
                             onSaved = onSaved,
                             onInvalidAmount = onInvalid
                         )
+                    },
+                    recurringBills = uiState.recurringBills,
+                    onSaveRecurringBill = { id, title, cat, amount, cycle, dueDay, isActive, autoDeduct, isPaid, yearMonth, notes ->
+                        viewModel.saveRecurringBill(
+                            id = id,
+                            title = title,
+                            category = cat,
+                            amountToman = amount,
+                            billingCycle = cycle,
+                            dueDayOfMonth = dueDay,
+                            isActive = isActive,
+                            autoDeductFromBudget = autoDeduct,
+                            isPaidThisMonth = isPaid,
+                            yearMonthJalali = yearMonth,
+                            notes = notes
+                        )
+                    },
+                    onToggleRecurringBillAutoDeduct = { billId, autoDeduct ->
+                        viewModel.toggleRecurringBillAutoDeduct(billId, autoDeduct)
+                    },
+                    onToggleRecurringBillActive = { billId, active ->
+                        viewModel.toggleRecurringBillActive(billId, active)
+                    },
+                    onToggleRecurringBillPaidForMonth = { billId, yearMonth, markPaid ->
+                        viewModel.toggleRecurringBillPaidForMonth(billId, yearMonth, markPaid)
+                    },
+                    onDeleteRecurringBill = { billId ->
+                        viewModel.deleteRecurringBill(billId)
+                    },
+                    onCreateStarterRecurringBills = { yearMonth ->
+                        viewModel.createStarterRecurringBills(yearMonth)
                     },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
                 )

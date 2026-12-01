@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -59,19 +62,16 @@ import com.example.domain.CustomSavingsGoalProgress
 import com.example.domain.CustomSavingsGoalsEngine
 import com.example.domain.CustomSavingsGoalsPortfolioReport
 import com.example.domain.MonthlyBudgetSummaryReport
+import com.example.domain.SaveToReachCadenceMode
 import com.example.domain.SavingsBudgetAlignmentStatus
+import com.example.domain.SavingsGoalTargetFeasibility
 import com.example.ui.animation.LocalAnimationController
 import com.example.ui.theme.LocalTarazinoColors
 
 /**
- * Reusable Jetpack Compose UI component for defining and tracking custom Savings Goals
- * integrated with Tarazino's monthly budget tracking logic ([MonthlyBudgetSummaryReport]).
- *
- * Displays:
- * - Live budget-to-savings alignment banner (unspent monthly budget surplus vs. planned monthly contributions)
- * - Overall savings portfolio progress bar animated via [LocalAnimationController]
- * - Individual goal cards with target progress bars, projected Persian completion month,
- *   linked budget category tag, and 1-tap contribution / budget-surplus sweep dialogs
+ * Reusable Jetpack Compose UI component for defining and tracking specific Savings Goals
+ * with Target Amounts and Target Jalali Dates, automatically calculating daily or monthly
+ * 'save-to-reach' requirements based on current available funds.
  */
 @Composable
 fun CustomSavingsGoalsSection(
@@ -90,7 +90,8 @@ fun CustomSavingsGoalsSection(
         savedAmountToman: Long,
         monthlyContributionTargetToman: Long,
         linkedBudgetCategoryId: Long?,
-        notes: String
+        notes: String,
+        targetDateJalali: String
     ) -> Unit,
     onAddContribution: (goalId: Long, deltaToman: Long) -> Unit,
     onSetSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit,
@@ -103,6 +104,7 @@ fun CustomSavingsGoalsSection(
     var showEditorDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var contributingGoal by remember { mutableStateOf<CustomSavingsGoalProgress?>(null) }
+    var cadenceMode by remember { mutableStateOf(SaveToReachCadenceMode.MONTHLY) }
 
     val portfolio: CustomSavingsGoalsPortfolioReport = remember(
         savingsGoals,
@@ -147,8 +149,8 @@ fun CustomSavingsGoalsSection(
         ) {
             // 1. Section Header & Add Goal Button
             TarazinoSectionHeader(
-                title = "اهداف پس‌انداز اختصاصی",
-                subtitle = "متصل به مازاد بودجه ماهانه و پیگیری پیشرفت هدف",
+                title = "اهداف پس‌انداز و برنامه‌ریز تاریخ هدف",
+                subtitle = "محاسبه پس‌انداز روزانه و ماهانه لازم بر اساس وجوه در دسترس",
                 icon = Icons.Default.Savings,
                 accentColor = MaterialTheme.colorScheme.secondary,
                 trailing = {
@@ -182,7 +184,7 @@ fun CustomSavingsGoalsSection(
                 }
             )
 
-            // 2. Budget Tracking Integration Banner
+            // 2. Daily vs. Monthly 'Save-to-Reach' Cadence Switcher & Available Funds Overview
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = alignmentColor.copy(alpha = 0.11f),
@@ -195,7 +197,7 @@ fun CustomSavingsGoalsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -213,7 +215,7 @@ fun CustomSavingsGoalsSection(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "همگام‌سازی با بودجه ماهانه",
+                                text = "تحلیل وجوه آزاد و نرخ پس‌انداز تا سررسید",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -225,20 +227,90 @@ fun CustomSavingsGoalsSection(
                         )
                     }
 
+                    // Segmented Daily / Monthly Cadence Switcher
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("savings_goals_cadence_switcher")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SaveToReachCadenceMode.entries.forEach { mode ->
+                                val isSelected = cadenceMode == mode
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { cadenceMode = mode }
+                                        .testTag("savings_goals_cadence_${mode.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = if (mode == SaveToReachCadenceMode.DAILY) {
+                                                Icons.Default.Today
+                                            } else {
+                                                Icons.Default.CalendarMonth
+                                            },
+                                            contentDescription = mode.labelFa,
+                                            tint = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = mode.labelFa,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val isDaily = cadenceMode == SaveToReachCadenceMode.DAILY
                         SavingsBudgetKpiMini(
-                            label = "مازاد قابل انتقال بودجه",
-                            value = formatCompactPersianToman(portfolio.availableBudgetSurplusToman, privacyMasked),
-                            accentColor = ext.positive,
+                            label = if (isDaily) "پس‌انداز روزانه لازم کل اهداف" else "پس‌انداز ماهانه لازم کل اهداف",
+                            value = if (isDaily) {
+                                "${formatCompactPersianToman(portfolio.totalRequiredDailySaveToReachToman, privacyMasked)} / روز"
+                            } else {
+                                "${formatCompactPersianToman(portfolio.totalRequiredMonthlySaveToReachToman, privacyMasked)} / ماه"
+                            },
+                            accentColor = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.weight(1f)
                         )
                         SavingsBudgetKpiMini(
-                            label = "سهم ماهانه اهداف",
-                            value = formatCompactPersianToman(portfolio.totalMonthlyContributionTargetToman, privacyMasked),
-                            accentColor = MaterialTheme.colorScheme.secondary,
+                            label = if (isDaily) "ظرفیت آزاد روزانه فعلی" else "وجوه آزاد قابل تخصیص ماه",
+                            value = if (isDaily) {
+                                "${formatCompactPersianToman(portfolio.availableDailySavingsCapacityToman, privacyMasked)} / روز"
+                            } else {
+                                formatCompactPersianToman(portfolio.effectiveMonthlySavingsCapacityToman, privacyMasked)
+                            },
+                            accentColor = ext.positive,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -312,7 +384,7 @@ fun CustomSavingsGoalsSection(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "اهدافی مانند صندوق اضطراری، سفر یا خرید مسکن تعریف کنید تا مازاد بودجه ماهانه خود را مستقیم به سمت آن‌ها هدایت کنید.",
+                        text = "با تعیین مبلغ هدف و تاریخ سررسید، برنامه به‌طور خودکار مبلغ پس‌انداز روزانه یا ماهانه لازم را بر اساس وجوه آزاد شما محاسبه می‌کند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -323,9 +395,13 @@ fun CustomSavingsGoalsSection(
                     portfolio.goals.forEach { goalItem ->
                         CustomSavingsGoalCard(
                             item = goalItem,
+                            cadenceMode = cadenceMode,
                             currencyUnit = currencyUnit,
                             privacyMasked = privacyMasked,
                             onDeposit = { contributingGoal = goalItem },
+                            onSweepAvailableFunds = { sweepAmount ->
+                                onAddContribution(goalItem.entity.id, sweepAmount)
+                            },
                             onEdit = {
                                 editingGoal = goalItem.entity
                                 showEditorDialog = true
@@ -342,12 +418,13 @@ fun CustomSavingsGoalsSection(
         CustomSavingsGoalEditorDialog(
             initialGoal = editingGoal,
             budgetCategories = budgetCategories,
+            availableBudgetSurplusToman = portfolio.availableBudgetSurplusToman,
             onDismiss = {
                 showEditorDialog = false
                 editingGoal = null
             },
-            onSave = { id, title, cat, target, saved, monthly, linkedBudgetId, notes ->
-                onSaveGoal(id, title, cat, target, saved, monthly, linkedBudgetId, notes)
+            onSave = { id, title, cat, target, saved, monthly, linkedBudgetId, notes, targetDateJalali ->
+                onSaveGoal(id, title, cat, target, saved, monthly, linkedBudgetId, notes, targetDateJalali)
                 showEditorDialog = false
                 editingGoal = null
             }
@@ -411,9 +488,11 @@ private fun SavingsBudgetKpiMini(
 @Composable
 private fun CustomSavingsGoalCard(
     item: CustomSavingsGoalProgress,
+    cadenceMode: SaveToReachCadenceMode,
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     onDeposit: () -> Unit,
+    onSweepAvailableFunds: (Long) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -421,6 +500,14 @@ private fun CustomSavingsGoalCard(
     val animController = LocalAnimationController.current
 
     val goalColor = if (item.isAchieved) ext.positive else Color(item.entity.colorHex)
+    val feasibilityColor = when (item.feasibilityStatus) {
+        SavingsGoalTargetFeasibility.ACHIEVED -> ext.positive
+        SavingsGoalTargetFeasibility.COVERED_BY_FUNDS -> ext.positive
+        SavingsGoalTargetFeasibility.ON_TRACK -> MaterialTheme.colorScheme.primary
+        SavingsGoalTargetFeasibility.NEEDS_ACCELERATION -> ext.warning
+        SavingsGoalTargetFeasibility.PAST_DUE -> ext.danger
+    }
+
     val animatedFill = rememberSpringFloatAnimatable(
         targetValue = item.progressFraction,
         initialValue = 0f,
@@ -472,6 +559,31 @@ private fun CustomSavingsGoalCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = "تاریخ هدف",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (item.isAchieved) {
+                                "سررسید هدف: ${item.targetDateFormattedFa}"
+                            } else {
+                                "تاریخ هدف: ${item.targetDateFormattedFa} (${
+                                    PersianCurrencyEngine.toPersianDigits(item.daysRemainingToTargetDate.toString())
+                                } روز مانده)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (item.linkedBudgetCategoryName != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -481,7 +593,7 @@ private fun CustomSavingsGoalCard(
                                 imageVector = Icons.Default.Link,
                                 contentDescription = null,
                                 tint = ext.positive,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = "متصل به بودجه «${item.linkedBudgetCategoryName}»",
@@ -491,25 +603,26 @@ private fun CustomSavingsGoalCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    } else if (item.entity.notes.isNotBlank()) {
-                        Text(
-                            text = item.entity.notes,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
 
-                TarazinoStatusPill(
-                    text = if (item.isAchieved) {
-                        "تکمیل شد ✨"
-                    } else {
-                        "${PersianCurrencyEngine.toPersianDigits(item.progressPercent.toString())}٪"
-                    },
-                    accentColor = goalColor
-                )
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    TarazinoStatusPill(
+                        text = if (item.isAchieved) {
+                            "تکمیل شد ✨"
+                        } else {
+                            "${PersianCurrencyEngine.toPersianDigits(item.progressPercent.toString())}٪"
+                        },
+                        accentColor = goalColor
+                    )
+                    Text(
+                        text = item.feasibilityStatus.badgeFa,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = feasibilityColor
+                    )
+                }
             }
 
             // Progress Bar towards Target Amount
@@ -553,6 +666,130 @@ private fun CustomSavingsGoalCard(
                 }
             }
 
+            // Daily & Monthly 'Save-to-Reach' Requirement Box (Based on Current Available Funds & Target Date)
+            if (!item.isAchieved) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, feasibilityColor.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("savings_goal_save_to_reach_box_${item.entity.id}")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val highlightDaily = cadenceMode == SaveToReachCadenceMode.DAILY
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (highlightDaily) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                                },
+                                border = if (highlightDaily) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = "پس‌انداز روزانه لازم",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${formatCompactPersianToman(item.requiredDailySaveToReachToman, privacyMasked)} / روز",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (highlightDaily) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (!highlightDaily) {
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                                },
+                                border = if (!highlightDaily) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = "پس‌انداز ماهانه لازم",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${formatCompactPersianToman(item.requiredMonthlySaveToReachToman, privacyMasked)} / ماه",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (!highlightDaily) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        // Available Funds Smart Adjustment Hint + 1-Tap Sweep Action
+                        if (item.allocatedAvailableFundsToman > 0L) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (item.netGapAfterAvailableFundsToman == 0L) {
+                                        "با تخصیص ${formatCompactPersianToman(item.allocatedAvailableFundsToman, privacyMasked)} وجه آزاد فعلی، هدف کامل می‌شود!"
+                                    } else {
+                                        "با کسر وجه آزاد (${formatCompactPersianToman(item.allocatedAvailableFundsToman, privacyMasked)}): روزی ${
+                                            formatCompactPersianToman(item.requiredDailyAfterAvailableFundsToman, privacyMasked)
+                                        }"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = ext.positive,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = ext.positive.copy(alpha = 0.18f),
+                                    border = BorderStroke(0.8.dp, ext.positive.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onSweepAvailableFunds(item.allocatedAvailableFundsToman) }
+                                        .testTag("savings_goal_quick_sweep_${item.entity.id}")
+                                ) {
+                                    Text(
+                                        text = "تخصیص آنی",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = ext.positive,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Remaining Amount & Projected Completion Date
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -581,7 +818,7 @@ private fun CustomSavingsGoalCard(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "تحقق: $monthFa",
+                            text = "سررسید: $monthFa",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary

@@ -301,6 +301,7 @@ object ShamsiInstallmentNotificationManager {
         runCatching {
             ensureNotificationChannel(context)
             GoalThresholdNotificationManager.ensureNotificationChannel(context)
+            MonthlyBudgetSpendingAlertNotificationManager.ensureNotificationChannel(context)
             if (!isBackgroundReminderEnabled(context)) {
                 WorkManager.getInstance(context.applicationContext).cancelUniqueWork(PERIODIC_WORK_NAME)
                 return
@@ -318,6 +319,7 @@ object ShamsiInstallmentNotificationManager {
         runCatching {
             ensureNotificationChannel(context)
             GoalThresholdNotificationManager.ensureNotificationChannel(context)
+            MonthlyBudgetSpendingAlertNotificationManager.ensureNotificationChannel(context)
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
@@ -439,6 +441,12 @@ class ShamsiInstallmentReminderWorker(
                 GoalThresholdNotificationManager.evaluateAndNotifyIfThresholdCrossed(
                     context = applicationContext,
                     forceEvenIfBelowThreshold = false
+                )
+            }
+            if (MonthlyBudgetSpendingAlertNotificationManager.isAutoBudgetAlertEnabled(applicationContext)) {
+                MonthlyBudgetSpendingAlertNotificationManager.evaluateAndNotifyOnBudgetChange(
+                    context = applicationContext,
+                    forceNotify = false
                 )
             }
             Result.success()

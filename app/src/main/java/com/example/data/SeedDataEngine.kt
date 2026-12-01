@@ -757,6 +757,73 @@ object SeedDataEngine {
             )
         )
 
+        // 9. Seed Recurring Monthly Bills (Rent, Subscriptions, Fixed Utilities)
+        dao.clearAllRecurringBills()
+        dao.insertRecurringBills(
+            listOf(
+                RecurringBillEntity(
+                    title = "اجاره‌بهای ماهانه آپارتمان",
+                    category = RecurringBillCategory.RENT_HOUSING.name,
+                    amountToman = 12_000_000L,
+                    billingCycle = RecurringBillingCycle.MONTHLY.name,
+                    dueDayOfMonth = 1,
+                    isActive = true,
+                    autoDeductFromBudget = true,
+                    lastPaidYearMonthJalali = currentMonthPrefix,
+                    notes = "واریز اول هر ماه به حساب صاحب‌خانه",
+                    createdAtJalali = todayStr
+                ),
+                RecurringBillEntity(
+                    title = "شارژ و نگهبانی ساختمان",
+                    category = RecurringBillCategory.BUILDING_HOA.name,
+                    amountToman = 950_000L,
+                    billingCycle = RecurringBillingCycle.MONTHLY.name,
+                    dueDayOfMonth = 5,
+                    isActive = true,
+                    autoDeductFromBudget = true,
+                    lastPaidYearMonthJalali = currentMonthPrefix,
+                    notes = "شارژ ثابت ماهانه مجتمع مسکونی",
+                    createdAtJalali = todayStr
+                ),
+                RecurringBillEntity(
+                    title = "اشتراک اینترنت فیبر نوری و موبایل",
+                    category = RecurringBillCategory.UTILITIES_INTERNET.name,
+                    amountToman = 680_000L,
+                    billingCycle = RecurringBillingCycle.MONTHLY.name,
+                    dueDayOfMonth = 10,
+                    isActive = true,
+                    autoDeductFromBudget = true,
+                    lastPaidYearMonthJalali = "",
+                    notes = "بسته اینترنت خانگی + قبض دائمی همراه",
+                    createdAtJalali = todayStr
+                ),
+                RecurringBillEntity(
+                    title = "اشتراک پلتفرم‌های فیلم و موسیقی",
+                    category = RecurringBillCategory.SUBSCRIPTION.name,
+                    amountToman = 1_350_000L,
+                    billingCycle = RecurringBillingCycle.QUARTERLY.name,
+                    dueDayOfMonth = 15,
+                    isActive = true,
+                    autoDeductFromBudget = true,
+                    lastPaidYearMonthJalali = "",
+                    notes = "تمدید ۳ ماهه فیلیمو و سرویس ابری (معادل ۴۵۰ هزار تومان در ماه)",
+                    createdAtJalali = todayStr
+                ),
+                RecurringBillEntity(
+                    title = "شهریه باشگاه ورزشی",
+                    category = RecurringBillCategory.INSURANCE_EDUCATION.name,
+                    amountToman = 1_400_000L,
+                    billingCycle = RecurringBillingCycle.MONTHLY.name,
+                    dueDayOfMonth = 3,
+                    isActive = true,
+                    autoDeductFromBudget = true,
+                    lastPaidYearMonthJalali = currentMonthPrefix,
+                    notes = "تمدید ماهانه دوره بدنسازی",
+                    createdAtJalali = todayStr
+                )
+            )
+        )
+
         return true
     }
 }

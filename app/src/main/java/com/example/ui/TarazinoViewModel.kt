@@ -20,6 +20,9 @@ import com.example.data.InstallmentStatus
 import com.example.data.LedgerSubRecordEntity
 import com.example.data.MonthlyMilestoneExpenseAggregate
 import com.example.data.ObligationEntity
+import com.example.data.RecurringBillCategory
+import com.example.data.RecurringBillEntity
+import com.example.data.RecurringBillingCycle
 import com.example.data.SavingsGoalCategory
 import com.example.data.SavingsGoalEntity
 import com.example.data.TarazinoDatabase
@@ -115,6 +118,7 @@ data class TarazinoUiState(
     val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate> = emptyList(),
     val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val recurringBills: List<RecurringBillEntity> = emptyList(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -510,16 +514,18 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val events: List<EventEntity>,
         val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate>,
         val budgetCategories: List<BudgetCategoryEntity>,
-        val savingsGoals: List<SavingsGoalEntity>
+        val savingsGoals: List<SavingsGoalEntity>,
+        val recurringBills: List<RecurringBillEntity>
     )
 
     private val eventsAndTrendsFlow = combine(
         repository.eventsFlow,
         repository.monthlyMilestoneExpenseTrendsFlow,
         repository.budgetCategoriesFlow,
-        repository.savingsGoalsFlow
-    ) { events, monthlyTrends, budgetCategories, savingsGoals ->
-        EventsBudgetSavingsGroup(events, monthlyTrends, budgetCategories, savingsGoals)
+        repository.savingsGoalsFlow,
+        repository.recurringBillsFlow
+    ) { events, monthlyTrends, budgetCategories, savingsGoals, recurringBills ->
+        EventsBudgetSavingsGroup(events, monthlyTrends, budgetCategories, savingsGoals, recurringBills)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -544,6 +550,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             monthlyMilestoneExpenses = eventsGroup.monthlyMilestoneExpenses,
             budgetCategories = eventsGroup.budgetCategories,
             savingsGoals = eventsGroup.savingsGoals,
+            recurringBills = eventsGroup.recurringBills,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,
@@ -1641,6 +1648,26 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         _isDebtStrategyCalculatorOpen.value = false
     }
 
+    private suspend fun evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali: String? = null) {
+        val appCtx = getApplication<Application>()
+        val prevNotifiedPct = if (!yearMonthJalali.isNullOrBlank()) {
+            com.example.notification.MonthlyBudgetSpendingAlertNotificationManager
+                .getLastNotifiedTierPercentForMonth(appCtx, yearMonthJalali)
+        } else {
+            0
+        }
+        val eval = com.example.notification.MonthlyBudgetSpendingAlertNotificationManager
+            .evaluateAndNotifyOnBudgetChange(
+                context = appCtx,
+                targetYearMonthJalali = yearMonthJalali,
+                forceNotify = false
+            )
+        val currTierPct = eval.highestReachedTier.thresholdPercent
+        if (eval.shouldNotify && currTierPct > prevNotifiedPct) {
+            showToast("${eval.notificationTitleFa} — ${eval.notificationShortTextFa}")
+        }
+    }
+
     fun saveBudgetCategory(
         id: Long,
         name: String,
@@ -1665,6 +1692,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                 )
             )
             showToast(if (id == 0L) "دسته بودجه «$name» با موفقیت افزوده شد." else "تغییرات دسته بودجه «$name» ذخیره شد.")
+            evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali)
         }
     }
 
@@ -1673,6 +1701,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.addBudgetCategorySpending(categoryId, deltaToman)
             showToast("هزینه جدید با موفقیت در بودجه ماهانه ثبت شد.")
+            evaluateAndTriggerBudgetMilestoneAlerts()
         }
     }
 
@@ -1680,6 +1709,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.setBudgetCategorySpent(categoryId, newSpentToman.coerceAtLeast(0L))
             showToast("مبلغ هزینه‌شده به‌روزرسانی شد.")
+            evaluateAndTriggerBudgetMilestoneAlerts()
         }
     }
 
@@ -1687,6 +1717,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.deleteBudgetCategoryById(categoryId)
             showToast("دسته بودجه حذف شد.")
+            evaluateAndTriggerBudgetMilestoneAlerts()
         }
     }
 
@@ -1697,6 +1728,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             )
             repository.insertBudgetCategoriesBatch(templates)
             showToast("دسته‌های پیشنهادی بودجه ماهانه ایجاد شدند.")
+            evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali)
         }
     }
 
@@ -1732,6 +1764,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             )
             val actionVerb = if (record.wasNewCategoryCreated) "ایجاد و ثبت شد" else "به بودجه اضافه شد"
             showToast("هزینه صوتی $formattedAmount در دسته «${record.updatedCategory.name}» $actionVerb.")
+            evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali)
         }
     }
 
@@ -1744,9 +1777,18 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         savedAmountToman: Long,
         monthlyContributionTargetToman: Long,
         linkedBudgetCategoryId: Long?,
-        notes: String
+        notes: String,
+        targetDateJalali: String = ""
     ) {
         viewModelScope.launch {
+            val today = JalaliCalendarEngine.todayJalali()
+            val resolvedTargetDate = if (targetDateJalali.isNotBlank() &&
+                JalaliCalendarEngine.isValidJalaliDate(targetDateJalali)
+            ) {
+                JalaliCalendarEngine.normalizeJalaliDate(targetDateJalali)
+            } else {
+                JalaliCalendarEngine.addJalaliMonths(today, 6)
+            }
             repository.saveSavingsGoal(
                 SavingsGoalEntity(
                     id = id,
@@ -1756,9 +1798,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                     targetAmountToman = targetAmountToman,
                     savedAmountToman = savedAmountToman,
                     monthlyContributionTargetToman = monthlyContributionTargetToman,
+                    targetDateJalali = resolvedTargetDate,
                     linkedBudgetCategoryId = linkedBudgetCategoryId,
                     notes = notes.trim(),
-                    createdAtJalali = JalaliCalendarEngine.todayJalali()
+                    createdAtJalali = today
                 )
             )
             showToast(if (id == 0L) "هدف پس‌انداز «$title» ثبت شد." else "تغییرات هدف پس‌انداز «$title» ذخیره شد.")
@@ -1784,6 +1827,106 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.deleteSavingsGoalById(goalId)
             showToast("هدف پس‌انداز حذف شد.")
+        }
+    }
+
+    // Recurring Monthly Bills CRUD (Rent, Subscriptions, Fixed Utilities)
+    fun saveRecurringBill(
+        id: Long,
+        title: String,
+        category: RecurringBillCategory,
+        amountToman: Long,
+        billingCycle: RecurringBillingCycle,
+        dueDayOfMonth: Int,
+        isActive: Boolean,
+        autoDeductFromBudget: Boolean,
+        isPaidThisMonth: Boolean,
+        yearMonthJalali: String,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            repository.saveRecurringBill(
+                RecurringBillEntity(
+                    id = id,
+                    title = title.trim(),
+                    category = category.name,
+                    amountToman = amountToman.coerceAtLeast(1L),
+                    billingCycle = billingCycle.name,
+                    dueDayOfMonth = dueDayOfMonth.coerceIn(1, 31),
+                    isActive = isActive,
+                    autoDeductFromBudget = autoDeductFromBudget,
+                    lastPaidYearMonthJalali = if (isPaidThisMonth) yearMonthJalali else "",
+                    notes = notes.trim(),
+                    createdAtJalali = JalaliCalendarEngine.todayJalali()
+                )
+            )
+            showToast(
+                if (id == 0L) {
+                    "قبض/اشتراک «$title» ثبت شد و به طور خودکار از بودجه ماهانه کسر گردید."
+                } else {
+                    "تغییرات قبض/اشتراک «$title» ذخیره شد."
+                }
+            )
+        }
+    }
+
+    fun toggleRecurringBillAutoDeduct(billId: Long, autoDeduct: Boolean) {
+        viewModelScope.launch {
+            repository.setRecurringBillAutoDeduct(billId, autoDeduct)
+            showToast(
+                if (autoDeduct) {
+                    "کسر خودکار این قبض از بودجه پیش‌بینی‌شده فعال شد."
+                } else {
+                    "کسر خودکار این قبض از بودجه پیش‌بینی‌شده غیرفعال شد."
+                }
+            )
+        }
+    }
+
+    fun toggleRecurringBillActive(billId: Long, active: Boolean) {
+        viewModelScope.launch {
+            repository.setRecurringBillActive(billId, active)
+            showToast(
+                if (active) {
+                    "قبض/اشتراک مجدداً فعال شد."
+                } else {
+                    "قبض/اشتراک موقتاً معلق شد و از بودجه این ماه کسر نمی‌شود."
+                }
+            )
+        }
+    }
+
+    fun toggleRecurringBillPaidForMonth(billId: Long, yearMonthJalali: String, markPaid: Boolean) {
+        viewModelScope.launch {
+            repository.setRecurringBillPaidForMonth(
+                billId = billId,
+                yearMonthJalali = if (markPaid) yearMonthJalali else ""
+            )
+            showToast(
+                if (markPaid) {
+                    "پرداخت این قبض برای ماه $yearMonthJalali ثبت شد."
+                } else {
+                    "وضعیت پرداخت قبض برای ماه $yearMonthJalali به «در انتظار پرداخت» تغییر یافت."
+                }
+            )
+        }
+    }
+
+    fun deleteRecurringBill(billId: Long) {
+        viewModelScope.launch {
+            repository.deleteRecurringBillById(billId)
+            showToast("قبض/اشتراک ماهانه حذف شد و بودجه خالص به‌روزرسانی گردید.")
+        }
+    }
+
+    fun createStarterRecurringBills(yearMonthJalali: String) {
+        viewModelScope.launch {
+            val starter = com.example.domain.RecurringMonthlyBillsEngine.buildStarterRecurringBills(
+                todayJalali = JalaliCalendarEngine.todayJalali(),
+                currentYearMonthJalali = yearMonthJalali
+            )
+            repository.insertRecurringBillsBatch(starter)
+            showToast("قبوض و اشتراک‌های نمونه (اجاره، اینترنت، شارژ و اشتراک‌ها) ایجاد و از بودجه کسر شدند.")
         }
     }
 

@@ -86,6 +86,8 @@ import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
 import com.example.data.InstallmentEntity
+import com.example.data.RecurringBillCategory
+import com.example.data.RecurringBillingCycle
 import com.example.data.SavingsGoalCategory
 import com.example.domain.MonthlyBudgetTrackerEngine
 import com.example.ui.TarazinoUiState
@@ -132,11 +134,30 @@ fun IntelligenceScreen(
         savedAmountToman: Long,
         monthlyContributionTargetToman: Long,
         linkedBudgetCategoryId: Long?,
-        notes: String
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        notes: String,
+        targetDateJalali: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
     onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
+    onSaveRecurringBill: (
+        id: Long,
+        title: String,
+        category: RecurringBillCategory,
+        amountToman: Long,
+        billingCycle: RecurringBillingCycle,
+        dueDayOfMonth: Int,
+        isActive: Boolean,
+        autoDeductFromBudget: Boolean,
+        isPaidThisMonth: Boolean,
+        yearMonthJalali: String,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    onToggleRecurringBillAutoDeduct: (billId: Long, autoDeduct: Boolean) -> Unit = { _, _ -> },
+    onToggleRecurringBillActive: (billId: Long, active: Boolean) -> Unit = { _, _ -> },
+    onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
+    onDeleteRecurringBill: (billId: Long) -> Unit = {},
+    onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
     onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
@@ -529,6 +550,56 @@ fun IntelligenceScreen(
                     monthlyAggregates = uiState.monthlyMilestoneExpenses,
                     currencyUnit = unit,
                     privacyMasked = masked
+                )
+            }
+        }
+
+        // =========================================================================
+        // 1A2.5. RECURRING MONTHLY BILLS (RENT, SUBSCRIPTIONS, FIXED UTILITIES)
+        //        WITH AUTOMATIC SUBTRACTION FROM PROJECTED MONTHLY BUDGET
+        // =========================================================================
+        item(key = "intel_recurring_monthly_bills_section", contentType = "intel_section_card") {
+            val grossProjectedBudget = remember(
+                currentMonthBudgetReport.totalLimitToman,
+                uiState.preferences.monthlyIncomeToman,
+                uiState.preferences.livingExpensePercent
+            ) {
+                if (currentMonthBudgetReport.totalLimitToman > 0L) {
+                    currentMonthBudgetReport.totalLimitToman
+                } else if (uiState.preferences.monthlyIncomeToman > 0L) {
+                    (uiState.preferences.monthlyIncomeToman * uiState.preferences.livingExpensePercent.coerceIn(10, 90)) / 100L
+                } else {
+                    25_000_000L
+                }
+            }
+            com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
+                com.example.ui.components.RecurringMonthlyBillsSection(
+                    yearMonthJalali = currentMonthBudgetReport.yearMonthJalali,
+                    recurringBills = uiState.recurringBills,
+                    grossProjectedBudgetToman = grossProjectedBudget,
+                    actualVariableCategorySpentToman = currentMonthBudgetReport.totalSpentToman,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onSaveRecurringBill = { id, title, cat, amount, cycle, dueDay, isActive, autoDeduct, isPaid, notes ->
+                        onSaveRecurringBill(
+                            id,
+                            title,
+                            cat,
+                            amount,
+                            cycle,
+                            dueDay,
+                            isActive,
+                            autoDeduct,
+                            isPaid,
+                            currentMonthBudgetReport.yearMonthJalali,
+                            notes
+                        )
+                    },
+                    onToggleBillAutoDeduct = onToggleRecurringBillAutoDeduct,
+                    onToggleBillActive = onToggleRecurringBillActive,
+                    onToggleBillPaidForMonth = onToggleRecurringBillPaidForMonth,
+                    onDeleteRecurringBill = onDeleteRecurringBill,
+                    onCreateStarterRecurringBills = onCreateStarterRecurringBills
                 )
             }
         }

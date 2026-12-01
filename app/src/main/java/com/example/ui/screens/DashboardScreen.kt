@@ -185,6 +185,20 @@ fun DashboardScreen(
     onToggleCalendarEventCompleted: (Long, Boolean) -> Unit = { _, _ -> },
     onDeleteCalendarEvent: (Long) -> Unit = {},
     onOpenBudgetTracker: () -> Unit = {},
+    onSaveSavingsGoal: (
+        id: Long,
+        title: String,
+        category: com.example.data.SavingsGoalCategory,
+        targetAmountToman: Long,
+        savedAmountToman: Long,
+        monthlyContributionTargetToman: Long,
+        linkedBudgetCategoryId: Long?,
+        notes: String,
+        targetDateJalali: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onAddSavingsGoalContribution: (goalId: Long, deltaToman: Long) -> Unit = { _, _ -> },
+    onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
+    onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -578,6 +592,29 @@ fun DashboardScreen(
                 fallbackMonthlyBudgetLimitToman = fallbackLimit,
                 fallbackSpentToman = currentMonthDue,
                 onOpenBudgetTracker = onOpenBudgetTracker
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            com.example.ui.components.MonthlyBudgetSpendingAlertCard(
+                categories = uiState.budgetCategories,
+                fallbackMonthlyLimitToman = fallbackLimit,
+                fallbackMonthlySpentToman = currentMonthDue,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onOpenBudgetTracker = onOpenBudgetTracker
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            com.example.ui.components.CustomSavingsGoalsSection(
+                savingsGoals = uiState.savingsGoals,
+                budgetReport = currentMonthBudgetReport,
+                budgetCategories = uiState.budgetCategories,
+                monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                currentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: currentMonthDue,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onSaveGoal = onSaveSavingsGoal,
+                onAddContribution = onAddSavingsGoalContribution,
+                onSetSavedAmount = onSetSavingsGoalSavedAmount,
+                onDeleteGoal = onDeleteSavingsGoal
             )
         }
 

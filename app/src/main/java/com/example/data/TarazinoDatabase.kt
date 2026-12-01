@@ -24,9 +24,10 @@ import java.util.concurrent.atomic.AtomicReference
         LedgerSubRecordEntity::class,
         EventEntity::class,
         BudgetCategoryEntity::class,
-        SavingsGoalEntity::class
+        SavingsGoalEntity::class,
+        RecurringBillEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TarazinoDatabase : RoomDatabase() {
@@ -143,6 +144,38 @@ abstract class TarazinoDatabase : RoomDatabase() {
         }
 
         /**
+         * Preserves existing user data when upgrading from schema v4 to v5 by creating the
+         * `recurring_bills` table and its indices in place.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_bills` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `amountToman` INTEGER NOT NULL,
+                        `billingCycle` TEXT NOT NULL,
+                        `dueDayOfMonth` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `autoDeductFromBudget` INTEGER NOT NULL,
+                        `lastPaidYearMonthJalali` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAtJalali` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recurring_bills_category` ON `recurring_bills` (`category`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recurring_bills_dueDayOfMonth` ON `recurring_bills` (`dueDayOfMonth`)"
+                )
+            }
+        }
+
+        /**
          * Returns `true` only when every Room table in the schema contains zero rows.
          */
         suspend fun isDatabaseEmpty(dao: TarazinoDao): Boolean {
@@ -152,7 +185,8 @@ abstract class TarazinoDatabase : RoomDatabase() {
                 dao.getAllSubRecordsOnce().isEmpty() &&
                 dao.getAllEventsOnce().isEmpty() &&
                 dao.getAllBudgetCategoriesOnce().isEmpty() &&
-                dao.getAllSavingsGoalsOnce().isEmpty()
+                dao.getAllSavingsGoalsOnce().isEmpty() &&
+                dao.getAllRecurringBillsOnce().isEmpty()
         }
 
         fun getInstance(context: Context): TarazinoDatabase {
@@ -207,7 +241,7 @@ abstract class TarazinoDatabase : RoomDatabase() {
             if (allowMainThreadQueries) {
                 builder.allowMainThreadQueries()
             }
-            builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             builder.fallbackToDestructiveMigration(dropAllTables = true)
 
             val dbRef = AtomicReference<TarazinoDatabase?>(null)
