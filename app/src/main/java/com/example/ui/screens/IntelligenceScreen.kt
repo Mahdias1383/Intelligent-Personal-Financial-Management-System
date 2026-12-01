@@ -556,6 +556,23 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 1A2.2. DYNAMIC MONTHLY SPENDING BY CATEGORY PIE CHART & BIGGEST EXPENSE DRIVERS
+        // =========================================================================
+        item(key = "intel_monthly_spending_category_pie_chart_card", contentType = "intel_chart_card") {
+            com.example.ui.components.TarazinoStaggeredReveal(index = 2) {
+                com.example.ui.components.MonthlySpendingCategoryPieChartCard(
+                    budgetCategories = uiState.budgetCategories,
+                    recurringBills = uiState.recurringBills,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onCreateStarterCategories = {
+                        onCreateStarterRecurringBills(currentMonthBudgetReport.yearMonthJalali)
+                    }
+                )
+            }
+        }
+
+        // =========================================================================
         // 1A2.5. RECURRING MONTHLY BILLS (RENT, SUBSCRIPTIONS, FIXED UTILITIES)
         //        WITH AUTOMATIC SUBTRACTION FROM PROJECTED MONTHLY BUDGET
         // =========================================================================

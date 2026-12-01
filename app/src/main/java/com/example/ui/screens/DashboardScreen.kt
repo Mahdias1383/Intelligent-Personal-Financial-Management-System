@@ -1436,13 +1436,22 @@ fun DashboardScreen(
                         }
 
                         DashboardModuleId.CATEGORY_DONUT_CHART -> {
-                            val activeSlice = categorySlices.find { it.category == selectedDonutCategory }
-                            TarazinoGlassCard(
-                                cornerRadius = 26.dp,
-                                modifier = Modifier
-                                    .tourSpotlightTarget("dashboard_category_donut")
-                                    .testTag("dashboard_category_donut_card")
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                com.example.ui.components.MonthlySpendingCategoryPieChartCard(
+                                    budgetCategories = uiState.budgetCategories,
+                                    recurringBills = uiState.recurringBills,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onOpenBudgetTracker = onOpenBudgetTracker
+                                )
+
+                                val activeSlice = categorySlices.find { it.category == selectedDonutCategory }
+                                TarazinoGlassCard(
+                                    cornerRadius = 26.dp,
+                                    modifier = Modifier
+                                        .tourSpotlightTarget("dashboard_category_donut")
+                                        .testTag("dashboard_category_donut_card")
+                                ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     TarazinoSectionHeader(
                                         title = "ترکیب تعهدات بر اساس دسته",
@@ -1681,6 +1690,7 @@ fun DashboardScreen(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
 

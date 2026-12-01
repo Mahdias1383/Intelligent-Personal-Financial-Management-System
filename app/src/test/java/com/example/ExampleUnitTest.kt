@@ -1832,7 +1832,103 @@ class ExampleUnitTest {
         assertEquals(2, billsOnlyModel.allMonthEvents.size)
         assertTrue(billsOnlyModel.allMonthEvents.all { it.eventType == com.example.data.EventType.RECURRING_BILL })
     }
+
+    @Test
+    fun verifyMonthlySpendingCategoryPieChartEngineIdentifiesBiggestExpenseDrivers() {
+        val categories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L,
+                name = "مسکن و اجاره",
+                iconKey = com.example.data.BudgetCategoryIconKey.HOUSING.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 15_000_000L,
+                actualSpentToman = 8_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L,
+                name = "خوراک و سوپرمارکت",
+                iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 8_000_000L,
+                actualSpentToman = 6_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 3L,
+                name = "تفریح و اشتراک‌ها",
+                iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 3_000_000L,
+                actualSpentToman = 2_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 4L,
+                name = "حمل‌ونقل و خودرو",
+                iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 2_500_000L,
+                actualSpentToman = 1_000_000L
+            )
+        )
+        val recurringBills = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 10L,
+                title = "اجاره‌بهای آپارتمان",
+                category = com.example.data.RecurringBillCategory.RENT_HOUSING.name, // maps to HOUSING
+                amountToman = 3_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                isActive = true
+            )
+        )
+
+        // 1. Combined Total Scope: Housing = 8M + 3M = 11M (55%), Food = 6M (30%), Entertainment = 2M (10%), Transport = 1M (5%) -> Total = 20M
+        val combinedReport = com.example.domain.MonthlySpendingCategoryPieChartEngine.buildPieChartReport(
+            year = 1405,
+            month = 8,
+            budgetCategories = categories,
+            recurringBills = recurringBills,
+            scopeMode = com.example.domain.SpendingPieScopeMode.COMBINED_TOTAL
+        )
+        assertTrue(combinedReport.hasSpendingData)
+        assertEquals(20_000_000L, combinedReport.totalMonthlySpendingToman)
+        assertEquals(17_000_000L, combinedReport.totalVariableSpendingToman)
+        assertEquals(3_000_000L, combinedReport.totalRecurringBillsToman)
+        assertEquals(4, combinedReport.slices.size)
+
+        // #1 Biggest expense driver is HOUSING (55%)
+        val topDriver = combinedReport.topExpenseDriver!!
+        assertEquals(com.example.data.BudgetCategoryIconKey.HOUSING, topDriver.iconKey)
+        assertEquals(1, topDriver.rank)
+        assertTrue(topDriver.isTopExpenseDriver)
+        assertEquals(11_000_000L, topDriver.totalSpentToman)
+        assertEquals(55, topDriver.shareOfTotalSpendingPercent)
+        assertEquals(com.example.domain.ExpenseDriverSeverity.DOMINANT_DRIVER, topDriver.driverSeverity)
+
+        // #2 Expense driver is FOOD (30%)
+        val secondDriver = combinedReport.secondExpenseDriver!!
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, secondDriver.iconKey)
+        assertEquals(2, secondDriver.rank)
+        assertEquals(30, secondDriver.shareOfTotalSpendingPercent)
+
+        // Top 3 drivers account for (11M + 6M + 2M) / 20M = 95%
+        assertEquals(95, combinedReport.topThreeDriversSharePercent)
+
+        // Total pie sweep angles across all slices must sum to 360 degrees
+        val totalSweep = combinedReport.slices.sumOf { it.sweepAngleDegrees.toDouble() }.toFloat()
+        assertEquals(360f, totalSweep, 0.01f)
+
+        // 2. Variable Categories Only Scope: Total = 17M
+        val variableOnly = com.example.domain.MonthlySpendingCategoryPieChartEngine.buildPieChartReport(
+            year = 1405,
+            month = 8,
+            budgetCategories = categories,
+            recurringBills = recurringBills,
+            scopeMode = com.example.domain.SpendingPieScopeMode.VARIABLE_CATEGORIES_ONLY
+        )
+        assertEquals(17_000_000L, variableOnly.totalMonthlySpendingToman)
+        assertEquals(8_000_000L, variableOnly.topExpenseDriver?.totalSpentToman)
+    }
 }
+
 
 
 

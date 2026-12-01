@@ -375,6 +375,24 @@ fun MonthlyBudgetCategoriesScreen(
                         )
                     }
 
+                    // 2.25. Dynamic Monthly Spending by Category Pie Chart & Biggest Expense Drivers
+                    item(
+                        key = "budget_spending_category_pie_chart_card",
+                        contentType = "budget_spending_pie_chart"
+                    ) {
+                        com.example.ui.components.MonthlySpendingCategoryPieChartCard(
+                            budgetCategories = categories,
+                            recurringBills = recurringBills,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            year = activeYear,
+                            month = activeMonth,
+                            onCreateStarterCategories = {
+                                onCreateStarterTemplates(report.yearMonthJalali)
+                            }
+                        )
+                    }
+
                     // 2.3. Automated 50% / 80% / 100% Monthly Spending Limit Notification System Card
                     item(
                         key = "budget_50_80_100_alert_notification_card",
