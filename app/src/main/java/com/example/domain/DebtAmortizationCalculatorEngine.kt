@@ -18,7 +18,8 @@ data class AmortizationInstallmentRow(
     val paymentAmountToman: Long,
     val principalPortionToman: Long,
     val interestPortionToman: Long,
-    val remainingPrincipalAfterToman: Long
+    val remainingPrincipalAfterToman: Long,
+    val cumulativeInterestPaidToman: Long = 0L
 )
 
 data class DebtAmortizationResult(
@@ -33,7 +34,9 @@ data class DebtAmortizationResult(
     val totalInterestToman: Long,
     val interestToTotalRatio: Float,
     val principalToTotalRatio: Float,
-    val schedule: List<AmortizationInstallmentRow>
+    val schedule: List<AmortizationInstallmentRow>,
+    val averageMonthlyInterestToman: Long = 0L,
+    val interestToPrincipalPercent: Double = 0.0
 )
 
 /**
@@ -79,7 +82,8 @@ object DebtAmortizationCalculatorEngine {
                     paymentAmountToman = 0L,
                     principalPortionToman = 0L,
                     interestPortionToman = 0L,
-                    remainingPrincipalAfterToman = 0L
+                    remainingPrincipalAfterToman = 0L,
+                    cumulativeInterestPaidToman = 0L
                 )
             }
             return DebtAmortizationResult(
@@ -94,11 +98,14 @@ object DebtAmortizationCalculatorEngine {
                 totalInterestToman = 0L,
                 interestToTotalRatio = 0f,
                 principalToTotalRatio = 1f,
-                schedule = emptyRows
+                schedule = emptyRows,
+                averageMonthlyInterestToman = 0L,
+                interestToPrincipalPercent = 0.0
             )
         }
 
         val rows = mutableListOf<AmortizationInstallmentRow>()
+        var cumulativeInterest = 0L
 
         when {
             safeRate <= 1e-6 -> {
@@ -122,7 +129,8 @@ object DebtAmortizationCalculatorEngine {
                             paymentAmountToman = principalPart,
                             principalPortionToman = principalPart,
                             interestPortionToman = 0L,
-                            remainingPrincipalAfterToman = remainingPrincipal
+                            remainingPrincipalAfterToman = remainingPrincipal,
+                            cumulativeInterestPaidToman = 0L
                         )
                     )
                 }
@@ -146,6 +154,7 @@ object DebtAmortizationCalculatorEngine {
                     val interestPart = if (isLast) baseInterest + interestRemainder else baseInterest
                     val payment = principalPart + interestPart
                     remainingPrincipal = (remainingPrincipal - principalPart).coerceAtLeast(0L)
+                    cumulativeInterest += interestPart
 
                     rows.add(
                         AmortizationInstallmentRow(
@@ -156,7 +165,8 @@ object DebtAmortizationCalculatorEngine {
                             paymentAmountToman = payment,
                             principalPortionToman = principalPart,
                             interestPortionToman = interestPart,
-                            remainingPrincipalAfterToman = remainingPrincipal
+                            remainingPrincipalAfterToman = remainingPrincipal,
+                            cumulativeInterestPaidToman = cumulativeInterest
                         )
                     )
                 }
@@ -188,6 +198,7 @@ object DebtAmortizationCalculatorEngine {
                         payment = principalPart + interestPart
                     }
                     remainingPrincipal = (remainingPrincipal - principalPart).coerceAtLeast(0L)
+                    cumulativeInterest += interestPart
 
                     rows.add(
                         AmortizationInstallmentRow(
@@ -198,7 +209,8 @@ object DebtAmortizationCalculatorEngine {
                             paymentAmountToman = payment,
                             principalPortionToman = principalPart,
                             interestPortionToman = interestPart,
-                            remainingPrincipalAfterToman = remainingPrincipal
+                            remainingPrincipalAfterToman = remainingPrincipal,
+                            cumulativeInterestPaidToman = cumulativeInterest
                         )
                     )
                 }
@@ -211,6 +223,12 @@ object DebtAmortizationCalculatorEngine {
         val safeTotal = totalPayable.coerceAtLeast(1L).toFloat()
         val interestRatio = (totalInterest.toFloat() / safeTotal).coerceIn(0f, 1f)
         val principalRatio = (1f - interestRatio).coerceIn(0f, 1f)
+        val avgMonthlyInterest = if (safeMonths > 0) (totalInterest / safeMonths) else 0L
+        val interestToPrincipalPct = if (safePrincipal > 0L) {
+            (totalInterest.toDouble() / safePrincipal.toDouble()) * 100.0
+        } else {
+            0.0
+        }
 
         return DebtAmortizationResult(
             principalToman = safePrincipal,
@@ -224,7 +242,9 @@ object DebtAmortizationCalculatorEngine {
             totalInterestToman = totalInterest,
             interestToTotalRatio = interestRatio,
             principalToTotalRatio = principalRatio,
-            schedule = rows
+            schedule = rows,
+            averageMonthlyInterestToman = avgMonthlyInterest,
+            interestToPrincipalPercent = interestToPrincipalPct
         )
     }
 }

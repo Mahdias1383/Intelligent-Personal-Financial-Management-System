@@ -159,6 +159,7 @@ fun IntelligenceScreen(
     onDeleteRecurringBill: (billId: Long) -> Unit = {},
     onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
     onOpenDebtStrategyCalculator: (() -> Unit)? = null,
+    onOpenLoanCalculator: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -1240,7 +1241,8 @@ fun IntelligenceScreen(
         item(key = "intel_amortization_calculator_card", contentType = "intel_simulator_card") {
             DebtAmortizationCalculatorSection(
                 currencyUnit = unit,
-                privacyMasked = masked
+                privacyMasked = masked,
+                onOpenFullLoanCalculator = onOpenLoanCalculator
             )
         }
 

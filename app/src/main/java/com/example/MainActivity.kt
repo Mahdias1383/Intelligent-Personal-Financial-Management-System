@@ -847,6 +847,9 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteSavingsGoal = { goalId ->
                                         viewModel.deleteSavingsGoal(goalId)
+                                    },
+                                    onOpenLoanCalculator = {
+                                        viewModel.openLoanCalculatorScreen()
                                     }
                                 )
 
@@ -964,6 +967,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenDebtStrategyCalculator = {
                                         viewModel.openDebtStrategyCalculatorScreen()
+                                    },
+                                    onOpenLoanCalculator = {
+                                        viewModel.openLoanCalculatorScreen()
                                     }
                                 )
 

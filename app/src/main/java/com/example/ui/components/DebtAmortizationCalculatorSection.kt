@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 fun DebtAmortizationCalculatorSection(
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
+    onOpenFullLoanCalculator: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -120,10 +121,31 @@ fun DebtAmortizationCalculatorSection(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             TarazinoSectionHeader(
-                title = "ماشین‌حساب استهلاک وام و اقساط شمسی",
-                subtitle = "محاسبه دقیق قسط ماهانه، کل سود و جدول سررسیدهای تقویم جلالی",
+                title = "ماشین‌حساب سود وام و جدول اقساط ماهانه",
+                subtitle = "محاسبه دقیق کل سود پرداختی، قسط ماهانه و جدول زمان‌بندی شمسی",
                 icon = Icons.Default.Calculate,
-                accentColor = principalColor
+                accentColor = principalColor,
+                trailing = if (onOpenFullLoanCalculator != null) {
+                    {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = principalColor.copy(alpha = 0.14f),
+                            border = BorderStroke(0.8.dp, principalColor.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenFullLoanCalculator() }
+                                .testTag("amortization_open_full_loan_calc_btn")
+                        ) {
+                            Text(
+                                text = "نمای تمام‌صفحه",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = principalColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                } else null
             )
 
             // 1. Formula Mode Selector (Compound Banking vs. Flat Qarz-al-Hasaneh)
@@ -754,6 +776,25 @@ private fun AmortizationScheduleRowCard(
                     maxLines = 1,
                     minFontSize = 8.sp,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TarazinoAutoSizeText(
+                    text = "سود تجمعی تا این ماه: ${
+                        PersianCurrencyEngine.formatAmount(
+                            row.cumulativeInterestPaidToman,
+                            currencyUnit,
+                            privacyMasked = privacyMasked
+                        )
+                    }",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    minFontSize = 8.sp
                 )
             }
         }

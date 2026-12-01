@@ -1688,7 +1688,68 @@ class ExampleUnitTest {
         assertTrue(csvText.contains("EVENT-600"))
         assertTrue(csvText.contains("AUDIT_SUMMARY"))
     }
+
+    @Test
+    fun verifyLoanInterestCalculatorTotalInterestAndMonthlyPaymentSchedule() {
+        // 1. Compound Reducing-Balance Bank Loan: 120,000,000 Toman, 23% annual rate, 12 months
+        val compoundResult = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 120_000_000L,
+            annualInterestRatePercent = 23.0,
+            durationValue = 12,
+            durationUnit = com.example.domain.LoanDurationUnit.MONTHS,
+            startDateJalali = "1405/08/10",
+            calculationMode = com.example.domain.LoanInterestCalculationMode.REDUCING_BALANCE_ANNUITY
+        )
+        assertTrue(compoundResult.isValid)
+        assertEquals(12, compoundResult.totalMonths)
+        assertEquals(12, compoundResult.schedule.size)
+        assertTrue(compoundResult.totalInterestToman > 0L)
+        assertEquals(
+            compoundResult.principalAmountToman + compoundResult.totalInterestToman,
+            compoundResult.totalRepaymentToman
+        )
+        // Cumulative interest paid on the final installment must equal totalInterestToman
+        assertEquals(
+            compoundResult.totalInterestToman,
+            compoundResult.schedule.last().cumulativeInterestPaidToman
+        )
+        // Cumulative principal paid on the final installment must equal principalAmountToman
+        assertEquals(
+            compoundResult.principalAmountToman,
+            compoundResult.schedule.last().cumulativePrincipalPaidToman
+        )
+        assertEquals(0L, compoundResult.schedule.last().remainingBalanceToman)
+
+        // 2. Flat Simple Interest Mode: 100,000,000 Toman, 18% annual rate, 2 years (24 months)
+        // Total interest = 100M * 0.18 * (24/12) = 36,000,000 Toman
+        val flatResult = com.example.domain.LoanRepaymentCalculatorEngine.calculate(
+            principalAmountToman = 100_000_000L,
+            annualInterestRatePercent = 18.0,
+            durationValue = 2,
+            durationUnit = com.example.domain.LoanDurationUnit.YEARS,
+            startDateJalali = "1405/01/01",
+            calculationMode = com.example.domain.LoanInterestCalculationMode.FLAT_SIMPLE_INTEREST
+        )
+        assertTrue(flatResult.isValid)
+        assertEquals(24, flatResult.totalMonths)
+        assertEquals(36_000_000L, flatResult.totalInterestToman)
+        assertEquals(136_000_000L, flatResult.totalRepaymentToman)
+        assertEquals(1_500_000L, flatResult.averageMonthlyInterestToman)
+        assertEquals(36.0, flatResult.interestToPrincipalPercent, 0.001)
+        assertEquals(36_000_000L, flatResult.schedule.last().cumulativeInterestPaidToman)
+        assertEquals(0L, flatResult.schedule.last().remainingBalanceToman)
+
+        // 3. Share summary and CSV export verification
+        val shareSummary = com.example.domain.LoanRepaymentCalculatorEngine.formatScheduleSummaryForShare(flatResult)
+        assertTrue(shareSummary.contains("کل سود پرداختی"))
+        assertTrue(shareSummary.contains("جدول زمان‌بندی پرداخت ماهانه"))
+
+        val scheduleCsv = com.example.domain.LoanRepaymentCalculatorEngine.exportScheduleToCsvText(flatResult)
+        assertTrue(scheduleCsv.contains("شماره قسط,تاریخ سررسید شمسی"))
+        assertEquals(25, scheduleCsv.lines().size) // 1 header + 24 monthly rows
+    }
 }
+
 
 
 
