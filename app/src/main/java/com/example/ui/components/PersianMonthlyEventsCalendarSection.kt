@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -75,6 +77,7 @@ import com.example.data.EventEntity
 import com.example.data.EventType
 import com.example.data.InstallmentEntity
 import com.example.data.ObligationEntity
+import com.example.data.RecurringBillEntity
 import com.example.domain.MonthlyCalendarEventItem
 import com.example.domain.MonthlyEventFilter
 import com.example.domain.PersianCalendarDayCell
@@ -85,9 +88,10 @@ import com.example.ui.animation.standardAnimateItem
 import com.example.ui.theme.LocalTarazinoColors
 
 /**
- * Interactive Compose Monthly Events Calendar View supporting the Persian (Solar Hijri / Jalali)
- * calendar system. Displays persisted Room `events` (loan due dates, payment milestones, Sayadi
- * check maturities, and custom reminders) alongside linked loan installments.
+ * Interactive Compose Monthly Payment & Events Calendar View supporting the Persian (Solar Hijri / Jalali)
+ * calendar system. Marks upcoming payment due dates for loans (`InstallmentEntity` & `LOAN_DUE_DATE`),
+ * recurring monthly bills (`RecurringBillEntity` — rent, subscriptions, HOA, utilities), payment
+ * milestones, Sayadi check maturities, and custom reminders so users can visualize their month at a glance.
  */
 @Composable
 fun PersianMonthlyEventsCalendarSection(
@@ -109,6 +113,8 @@ fun PersianMonthlyEventsCalendarSection(
     onToggleEventCompleted: (eventId: Long, completed: Boolean) -> Unit,
     onDeleteEvent: (eventId: Long) -> Unit,
     onQuickPayInstallment: (InstallmentEntity) -> Unit,
+    recurringBills: List<RecurringBillEntity> = emptyList(),
+    onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -129,6 +135,7 @@ fun PersianMonthlyEventsCalendarSection(
         installments,
         obligations,
         counterparties,
+        recurringBills,
         activeFilter,
         todayStr
     ) {
@@ -139,6 +146,7 @@ fun PersianMonthlyEventsCalendarSection(
             installments = installments,
             obligations = obligations,
             counterparties = counterparties,
+            recurringBills = recurringBills,
             filter = activeFilter,
             todayJalali = todayStr
         )
@@ -168,7 +176,7 @@ fun PersianMonthlyEventsCalendarSection(
             .testTag("persian_monthly_events_calendar"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Calendar Card (Header + KPIs + Filters + 7-Column Persian Month Grid)
+        // 1. Calendar Card (Header + Month-at-a-Glance KPIs + Filters + 7-Column Persian Month Grid)
         TarazinoGlassCard(
             cornerRadius = 26.dp,
             modifier = Modifier.fillMaxWidth()
@@ -180,8 +188,8 @@ fun PersianMonthlyEventsCalendarSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 TarazinoSectionHeader(
-                    title = "تقویم ماهانه رویدادها و اقساط",
-                    subtitle = "سررسید وام‌ها و نقاط عطف پرداخت بر پایه تقویم شمسی",
+                    title = "تقویم ماهانه سررسید وام‌ها و قبوض ثابت",
+                    subtitle = "نمایش در یک نگاه اقساط وام، قبوض ماهانه و نقاط عطف پرداخت شمسی",
                     icon = Icons.Default.CalendarMonth,
                     accentColor = ext.positive,
                     trailing = {
@@ -309,7 +317,7 @@ fun PersianMonthlyEventsCalendarSection(
                     }
                 }
 
-                // Monthly KPI Summary Pills
+                // Month-at-a-Glance Summary KPI Pills (Loans Due, Recurring Bills, Total Month Commitments)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -317,27 +325,78 @@ fun PersianMonthlyEventsCalendarSection(
                     CalendarKpiPill(
                         label = "سررسید وام",
                         value = PersianCurrencyEngine.toPersianDigits(model.loanDueCount.toString()),
+                        subtitle = if (privacyMasked) "•••" else if (model.loanDueTotalAmountToman > 0L) {
+                            formatCompactPersianToman(model.loanDueTotalAmountToman, false)
+                        } else "۰",
                         accentColor = Color(EventType.LOAN_DUE_DATE.colorHex),
                         modifier = Modifier.weight(1f)
                     )
                     CalendarKpiPill(
-                        label = "نقاط عطف",
-                        value = PersianCurrencyEngine.toPersianDigits(model.milestoneCount.toString()),
-                        accentColor = Color(EventType.PAYMENT_MILESTONE.colorHex),
+                        label = "قبوض و اشتراک",
+                        value = PersianCurrencyEngine.toPersianDigits(model.recurringBillCount.toString()),
+                        subtitle = if (privacyMasked) "•••" else if (model.recurringBillTotalAmountToman > 0L) {
+                            formatCompactPersianToman(model.recurringBillTotalAmountToman, false)
+                        } else "۰",
+                        accentColor = Color(EventType.RECURRING_BILL.colorHex),
                         modifier = Modifier.weight(1f)
                     )
                     CalendarKpiPill(
-                        label = "جمع ماه",
-                        value = if (privacyMasked) {
-                            "••••"
-                        } else if (model.totalMonthAmountToman == 0L) {
-                            "۰"
-                        } else {
-                            PersianCurrencyEngine.formatAmount(model.totalMonthAmountToman, currencyUnit)
-                        },
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1.35f)
+                        label = "در انتظار پرداخت",
+                        value = PersianCurrencyEngine.toPersianDigits(model.pendingCount.toString()),
+                        subtitle = if (privacyMasked) "•••" else if (model.upcomingPaymentAmountToman > 0L) {
+                            formatCompactPersianToman(model.upcomingPaymentAmountToman, false)
+                        } else "تسویه کامل",
+                        accentColor = if (model.pendingCount > 0) ext.warning else ext.positive,
+                        modifier = Modifier.weight(1.1f)
                     )
+                }
+
+                // Month Settled vs. Upcoming Progress Bar
+                if (model.totalMonthAmountToman > 0L) {
+                    val settledRatio = (model.settledPaymentAmountToman.toFloat() / model.totalMonthAmountToman.toFloat())
+                        .coerceIn(0f, 1f)
+                    val settledPct = (settledRatio * 100f).toInt().coerceIn(0, 100)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (privacyMasked) {
+                                    "جمع تعهدات ماه: ••••"
+                                } else {
+                                    "جمع تعهدات ماه: ${PersianCurrencyEngine.formatAmount(model.totalMonthAmountToman, currencyUnit)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "تسویه‌شده: ${PersianCurrencyEngine.toPersianDigits(settledPct.toString())}٪",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ext.positive
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        ) {
+                            if (settledRatio > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(settledRatio.coerceAtLeast(0.03f))
+                                        .clip(CircleShape)
+                                        .background(ext.positive)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Event Type Filter Chips
@@ -421,15 +480,17 @@ fun PersianMonthlyEventsCalendarSection(
                     }
                 }
 
-                // Legend Row
+                // Legend Row (Loan Due Date, Recurring Bill, Milestone, Check, Reminder)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CalendarLegendDot("سررسید وام", Color(EventType.LOAN_DUE_DATE.colorHex))
+                    CalendarLegendDot("قبض و اشتراک", Color(EventType.RECURRING_BILL.colorHex))
                     CalendarLegendDot("نقطه عطف", Color(EventType.PAYMENT_MILESTONE.colorHex))
                     CalendarLegendDot("چک صیادی", Color(EventType.CHECK_MATURITY.colorHex))
                     CalendarLegendDot("یادآور", Color(EventType.REMINDER.colorHex))
@@ -457,7 +518,7 @@ fun PersianMonthlyEventsCalendarSection(
                         val heading = if (selectedCell != null) {
                             JalaliCalendarEngine.formatJalaliVerbose(selectedCell.dateJalali)
                         } else {
-                            "فهرست رویدادهای ${model.monthTitleFa}"
+                            "فهرست سررسیدهای وام، قبوض و رویدادهای ${model.monthTitleFa}"
                         }
                         Text(
                             text = heading,
@@ -467,7 +528,7 @@ fun PersianMonthlyEventsCalendarSection(
                         )
                         val countFa = PersianCurrencyEngine.toPersianDigits(displayedEvents.size.toString())
                         Text(
-                            text = "$countFa مورد ثبت‌شده",
+                            text = "$countFa مورد ثبت‌شده در تقویم",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -505,9 +566,9 @@ fun PersianMonthlyEventsCalendarSection(
                         )
                         Text(
                             text = if (selectedCell != null) {
-                                "در این روز شمسی رویدادی ثبت نشده است."
+                                "در این روز شمسی سررسید وام یا قبضی ثبت نشده است."
                             } else {
-                                "در ماه ${model.monthTitleFa} هیچ سررسید یا نقطه عطفی ثبت نشده است."
+                                "در ماه ${model.monthTitleFa} هیچ سررسید وام، قبض یا نقطه عطفی ثبت نشده است."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -555,6 +616,12 @@ fun PersianMonthlyEventsCalendarSection(
                                             onToggleEventCompleted(item.persistedEventId, !item.isCompleted)
                                         item.linkedInstallment != null && !item.isCompleted ->
                                             onQuickPayInstallment(item.linkedInstallment)
+                                        item.linkedRecurringBill != null ->
+                                            onToggleRecurringBillPaidForMonth(
+                                                item.linkedRecurringBill.id,
+                                                item.yearMonthJalali,
+                                                !item.isCompleted
+                                            )
                                     }
                                 },
                                 onDelete = item.persistedEventId?.let { id ->
@@ -587,10 +654,298 @@ fun PersianMonthlyEventsCalendarSection(
     }
 }
 
+/**
+ * Compact "Month at a Glance" Payment Calendar Card that can be embedded on the Dashboard Overview
+ * or Monthly Budget screen to visualize upcoming loan installment and recurring bill due dates at a glance.
+ */
+@Composable
+fun MonthAtAGlancePaymentCalendarCard(
+    events: List<EventEntity>,
+    installments: List<InstallmentEntity>,
+    obligations: List<ObligationEntity>,
+    counterparties: List<CounterpartyEntity>,
+    recurringBills: List<RecurringBillEntity>,
+    currencyUnit: CurrencyUnit,
+    privacyMasked: Boolean,
+    onOpenFullCalendar: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalTarazinoColors.current
+    val todayStr = remember { JalaliCalendarEngine.todayJalali() }
+    val todayParsed = remember(todayStr) { JalaliCalendarEngine.parseJalali(todayStr) }
+
+    var previewYear by remember { mutableIntStateOf(todayParsed.year) }
+    var previewMonth by remember { mutableIntStateOf(todayParsed.month) }
+    var selectedDay by remember(previewYear, previewMonth) { mutableStateOf<Int?>(null) }
+
+    val model = remember(
+        previewYear,
+        previewMonth,
+        events,
+        installments,
+        obligations,
+        counterparties,
+        recurringBills,
+        todayStr
+    ) {
+        PersianMonthlyEventsEngine.buildMonthModel(
+            year = previewYear,
+            month = previewMonth,
+            events = events,
+            installments = installments,
+            obligations = obligations,
+            counterparties = counterparties,
+            recurringBills = recurringBills,
+            filter = MonthlyEventFilter.ALL,
+            todayJalali = todayStr
+        )
+    }
+
+    val selectedCell = remember(selectedDay, model) {
+        selectedDay?.let { day -> model.cells.firstOrNull { it.dayOfMonth == day } }
+    }
+
+    val previewItems = remember(selectedCell, model) {
+        if (selectedCell != null) {
+            selectedCell.events
+        } else {
+            model.allMonthEvents.filter { !it.isCompleted }.take(4)
+                .ifEmpty { model.allMonthEvents.take(3) }
+        }
+    }
+
+    TarazinoGlassCard(
+        cornerRadius = 24.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("month_at_a_glance_payment_calendar_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TarazinoSectionHeader(
+                title = "تقویم سررسید وام‌ها و قبوض ماه در یک نگاه",
+                subtitle = "نشانه‌گذاری روزهای پرداخت اقساط وام و قبوض دوره‌ای در ${model.monthTitleFa}",
+                icon = Icons.Default.CalendarMonth,
+                accentColor = ext.positive,
+                trailing = if (onOpenFullCalendar != null) {
+                    {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ext.positive.copy(alpha = 0.14f),
+                            border = BorderStroke(0.8.dp, ext.positive.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenFullCalendar() }
+                                .testTag("open_full_payment_calendar_btn")
+                        ) {
+                            Text(
+                                text = "تقویم کامل",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ext.positive,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                } else null
+            )
+
+            // Compact Month Switcher & Summary Pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            val (pY, pM) = JalaliCalendarEngine.shiftJalaliYearMonth(previewYear, previewMonth, -1)
+                            previewYear = pY
+                            previewMonth = pM
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "ماه قبل",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = model.monthTitleFa,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(
+                        onClick = {
+                            val (nY, nM) = JalaliCalendarEngine.shiftJalaliYearMonth(previewYear, previewMonth, 1)
+                            previewYear = nY
+                            previewMonth = nM
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "ماه بعد",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CalendarLegendDot(
+                        label = "${PersianCurrencyEngine.toPersianDigits(model.loanDueCount.toString())} قسط وام",
+                        color = Color(EventType.LOAN_DUE_DATE.colorHex)
+                    )
+                    CalendarLegendDot(
+                        label = "${PersianCurrencyEngine.toPersianDigits(model.recurringBillCount.toString())} قبض ثابت",
+                        color = Color(EventType.RECURRING_BILL.colorHex)
+                    )
+                }
+            }
+
+            // Weekday Header Row (ش .. ج)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                JalaliCalendarEngine.WEEKDAY_SHORT.forEachIndexed { idx, shortDay ->
+                    Text(
+                        text = shortDay,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (idx == 6) ext.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 7-Column Month Grid
+            val totalSlots = model.leadingEmptySlots + model.cells.size
+            val rowCount = (totalSlots + 6) / 7
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (row in 0 until rowCount) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        for (col in 0 until 7) {
+                            val slotIdx = (row * 7) + col
+                            val dayIdx = slotIdx - model.leadingEmptySlots
+                            if (dayIdx in model.cells.indices) {
+                                val cell = model.cells[dayIdx]
+                                val isSelected = selectedDay == cell.dayOfMonth
+                                PersianDayGridCell(
+                                    cell = cell,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        selectedDay = if (isSelected) null else cell.dayOfMonth
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Spacer(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.95f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Upcoming / Selected Day Due Dates Strip
+            if (previewItems.isNotEmpty()) {
+                HorizontalDivider(color = ext.cardBorderBottom.copy(alpha = 0.35f))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (selectedCell != null) {
+                            "سررسیدهای روز ${PersianCurrencyEngine.toPersianDigits(selectedCell.dayOfMonth.toString())} ${JalaliCalendarEngine.getMonthName(model.month)}:"
+                        } else {
+                            "نزدیک‌ترین سررسیدهای وام و قبوض ماه:"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    previewItems.forEach { item ->
+                        val accent = Color(item.eventType.colorHex)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = accent.copy(alpha = 0.10f),
+                            border = BorderStroke(0.8.dp, accent.copy(alpha = 0.30f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${item.eventType.badgeFa} • ${JalaliCalendarEngine.formatJalaliShortText(item.dateJalali)} (${item.relativeStatusFa})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (privacyMasked) {
+                                        "••••"
+                                    } else {
+                                        PersianCurrencyEngine.formatAmount(item.amountToman, currencyUnit)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CalendarKpiPill(
     label: String,
     value: String,
+    subtitle: String? = null,
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -601,7 +956,7 @@ private fun CalendarKpiPill(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -620,6 +975,16 @@ private fun CalendarKpiPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -643,6 +1008,8 @@ private fun PersianDayGridCell(
         isSelected -> ext.positive.copy(alpha = 0.24f)
         cell.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         cell.hasOverdueEvent -> ext.danger.copy(alpha = 0.12f)
+        cell.hasUpcomingPayment -> Color(EventType.LOAN_DUE_DATE.colorHex).copy(alpha = 0.13f)
+        cell.allEventsCompleted -> ext.positive.copy(alpha = 0.10f)
         cell.hasEvents -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
         else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
     }
@@ -650,6 +1017,8 @@ private fun PersianDayGridCell(
         isSelected -> ext.positive
         cell.isToday -> MaterialTheme.colorScheme.primary
         cell.hasOverdueEvent -> ext.danger.copy(alpha = 0.65f)
+        cell.hasUpcomingPayment -> Color(EventType.LOAN_DUE_DATE.colorHex).copy(alpha = 0.55f)
+        cell.allEventsCompleted -> ext.positive.copy(alpha = 0.45f)
         cell.hasEvents -> ext.cardBorderTop.copy(alpha = 0.65f)
         else -> Color.Transparent
     }
@@ -664,7 +1033,7 @@ private fun PersianDayGridCell(
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .border(
-                width = if (isSelected || cell.isToday) 1.5.dp else 1.dp,
+                width = if (isSelected || cell.isToday || cell.hasUpcomingPayment) 1.5.dp else 1.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -675,7 +1044,7 @@ private fun PersianDayGridCell(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp)
+            modifier = Modifier.padding(vertical = 3.dp, horizontal = 2.dp)
         ) {
             Text(
                 text = PersianCurrencyEngine.toPersianDigits(cell.dayOfMonth.toString()),
@@ -696,9 +1065,17 @@ private fun PersianDayGridCell(
                     if (cell.loanDueCount > 0) {
                         Box(
                             modifier = Modifier
-                                .size(5.dp)
+                                .size(5.5.dp)
                                 .clip(CircleShape)
                                 .background(Color(EventType.LOAN_DUE_DATE.colorHex))
+                        )
+                    }
+                    if (cell.recurringBillCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.5.dp)
+                                .clip(CircleShape)
+                                .background(Color(EventType.RECURRING_BILL.colorHex))
                         )
                     }
                     if (cell.milestoneCount > 0) {
@@ -757,6 +1134,7 @@ private fun PersianCalendarEventRow(
     val accent = Color(item.eventType.colorHex)
     val typeIcon = when (item.eventType) {
         EventType.LOAN_DUE_DATE -> Icons.Default.AccountBalanceWallet
+        EventType.RECURRING_BILL -> Icons.Default.EventRepeat
         EventType.PAYMENT_MILESTONE -> Icons.Default.Flag
         EventType.CHECK_MATURITY -> Icons.AutoMirrored.Filled.ReceiptLong
         EventType.REMINDER -> Icons.Default.NotificationsActive

@@ -1748,7 +1748,92 @@ class ExampleUnitTest {
         assertTrue(scheduleCsv.contains("شماره قسط,تاریخ سررسید شمسی"))
         assertEquals(25, scheduleCsv.lines().size) // 1 header + 24 monthly rows
     }
+
+    @Test
+    fun verifyMonthlyCalendarMarksUpcomingLoanAndRecurringBillDueDates() {
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 10L,
+                obligationId = 1L,
+                installmentNumber = 5,
+                title = "قسط ۵ وام مسکن",
+                dueDateJalali = "1405/08/18",
+                amountToman = 6_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+        val recurringBills = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 20L,
+                title = "اجاره‌بهای آپارتمان",
+                category = com.example.data.RecurringBillCategory.RENT_HOUSING.name,
+                amountToman = 12_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 1,
+                isActive = true,
+                lastPaidYearMonthJalali = "1405/08" // Paid this month
+            ),
+            com.example.data.RecurringBillEntity(
+                id = 21L,
+                title = "اینترنت فیبر نوری",
+                category = com.example.data.RecurringBillCategory.UTILITIES_INTERNET.name,
+                amountToman = 700_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 18, // Same day as the loan installment (day 18)
+                isActive = true,
+                lastPaidYearMonthJalali = "" // Upcoming unpaid
+            ),
+            com.example.data.RecurringBillEntity(
+                id = 22L,
+                title = "اشتراک غیرفعال",
+                category = com.example.data.RecurringBillCategory.SUBSCRIPTION.name,
+                amountToman = 500_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 22,
+                isActive = false // Inactive bills must not be marked on calendar
+            )
+        )
+
+        val monthModel = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1405,
+            month = 8,
+            events = emptyList(),
+            installments = installments,
+            recurringBills = recurringBills,
+            filter = com.example.domain.MonthlyEventFilter.ALL,
+            todayJalali = "1405/08/10"
+        )
+
+        assertEquals(1, monthModel.loanDueCount)
+        assertEquals(2, monthModel.recurringBillCount)
+        assertEquals(6_000_000L, monthModel.loanDueTotalAmountToman)
+        assertEquals(12_700_000L, monthModel.recurringBillTotalAmountToman)
+        assertEquals(6_700_000L, monthModel.upcomingPaymentAmountToman)
+        assertEquals(12_000_000L, monthModel.settledPaymentAmountToman)
+
+        // Day 18 must mark BOTH the upcoming loan due date AND the upcoming recurring bill
+        val day18Cell = monthModel.cells.first { it.dayOfMonth == 18 }
+        assertEquals(1, day18Cell.loanDueCount)
+        assertEquals(1, day18Cell.recurringBillCount)
+        assertTrue(day18Cell.hasUpcomingPayment)
+        assertEquals(6_700_000L, day18Cell.totalAmountToman)
+
+        // Filter by RECURRING_BILL only
+        val billsOnlyModel = com.example.domain.PersianMonthlyEventsEngine.buildMonthModel(
+            year = 1405,
+            month = 8,
+            events = emptyList(),
+            installments = installments,
+            recurringBills = recurringBills,
+            filter = com.example.domain.MonthlyEventFilter.RECURRING_BILL,
+            todayJalali = "1405/08/10"
+        )
+        assertEquals(2, billsOnlyModel.allMonthEvents.size)
+        assertTrue(billsOnlyModel.allMonthEvents.all { it.eventType == com.example.data.EventType.RECURRING_BILL })
+    }
 }
+
 
 
 

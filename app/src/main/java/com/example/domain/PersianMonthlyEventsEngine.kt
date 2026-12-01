@@ -9,21 +9,24 @@ import com.example.data.InstallmentEntity
 import com.example.data.InstallmentStatus
 import com.example.data.ObligationCategory
 import com.example.data.ObligationEntity
+import com.example.data.RecurringBillEntity
 
 /**
- * Filter chips supported by the Persian monthly events calendar view.
+ * Filter chips supported by the Persian monthly events & payment due dates calendar view.
  */
 enum class MonthlyEventFilter(val labelFa: String) {
     ALL("همه رویدادها"),
     LOAN_DUE_DATE("سررسید وام"),
+    RECURRING_BILL("قبوض و اشتراک‌ها"),
+    UPCOMING_ONLY("در انتظار پرداخت"),
     PAYMENT_MILESTONE("نقاط عطف"),
     CHECK_AND_REMINDER("چک و یادآور"),
     COMPLETED("تکمیل‌شده")
 }
 
 /**
- * Unified calendar display model merging persisted Room [EventEntity] rows with any legacy
- * [InstallmentEntity] due dates that are not yet mirrored in the `events` table.
+ * Unified calendar display model merging persisted Room [EventEntity] rows,
+ * [InstallmentEntity] loan due dates, and active [RecurringBillEntity] monthly bill due dates.
  */
 data class MonthlyCalendarEventItem(
     val stableKey: String,
@@ -38,7 +41,9 @@ data class MonthlyCalendarEventItem(
     val isOverdue: Boolean,
     val counterpartyName: String,
     val notes: String,
-    val relativeStatusFa: String
+    val relativeStatusFa: String,
+    val linkedRecurringBill: RecurringBillEntity? = null,
+    val yearMonthJalali: String = ""
 )
 
 /**
@@ -55,15 +60,19 @@ data class PersianCalendarDayCell(
     val milestoneCount: Int,
     val checkOrReminderCount: Int,
     val completedCount: Int,
-    val totalAmountToman: Long
+    val totalAmountToman: Long,
+    val recurringBillCount: Int = 0
 ) {
     val totalEvents: Int get() = events.size
     val hasEvents: Boolean get() = events.isNotEmpty()
     val hasOverdueEvent: Boolean get() = events.any { it.isOverdue && !it.isCompleted }
+    val hasUpcomingPayment: Boolean get() = events.any { !it.isCompleted && !it.isOverdue }
+    val allEventsCompleted: Boolean get() = events.isNotEmpty() && events.all { it.isCompleted }
 }
 
 /**
- * Complete monthly projection for a single Persian (Jalali) year & month.
+ * Complete monthly projection for a single Persian (Jalali) year & month,
+ * marking all upcoming payment due dates for loans and recurring bills.
  */
 data class PersianMonthlyCalendarModel(
     val year: Int,
@@ -79,13 +88,20 @@ data class PersianMonthlyCalendarModel(
     val milestoneCount: Int,
     val completedCount: Int,
     val pendingCount: Int,
-    val totalMonthAmountToman: Long
+    val totalMonthAmountToman: Long,
+    val recurringBillCount: Int = 0,
+    val loanDueTotalAmountToman: Long = 0L,
+    val recurringBillTotalAmountToman: Long = 0L,
+    val upcomingPaymentAmountToman: Long = 0L,
+    val settledPaymentAmountToman: Long = 0L,
+    val yearMonthJalali: String = ""
 )
 
 /**
- * Pure domain engine powering the Compose Persian Monthly Events View.
+ * Pure domain engine powering the Compose Persian Monthly Events & Payment Due Dates Calendar View.
  * Strictly follows Iranian Solar Hijri (Jalali) month lengths (31/30/29 or 30 in leap years)
- * and Saturday-first (`شنبه`..`جمعه`) weekday alignment.
+ * and Saturday-first (`شنبه`..`جمعه`) weekday alignment, marking loan due dates, recurring monthly
+ * bills (rent, subscriptions, utilities), payment milestones, and Sayadi check maturities.
  */
 object PersianMonthlyEventsEngine {
 
@@ -96,6 +112,7 @@ object PersianMonthlyEventsEngine {
         installments: List<InstallmentEntity> = emptyList(),
         obligations: List<ObligationEntity> = emptyList(),
         counterparties: List<CounterpartyEntity> = emptyList(),
+        recurringBills: List<RecurringBillEntity> = emptyList(),
         filter: MonthlyEventFilter = MonthlyEventFilter.ALL,
         todayJalali: String = JalaliCalendarEngine.todayJalali()
     ): PersianMonthlyCalendarModel {
@@ -105,6 +122,7 @@ object PersianMonthlyEventsEngine {
         val firstDayDate = JalaliDate(normYear, normMonth, 1)
         val leadingEmptySlots = JalaliCalendarEngine.getPersianWeekdayIndex(firstDayDate)
         val normalizedToday = JalaliCalendarEngine.normalizeJalaliDate(todayJalali)
+        val yearMonthKey = JalaliCalendarEngine.formatMonthPrefix(normYear, normMonth)
 
         val obligationById = obligations.associateBy { it.id }
         val counterpartyById = counterparties.associateBy { it.id }
@@ -143,12 +161,14 @@ object PersianMonthlyEventsEngine {
                         "تکمیل‌شده"
                     } else {
                         JalaliCalendarEngine.formatRelativeDueStatusFa(normalizedToday, canonicalDate)
-                    }
+                    },
+                    linkedRecurringBill = null,
+                    yearMonthJalali = yearMonthKey
                 )
             )
         }
 
-        // 2. Fallback projection for any unlinked InstallmentEntity due dates (e.g., upgraded from v1)
+        // 2. Fallback projection for any unlinked InstallmentEntity loan due dates
         for (inst in installments) {
             if (inst.id in coveredInstallmentIds) continue
             val parsed = JalaliCalendarEngine.parseJalali(inst.dueDateJalali)
@@ -181,7 +201,43 @@ object PersianMonthlyEventsEngine {
                         "پرداخت‌شده"
                     } else {
                         JalaliCalendarEngine.formatRelativeDueStatusFa(normalizedToday, canonicalDate)
-                    }
+                    },
+                    linkedRecurringBill = null,
+                    yearMonthJalali = yearMonthKey
+                )
+            )
+        }
+
+        // 3. Active Recurring Monthly Bills (rent, subscriptions, HOA, utilities, insurance)
+        for (bill in recurringBills) {
+            if (!bill.isActive) continue
+            val clampedDueDay = bill.dueDayOfMonth.coerceIn(1, daysInMonth)
+            val canonicalDate = JalaliDate(normYear, normMonth, clampedDueDay).formatCanonical()
+            val isPaidForMonth = bill.lastPaidYearMonthJalali == yearMonthKey
+            val diffDays = JalaliCalendarEngine.diffJalaliDays(normalizedToday, canonicalDate)
+            val isOverdue = !isPaidForMonth && diffDays < 0
+            val cycleBadge = "${bill.categoryEnum.shortBadgeFa} • ${bill.billingCycleEnum.labelFa}"
+            mergedItems.add(
+                MonthlyCalendarEventItem(
+                    stableKey = "bill_${bill.id}_$yearMonthKey",
+                    persistedEventId = null,
+                    linkedInstallment = null,
+                    title = bill.title,
+                    eventType = EventType.RECURRING_BILL,
+                    dateJalali = canonicalDate,
+                    dayOfMonth = clampedDueDay,
+                    amountToman = bill.monthlyEquivalentToman,
+                    isCompleted = isPaidForMonth,
+                    isOverdue = isOverdue,
+                    counterpartyName = cycleBadge,
+                    notes = bill.notes,
+                    relativeStatusFa = if (isPaidForMonth) {
+                        "پرداخت‌شده این ماه"
+                    } else {
+                        JalaliCalendarEngine.formatRelativeDueStatusFa(normalizedToday, canonicalDate)
+                    },
+                    linkedRecurringBill = bill,
+                    yearMonthJalali = yearMonthKey
                 )
             )
         }
@@ -217,9 +273,23 @@ object PersianMonthlyEventsEngine {
                     it.eventType == EventType.CHECK_MATURITY || it.eventType == EventType.REMINDER
                 },
                 completedCount = dayEvents.count { it.isCompleted },
-                totalAmountToman = dayEvents.sumOf { it.amountToman }
+                totalAmountToman = dayEvents.sumOf { it.amountToman },
+                recurringBillCount = dayEvents.count { it.eventType == EventType.RECURRING_BILL }
             )
         }
+
+        val loanTotal = filteredItems
+            .filter { it.eventType == EventType.LOAN_DUE_DATE }
+            .sumOf { it.amountToman }
+        val recurringBillTotal = filteredItems
+            .filter { it.eventType == EventType.RECURRING_BILL }
+            .sumOf { it.amountToman }
+        val upcomingTotal = filteredItems
+            .filter { !it.isCompleted }
+            .sumOf { it.amountToman }
+        val settledTotal = filteredItems
+            .filter { it.isCompleted }
+            .sumOf { it.amountToman }
 
         return PersianMonthlyCalendarModel(
             year = normYear,
@@ -235,7 +305,13 @@ object PersianMonthlyEventsEngine {
             milestoneCount = filteredItems.count { it.eventType == EventType.PAYMENT_MILESTONE },
             completedCount = filteredItems.count { it.isCompleted },
             pendingCount = filteredItems.count { !it.isCompleted },
-            totalMonthAmountToman = filteredItems.sumOf { it.amountToman }
+            totalMonthAmountToman = filteredItems.sumOf { it.amountToman },
+            recurringBillCount = filteredItems.count { it.eventType == EventType.RECURRING_BILL },
+            loanDueTotalAmountToman = loanTotal,
+            recurringBillTotalAmountToman = recurringBillTotal,
+            upcomingPaymentAmountToman = upcomingTotal,
+            settledPaymentAmountToman = settledTotal,
+            yearMonthJalali = yearMonthKey
         )
     }
 
@@ -243,6 +319,8 @@ object PersianMonthlyEventsEngine {
         return when (filter) {
             MonthlyEventFilter.ALL -> true
             MonthlyEventFilter.LOAN_DUE_DATE -> item.eventType == EventType.LOAN_DUE_DATE
+            MonthlyEventFilter.RECURRING_BILL -> item.eventType == EventType.RECURRING_BILL
+            MonthlyEventFilter.UPCOMING_ONLY -> !item.isCompleted
             MonthlyEventFilter.PAYMENT_MILESTONE -> item.eventType == EventType.PAYMENT_MILESTONE
             MonthlyEventFilter.CHECK_AND_REMINDER ->
                 item.eventType == EventType.CHECK_MATURITY || item.eventType == EventType.REMINDER

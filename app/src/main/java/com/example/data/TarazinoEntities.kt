@@ -169,6 +169,7 @@ enum class EventType(
     val colorHex: Long
 ) {
     LOAN_DUE_DATE("سررسید وام و قسط", "سررسید وام", 0xFFDAB978),
+    RECURRING_BILL("قبض و اشتراک ماهانه", "قبض و اشتراک", 0xFF9F7AEA),
     PAYMENT_MILESTONE("نقطه عطف پرداخت", "نقطه عطف", 0xFF35B8AB),
     CHECK_MATURITY("سررسید چک صیادی", "چک صیادی", 0xFFD96B6B),
     REMINDER("یادآور مالی", "یادآور", 0xFF4DA3B8)

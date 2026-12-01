@@ -850,6 +850,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenLoanCalculator = {
                                         viewModel.openLoanCalculatorScreen()
+                                    },
+                                    onToggleRecurringBillPaidForMonth = { billId, yearMonth, markPaid ->
+                                        viewModel.toggleRecurringBillPaidForMonth(billId, yearMonth, markPaid)
                                     }
                                 )
 

@@ -201,6 +201,7 @@ fun DashboardScreen(
     onSetSavingsGoalSavedAmount: (goalId: Long, newSavedToman: Long) -> Unit = { _, _ -> },
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
     onOpenLoanCalculator: () -> Unit = {},
+    onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -471,7 +472,9 @@ fun DashboardScreen(
                         onAddEvent = onAddCalendarEvent,
                         onToggleEventCompleted = onToggleCalendarEventCompleted,
                         onDeleteEvent = onDeleteCalendarEvent,
-                        onQuickPayInstallment = onQuickPay
+                        onQuickPayInstallment = onQuickPay,
+                        recurringBills = uiState.recurringBills,
+                        onToggleRecurringBillPaidForMonth = onToggleRecurringBillPaidForMonth
                     )
                 }
             }
@@ -1116,16 +1119,30 @@ fun DashboardScreen(
                         }
 
                         DashboardModuleId.SHAMSI_DEBT_AND_SAVINGS -> {
-                            ShamsiQuickDebtAndDeadlineSummaryCard(
-                                uiState = uiState,
-                                currencyUnit = unit,
-                                privacyMasked = masked,
-                                onQuickPay = onQuickPay,
-                                onOpenAllAlerts = { showAllAlertsModal = true },
-                                onOpenObligationInTree = onOpenObligationInTree,
-                                onQuickSavingsDepositDelta = onQuickSavingsDepositDelta,
-                                onUpdateMonthlySavingsGoal = onUpdateMonthlySavingsGoal
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                ShamsiQuickDebtAndDeadlineSummaryCard(
+                                    uiState = uiState,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onQuickPay = onQuickPay,
+                                    onOpenAllAlerts = { showAllAlertsModal = true },
+                                    onOpenObligationInTree = onOpenObligationInTree,
+                                    onQuickSavingsDepositDelta = onQuickSavingsDepositDelta,
+                                    onUpdateMonthlySavingsGoal = onUpdateMonthlySavingsGoal
+                                )
+                                com.example.ui.components.MonthAtAGlancePaymentCalendarCard(
+                                    events = uiState.events,
+                                    installments = uiState.installments,
+                                    obligations = uiState.obligations,
+                                    counterparties = uiState.counterparties,
+                                    recurringBills = uiState.recurringBills,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onOpenFullCalendar = {
+                                        selectedSubTab = DashboardSubTab.CALENDAR
+                                    }
+                                )
+                            }
                         }
 
                         DashboardModuleId.PAID_VS_OUTSTANDING_RING -> {
