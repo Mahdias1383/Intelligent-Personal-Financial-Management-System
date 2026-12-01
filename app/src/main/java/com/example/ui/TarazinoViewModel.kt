@@ -1082,6 +1082,40 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun logManualPartialPaymentForDebt(
+        obligationId: Long,
+        paymentAmountToman: Long,
+        paymentDateJalali: String = JalaliCalendarEngine.todayJalali(),
+        note: String = ""
+    ) {
+        if (paymentAmountToman <= 0L) return
+        viewModelScope.launch {
+            val obligationTitle = uiState.value.obligations
+                .firstOrNull { it.id == obligationId }
+                ?.title
+                ?: "بدهی انتخاب‌شده"
+            val plan = repository.logManualPartialPaymentForDebt(
+                obligationId = obligationId,
+                paymentAmountToman = paymentAmountToman,
+                paymentDateJalali = paymentDateJalali,
+                note = note
+            )
+            if (plan.appliedAmountToman <= 0L) {
+                showToast("این بدهی قبلاً به طور کامل تسویه شده است.")
+                return@launch
+            }
+            val unit = uiState.value.preferences.currencyUnit
+            val amountFa = PersianCurrencyEngine.formatAmount(plan.appliedAmountToman, unit)
+            val pctFa = PersianCurrencyEngine.toPersianDigits(plan.newProgressPercent.toString())
+            if (plan.becomesFullyPaidOff) {
+                _celebrationMessage.value =
+                    "تبریک! با ثبت پرداخت $amountFa، بدهی «$obligationTitle» به طور کامل (۱۰۰٪) تسویه شد و از صف گلوله برفی خارج گردید."
+            } else {
+                showToast("پرداخت جزئی $amountFa برای «$obligationTitle» ثبت شد • پیشرفت جدید: $pctFa٪")
+            }
+        }
+    }
+
     fun addSingleCustomInstallmentToObligation(
         obligationId: Long,
         nextNumber: Int,

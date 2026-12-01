@@ -853,6 +853,9 @@ fun TarazinoAppRoot(
                                     },
                                     onToggleRecurringBillPaidForMonth = { billId, yearMonth, markPaid ->
                                         viewModel.toggleRecurringBillPaidForMonth(billId, yearMonth, markPaid)
+                                    },
+                                    onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
+                                        viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
                                     }
                                 )
 
@@ -973,6 +976,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenLoanCalculator = {
                                         viewModel.openLoanCalculatorScreen()
+                                    },
+                                    onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
+                                        viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
                                     }
                                 )
 
@@ -1193,7 +1199,11 @@ fun TarazinoAppRoot(
                     initialExtraBudgetToman = uiState.extraPayoffBudgetToman,
                     currencyUnit = uiState.preferences.currencyUnit,
                     privacyMasked = uiState.preferences.privacyMaskEnabled,
-                    onBack = { viewModel.closeDebtStrategyCalculatorScreen() }
+                    onBack = { viewModel.closeDebtStrategyCalculatorScreen() },
+                    portfolioSubRecords = uiState.subRecords,
+                    onLogPartialPaymentForDebt = { obId, amount, dateJalali, note ->
+                        viewModel.logManualPartialPaymentForDebt(obId, amount, dateJalali, note)
+                    }
                 )
             }
 

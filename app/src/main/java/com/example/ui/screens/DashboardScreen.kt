@@ -202,6 +202,7 @@ fun DashboardScreen(
     onDeleteSavingsGoal: (goalId: Long) -> Unit = {},
     onOpenLoanCalculator: () -> Unit = {},
     onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
+    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -510,7 +511,9 @@ fun DashboardScreen(
                         autoPaymentScheduleEnabled = uiState.preferences.autoPaymentScheduleEnabled,
                         preferredAutoPayDayOfMonth = uiState.preferences.preferredAutoPayDayOfMonth,
                         preferredSecondaryPayDayOfMonth = uiState.preferences.preferredSecondaryPayDayOfMonth,
-                        onSaveAutomatedSchedule = onSaveAutomatedSchedule
+                        onSaveAutomatedSchedule = onSaveAutomatedSchedule,
+                        subRecords = uiState.subRecords,
+                        onLogPartialPaymentForDebt = onLogPartialPaymentForDebt
                     )
                 }
             }

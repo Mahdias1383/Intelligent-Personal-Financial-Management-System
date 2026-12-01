@@ -120,7 +120,9 @@ fun DebtStrategyCalculatorScreen(
     initialExtraBudgetToman: Long,
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    portfolioSubRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
+    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> }
 ) {
     BackHandler(onBack = onBack)
 
@@ -139,6 +141,12 @@ fun DebtStrategyCalculatorScreen(
         mutableStateOf(
             if (portfolioDebts.isNotEmpty()) portfolioDebts else DebtStrategyCalculatorEngine.createSampleScenarioDebts()
         )
+    }
+    var hasCustomEdits by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(portfolioDebts) {
+        if (!hasCustomEdits && portfolioDebts.isNotEmpty()) {
+            debts = portfolioDebts
+        }
     }
     var activeStrategy by remember { mutableStateOf(DebtPayoffStrategy.SNOWBALL) }
     var sortCriterion by remember { mutableStateOf(DebtSortCriterion.BALANCE_ASC) }
@@ -346,6 +354,24 @@ fun DebtStrategyCalculatorScreen(
                                 currencyUnit = currencyUnit,
                                 privacyMasked = privacyMasked
                             )
+                        }
+
+                        // 3.6. Live Debt Payoff Progress Tracker & Manual Partial Payment Logger
+                        if (portfolioObligations.any { !it.categoryEnum.isReceivable }) {
+                            item(key = "debt_strategy_payoff_progress_tracker") {
+                                com.example.ui.components.DebtPayoffProgressTrackerSection(
+                                    obligations = portfolioObligations,
+                                    installments = portfolioInstallments,
+                                    counterparties = portfolioCounterparties,
+                                    subRecords = portfolioSubRecords,
+                                    currencyUnit = currencyUnit,
+                                    privacyMasked = privacyMasked,
+                                    onLogPartialPayment = { obId, amount, dateJalali, note ->
+                                        hasCustomEdits = false
+                                        onLogPartialPaymentForDebt(obId, amount, dateJalali, note)
+                                    }
+                                )
+                            }
                         }
                     }
 

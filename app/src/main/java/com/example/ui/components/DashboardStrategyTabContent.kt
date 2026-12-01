@@ -108,6 +108,8 @@ fun DashboardStrategyTabContent(
     preferredAutoPayDayOfMonth: Int = 0,
     preferredSecondaryPayDayOfMonth: Int = 0,
     onSaveAutomatedSchedule: (enabled: Boolean, primaryDay: Int, secondaryDay: Int?) -> Unit = { _, _, _ -> },
+    subRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
+    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -146,6 +148,17 @@ fun DashboardStrategyTabContent(
             goldAccent = goldAccent,
             dangerAccent = dangerAccent,
             privacyMasked = privacyMasked
+        )
+
+        // 1.25. Interactive Debt Payoff Progress Tracker & Manual Partial Payment Logger
+        DebtPayoffProgressTrackerSection(
+            obligations = obligations,
+            installments = installments,
+            counterparties = counterparties,
+            subRecords = subRecords,
+            currencyUnit = currencyUnit,
+            privacyMasked = privacyMasked,
+            onLogPartialPayment = onLogPartialPaymentForDebt
         )
 
         // 1.5. Automated Optimal Payment-Day Scheduler Based on Historical Income Cycles

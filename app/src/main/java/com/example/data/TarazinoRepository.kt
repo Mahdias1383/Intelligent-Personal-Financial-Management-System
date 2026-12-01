@@ -4,6 +4,10 @@ import android.content.Context
 import com.example.BuildConfig
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
+import com.example.core.PersianCurrencyEngine
+import com.example.domain.DebtPayoffProgressTrackerEngine
+import com.example.domain.PartialPaymentAllocationPlan
+import com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider
 import com.example.widget.TarazinoQuickLogWidgetProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -476,6 +480,63 @@ class TarazinoRepository(
             completed = installment.statusEnum == InstallmentStatus.PAID
         )
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+    }
+
+    /**
+     * Logs a manual partial (or full) payment toward a specific debt obligation:
+     * 1. Allocates the amount sequentially across unpaid installments of the target debt.
+     * 2. Updates each affected installment and synchronizes linked calendar events.
+     * 3. Records an auditable [SubRecordType.PAYMENT] entry in [LedgerSubRecordEntity].
+     * 4. Refreshes all home-screen widgets.
+     */
+    suspend fun logManualPartialPaymentForDebt(
+        obligationId: Long,
+        paymentAmountToman: Long,
+        paymentDateJalali: String = JalaliCalendarEngine.todayJalali(),
+        note: String = ""
+    ): PartialPaymentAllocationPlan {
+        val today = JalaliCalendarEngine.todayJalali()
+        val normalizedDate = JalaliCalendarEngine.normalizeJalaliDate(paymentDateJalali.ifBlank { today })
+        val existingInstallments = dao.getInstallmentsForObligation(obligationId)
+        val plan = DebtPayoffProgressTrackerEngine.planPartialPaymentAllocation(
+            obligationId = obligationId,
+            obligationInstallments = existingInstallments,
+            paymentAmountToman = paymentAmountToman,
+            paymentDateJalali = normalizedDate,
+            note = note,
+            todayJalali = today
+        )
+
+        if (plan.appliedAmountToman > 0L) {
+            plan.updatedInstallments.forEach { updatedInst ->
+                dao.updateInstallment(updatedInst)
+                dao.setEventCompletedByInstallmentId(
+                    installmentId = updatedInst.id,
+                    completed = updatedInst.statusEnum == InstallmentStatus.PAID
+                )
+            }
+
+            val recordTitle = if (plan.becomesFullyPaidOff) {
+                "تسویه نهایی بدهی (ردیاب پیشرفت)"
+            } else {
+                "پرداخت جزئی بدهی"
+            }
+            dao.insertSubRecord(
+                LedgerSubRecordEntity(
+                    obligationId = obligationId,
+                    title = recordTitle,
+                    dateJalali = normalizedDate,
+                    amountToman = plan.appliedAmountToman,
+                    recordType = SubRecordType.PAYMENT.name,
+                    receiptCode = "PAY-${System.currentTimeMillis() % 100000}",
+                    note = note.trim()
+                )
+            )
+
+            TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+            TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
+        }
+        return plan
     }
 
     suspend fun addManualInstallment(installment: InstallmentEntity) {

@@ -95,6 +95,7 @@ import com.example.ui.components.CustomSavingsGoalsSection
 import com.example.ui.components.DebtAmortizationCalculatorSection
 import com.example.ui.components.DebtConsolidationSimulatorSection
 import com.example.ui.components.DebtFreeAcceleratorSliderCard
+import com.example.ui.components.DebtPayoffProgressTrackerSection
 import com.example.ui.components.DebtSnowballCalculatorSection
 import com.example.ui.components.FinancialHealthRadarChartCard
 import com.example.ui.components.FormattedMoneyText
@@ -160,6 +161,7 @@ fun IntelligenceScreen(
     onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
     onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     onOpenLoanCalculator: (() -> Unit)? = null,
+    onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -1241,6 +1243,21 @@ fun IntelligenceScreen(
                 onOpenFullCalculator = onOpenDebtStrategyCalculator,
                 currencyUnit = unit,
                 privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
+        // 4.6. DEBT PAYOFF PROGRESS TRACKER (ردیاب پیشرفت تسویه و ثبت پرداخت جزئی)
+        // =========================================================================
+        item(key = "intel_debt_payoff_progress_tracker_card", contentType = "intel_simulator_card") {
+            DebtPayoffProgressTrackerSection(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                subRecords = uiState.subRecords,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onLogPartialPayment = onLogPartialPaymentForDebt
             )
         }
 

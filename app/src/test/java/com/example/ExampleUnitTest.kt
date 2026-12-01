@@ -2111,6 +2111,209 @@ class ExampleUnitTest {
         assertEquals(2_750_000L, snapshot.currentMonthBudgetSpentToman)
         assertEquals(10_000_000L, snapshot.currentMonthBudgetLimitToman)
     }
+
+    @Test
+    fun verifyDebtPayoffProgressTrackerPartialPaymentAllocationAndSnowballSync() {
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(
+                id = 1L,
+                name = "اسنپ‌پی",
+                category = com.example.data.EntityCategory.BNPL_PLATFORM.name
+            ),
+            com.example.data.CounterpartyEntity(
+                id = 2L,
+                name = "بانک ملت",
+                category = com.example.data.EntityCategory.BANK.name
+            )
+        )
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                title = "خرید اقساطی اسنپ‌پی",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 6_000_000L,
+                installmentCount = 3,
+                firstDueDateJalali = "1405/08/10"
+            ),
+            com.example.data.ObligationEntity(
+                id = 20L,
+                counterpartyId = 2L,
+                title = "وام خرید کالا بانک ملت",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 20_000_000L,
+                installmentCount = 2,
+                firstDueDateJalali = "1405/08/15"
+            ),
+            // Receivable must be excluded from debt payoff tracker
+            com.example.data.ObligationEntity(
+                id = 30L,
+                counterpartyId = 2L,
+                title = "طلب شخصی",
+                category = com.example.data.ObligationCategory.PERSONAL_RECEIVABLE.name,
+                principalAmountToman = 5_000_000L,
+                installmentCount = 1,
+                firstDueDateJalali = "1405/08/20"
+            )
+        )
+        val initialInstallments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 101L,
+                obligationId = 10L,
+                installmentNumber = 1,
+                title = "قسط ۱ اسنپ‌پی",
+                dueDateJalali = "1405/08/10",
+                amountToman = 2_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 102L,
+                obligationId = 10L,
+                installmentNumber = 2,
+                title = "قسط ۲ اسنپ‌پی",
+                dueDateJalali = "1405/09/10",
+                amountToman = 2_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 103L,
+                obligationId = 10L,
+                installmentNumber = 3,
+                title = "قسط ۳ اسنپ‌پی",
+                dueDateJalali = "1405/10/10",
+                amountToman = 2_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 201L,
+                obligationId = 20L,
+                installmentNumber = 1,
+                title = "قسط ۱ وام بانک ملت",
+                dueDateJalali = "1405/08/15",
+                amountToman = 10_000_000L,
+                paidAmountToman = 5_000_000L,
+                status = com.example.data.InstallmentStatus.PARTIAL.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 202L,
+                obligationId = 20L,
+                installmentNumber = 2,
+                title = "قسط ۲ وام بانک ملت",
+                dueDateJalali = "1405/09/15",
+                amountToman = 10_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+
+        // 1. Initial summary: ordered by Debt Snowball (smallest remaining first: 6M before 15M)
+        val initialSummary = com.example.domain.DebtPayoffProgressTrackerEngine.buildPayoffProgressSummary(
+            obligations = obligations,
+            installments = initialInstallments,
+            counterparties = counterparties,
+            subRecords = emptyList()
+        )
+        assertEquals(2, initialSummary.items.size)
+        assertEquals(2, initialSummary.activeDebtCount)
+        assertEquals(0, initialSummary.paidOffDebtCount)
+        assertEquals(26_000_000L, initialSummary.totalOriginalDebtToman)
+        assertEquals(5_000_000L, initialSummary.totalPaidDebtToman)
+        assertEquals(21_000_000L, initialSummary.totalRemainingDebtToman)
+
+        val firstTarget = initialSummary.currentSnowballTarget
+        assertTrue(firstTarget != null)
+        assertEquals(10L, firstTarget!!.obligation.id)
+        assertEquals(1, firstTarget.snowballRank)
+        assertTrue(firstTarget.isCurrentSnowballTarget)
+        assertEquals(0, firstTarget.progressPercent)
+
+        // 2. Preview logging 3,000,000 Toman partial payment toward Snowball #1 (6M total -> 50%)
+        val preview = com.example.domain.DebtPayoffProgressTrackerEngine.previewProgressAfterPayment(
+            item = firstTarget,
+            additionalPaymentToman = 3_000_000L
+        )
+        assertEquals(3_000_000L, preview.effectiveAppliedToman)
+        assertEquals(3_000_000L, preview.projectedRemainingToman)
+        assertEquals(50, preview.projectedProgressPercent)
+        assertEquals(50, preview.deltaPercent)
+        assertTrue(!preview.willSettleDebt)
+
+        // 3. Allocate 3,000,000 Toman across installments (settles inst #1 = 2M + partial 1M on inst #2)
+        val partialPlan = com.example.domain.DebtPayoffProgressTrackerEngine.planPartialPaymentAllocation(
+            obligationId = 10L,
+            obligationInstallments = initialInstallments,
+            paymentAmountToman = 3_000_000L,
+            paymentDateJalali = "1405/08/14",
+            note = "پرداخت دستی اول",
+            todayJalali = "1405/08/14"
+        )
+        assertEquals(3_000_000L, partialPlan.appliedAmountToman)
+        assertEquals(2, partialPlan.updatedInstallments.size)
+        assertEquals(1, partialPlan.settledInstallmentsCount)
+        assertEquals(1, partialPlan.partiallyPaidInstallmentsCount)
+        assertEquals(3_000_000L, partialPlan.newRemainingDebtToman)
+        assertEquals(50, partialPlan.newProgressPercent)
+        assertTrue(!partialPlan.becomesFullyPaidOff)
+        assertEquals(com.example.data.InstallmentStatus.PAID, partialPlan.updatedInstallments[0].statusEnum)
+        assertEquals(com.example.data.InstallmentStatus.PARTIAL, partialPlan.updatedInstallments[1].statusEnum)
+        assertEquals(1_000_000L, partialPlan.updatedInstallments[1].paidAmountToman)
+
+        // Apply partialPlan to installment list and log another overpayment (5,000,000 -> clamps to 3,000,000)
+        val afterFirstMap = partialPlan.updatedInstallments.associateBy { it.id }
+        val midInstallments = initialInstallments.map { afterFirstMap[it.id] ?: it }
+
+        val settlePlan = com.example.domain.DebtPayoffProgressTrackerEngine.planPartialPaymentAllocation(
+            obligationId = 10L,
+            obligationInstallments = midInstallments,
+            paymentAmountToman = 5_000_000L, // > remaining 3M, must clamp to 3M
+            paymentDateJalali = "1405/08/20",
+            note = "تسویه کامل اسنپ‌پی",
+            todayJalali = "1405/08/20"
+        )
+        assertEquals(3_000_000L, settlePlan.appliedAmountToman)
+        assertEquals(0L, settlePlan.newRemainingDebtToman)
+        assertEquals(100, settlePlan.newProgressPercent)
+        assertTrue(settlePlan.becomesFullyPaidOff)
+
+        // 4. Verify Snowball #1 automatically promotes to Bank Mellat Loan (id = 20L)
+        val afterSecondMap = settlePlan.updatedInstallments.associateBy { it.id }
+        val finalInstallments = midInstallments.map { afterSecondMap[it.id] ?: it }
+        val loggedSubRecords = listOf(
+            com.example.data.LedgerSubRecordEntity(
+                id = 1L,
+                obligationId = 10L,
+                title = "پرداخت جزئی بدهی",
+                dateJalali = "1405/08/14",
+                amountToman = 3_000_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name
+            ),
+            com.example.data.LedgerSubRecordEntity(
+                id = 2L,
+                obligationId = 10L,
+                title = "تسویه نهایی بدهی (ردیاب پیشرفت)",
+                dateJalali = "1405/08/20",
+                amountToman = 3_000_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name
+            )
+        )
+        val finalSummary = com.example.domain.DebtPayoffProgressTrackerEngine.buildPayoffProgressSummary(
+            obligations = obligations,
+            installments = finalInstallments,
+            counterparties = counterparties,
+            subRecords = loggedSubRecords
+        )
+        assertEquals(1, finalSummary.activeDebtCount)
+        assertEquals(1, finalSummary.paidOffDebtCount)
+        assertEquals(20L, finalSummary.currentSnowballTarget?.obligation?.id)
+        assertEquals(1, finalSummary.currentSnowballTarget?.snowballRank)
+        assertEquals(2, finalSummary.totalLoggedPaymentsCount)
+        assertEquals(6_000_000L, finalSummary.totalLoggedManualPaymentsToman)
+        assertEquals(11_000_000L, finalSummary.totalPaidDebtToman)
+        assertEquals(15_000_000L, finalSummary.totalRemainingDebtToman)
+    }
 }
 
 
