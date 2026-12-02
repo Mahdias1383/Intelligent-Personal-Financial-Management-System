@@ -30,35 +30,36 @@ enum class BiometricHardwareStatus(
         isSupported = true,
         isReadyToAuthenticate = false,
         statusBadgeFa = "اثر انگشت ثبت نشده",
-        detailDescriptionFa = "سخت‌افزار بیومتریک موجود است؛ می‌توانید از تنظیمات اندروید اثر انگشت یا چهره ثبت کنید."
+        detailDescriptionFa = "سخت‌افزار بیومتریک موجود است؛ از تنظیمات اندروید اثر انگشت یا چهره ثبت کنید یا از رمز پین استفاده نمایید."
     ),
     HARDWARE_UNAVAILABLE(
         isSupported = false,
         isReadyToAuthenticate = false,
         statusBadgeFa = "سنسور موقتاً در دسترس نیست",
-        detailDescriptionFa = "حسگر بیومتریک دستگاه در حال حاضر مشغول یا غیرفعال است."
+        detailDescriptionFa = "حسگر بیومتریک دستگاه در حال حاضر مشغول یا غیرفعال است؛ لطفاً از رمز پین استفاده کنید."
     ),
     NO_HARDWARE(
         isSupported = false,
         isReadyToAuthenticate = false,
         statusBadgeFa = "فاقد حسگر سخت‌افزاری",
-        detailDescriptionFa = "این دستگاه/شبیه‌ساز فاقد حسگر سخت‌افزاری اثر انگشت است (پشتیبانی از حالت شبیه‌ساز امن)."
+        detailDescriptionFa = "این دستگاه فاقد حسگر سخت‌افزاری اثر انگشت یا تشخیص چهره است؛ لطفاً از رمز پین استفاده کنید."
     )
 }
 
 /**
- * Result of a biometric authentication attempt via Android's [BiometricPrompt].
+ * Result of a biometric authentication attempt via Android's native [BiometricPrompt].
+ * Never provides an unauthenticated bypass path.
  */
 sealed class BiometricAuthResult {
     data class Success(val methodDescriptionFa: String) : BiometricAuthResult()
-    data class FallbackToTouchSheet(val reasonFa: String) : BiometricAuthResult()
+    data class Unavailable(val reasonFa: String) : BiometricAuthResult()
     data class CancelledOrFailed(val errorMessageFa: String) : BiometricAuthResult()
 }
 
 /**
- * Coordinates real Android [BiometricPrompt] authentication (Fingerprint & Face Unlock)
- * to protect sensitive financial data in Tarazino, with graceful fallback when running
- * on an emulator or device without enrolled biometrics.
+ * Coordinates real Android [BiometricPrompt] authentication (Fingerprint & Face Unlock,
+ * and optional OS Device Credential fallback on API 30+ when biometric-only mode is active)
+ * to protect sensitive offline financial data in Tarazino.
  */
 object BiometricPromptAuthenticator {
 
@@ -131,8 +132,11 @@ object BiometricPromptAuthenticator {
 
     /**
      * Launches the native Android [BiometricPrompt] dialog for fingerprint or face unlock
-     * on API 28+ devices when hardware is ready, or invokes [onResult] with a structured
-     * [BiometricAuthResult] so the UI can unlock or display the interactive biometric sheet.
+     * on API 28+ devices when hardware is ready. Never bypasses authentication if hardware
+     * is unavailable or un-enrolled.
+     *
+     * @param allowDeviceCredentialFallback When true on API 30+, permits real Android OS
+     * device lock-screen credential (device PIN/pattern/password) alongside biometrics.
      */
     fun authenticateWithBiometricPrompt(
         context: Context,
@@ -140,20 +144,31 @@ object BiometricPromptAuthenticator {
         subtitleFa: String = "بازگشایی قفل خزانه اطلاعات مالی",
         descriptionFa: String = "برای دسترسی به اطلاعات وام‌ها، اقساط و حساب‌ها، حسگر اثر انگشت یا تشخیص چهره را تایید کنید.",
         negativeButtonTextFa: String = "ورود با رمز پین",
+        allowDeviceCredentialFallback: Boolean = false,
         onResult: (BiometricAuthResult) -> Unit
-    ) {
+    ): CancellationSignal? {
         val hwStatus = queryHardwareStatus(context)
+        val useDeviceCredential = allowDeviceCredentialFallback && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !hwStatus.isReadyToAuthenticate) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             onResult(
-                BiometricAuthResult.FallbackToTouchSheet(
+                BiometricAuthResult.Unavailable(
+                    reasonFa = "نسخه اندروید این دستگاه از احراز هویت بیومتریک پشتیبانی نمی‌کند؛ لطفاً از رمز پین استفاده کنید."
+                )
+            )
+            return null
+        }
+
+        if (!hwStatus.isReadyToAuthenticate && !useDeviceCredential) {
+            onResult(
+                BiometricAuthResult.Unavailable(
                     reasonFa = hwStatus.detailDescriptionFa
                 )
             )
-            return
+            return null
         }
 
-        try {
+        return try {
             val executor = ContextCompat.getMainExecutor(context)
             val builder = BiometricPrompt.Builder(context)
                 .setTitle(titleFa)
@@ -161,21 +176,28 @@ object BiometricPromptAuthenticator {
                 .setDescription(descriptionFa)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                builder.setAllowedAuthenticators(
+                val authenticators = if (useDeviceCredential) {
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                } else {
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or
                         BiometricManager.Authenticators.BIOMETRIC_WEAK
-                )
+                }
+                builder.setAllowedAuthenticators(authenticators)
             }
 
-            builder.setNegativeButton(
-                negativeButtonTextFa,
-                executor
-            ) { _, _ ->
-                onResult(
-                    BiometricAuthResult.CancelledOrFailed(
-                        "احراز هویت بیومتریک لغو شد؛ می‌توانید رمز پین خود را وارد کنید."
+            if (!useDeviceCredential) {
+                builder.setNegativeButton(
+                    negativeButtonTextFa,
+                    executor
+                ) { _, _ ->
+                    onResult(
+                        BiometricAuthResult.CancelledOrFailed(
+                            "احراز هویت بیومتریک لغو شد؛ می‌توانید رمز پین خود را وارد کنید."
+                        )
                     )
-                )
+                }
             }
 
             val prompt = builder.build()
@@ -211,29 +233,32 @@ object BiometricPromptAuthenticator {
                         super.onAuthenticationError(errorCode, errString)
                         if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
                             errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ||
-                            errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
+                            errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE ||
+                            errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL
                         ) {
                             onResult(
-                                BiometricAuthResult.FallbackToTouchSheet(
+                                BiometricAuthResult.Unavailable(
                                     reasonFa = errString?.toString() ?: hwStatus.detailDescriptionFa
                                 )
                             )
                         } else {
                             onResult(
                                 BiometricAuthResult.CancelledOrFailed(
-                                    errString?.toString() ?: "خطا در احراز هویت بیومتریک"
+                                    errString?.toString() ?: "احراز هویت بیومتریک تکمیل نشد."
                                 )
                             )
                         }
                     }
                 }
             )
-        } catch (e: Throwable) {
+            cancellationSignal
+        } catch (_: Throwable) {
             onResult(
-                BiometricAuthResult.FallbackToTouchSheet(
+                BiometricAuthResult.Unavailable(
                     reasonFa = hwStatus.detailDescriptionFa
                 )
             )
+            null
         }
     }
 

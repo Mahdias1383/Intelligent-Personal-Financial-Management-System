@@ -584,6 +584,20 @@ fun DashboardScreen(
         }
 
         // =========================================================================
+        // 0.6. AUTOMATED RECURRING TRANSACTION PATTERN DISCOVERY NUDGE BANNER
+        // =========================================================================
+        if (uiState.recurringPatternReport.hasActionableSuggestions) {
+            item(key = "dashboard_recurring_pattern_nudge") {
+                com.example.ui.components.DashboardRecurringPatternNudgeBanner(
+                    report = uiState.recurringPatternReport,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onReviewAndAddClick = onOpenBudgetTracker
+                )
+            }
+        }
+
+        // =========================================================================
         // 0.75. CURRENT MONTH SPENDING VS MONTHLY BUDGET LIMIT CIRCULAR PROGRESS CHART
         // =========================================================================
         item(key = "dashboard_current_month_circular_budget_chart") {

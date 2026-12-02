@@ -57,7 +57,9 @@ data class UserPreferencesState(
     val pinHash: String = "",
     val pinLength: Int = 4,
     val biometricEnabled: Boolean = false,
-    val autoLockMinutes: Int = 0, // 0 = immediate on lock button, 1 = 1 min, 5 = 5 min
+    val autoLockMinutes: Int = 1, // 0 = immediate on background, 1 = 1 min, 5 = 5 min, 15 = 15 min
+    val pinFailedAttempts: Int = 0,
+    val pinLockoutUntilEpochMs: Long = 0L,
     val recoveryQuestion: String = "نام اولین مدرسه یا شهر محل تولد شما چیست؟",
     val recoveryAnswerHash: String = "",
     val hasCompletedGuidedTour: Boolean = false,
@@ -159,6 +161,37 @@ class TarazinoRepository(
             prefs.getString("transaction_custom_tags_state_v1", null)
         )
     )
+
+    private val _dismissedRecurringPatternKeys = MutableStateFlow(
+        com.example.domain.RecurringTransactionPatternDetectionEngine.deserializeDismissedKeys(
+            prefs.getString(
+                com.example.notification.RecurringPatternAutomationManager.KEY_DISMISSED_PATTERNS,
+                null
+            )
+        )
+    )
+    val dismissedRecurringPatternKeysState: StateFlow<Set<String>> =
+        _dismissedRecurringPatternKeys.asStateFlow()
+
+    fun dismissRecurringPatternKey(patternKey: String) {
+        val cleanKey = patternKey.trim()
+        if (cleanKey.isEmpty()) return
+        val updated = _dismissedRecurringPatternKeys.value + cleanKey
+        _dismissedRecurringPatternKeys.value = updated
+        prefs.edit()
+            .putString(
+                com.example.notification.RecurringPatternAutomationManager.KEY_DISMISSED_PATTERNS,
+                com.example.domain.RecurringTransactionPatternDetectionEngine.serializeDismissedKeys(updated)
+            )
+            .apply()
+    }
+
+    fun restoreAllDismissedRecurringPatterns() {
+        _dismissedRecurringPatternKeys.value = emptySet()
+        prefs.edit()
+            .remove(com.example.notification.RecurringPatternAutomationManager.KEY_DISMISSED_PATTERNS)
+            .apply()
+    }
     val transactionTagState: StateFlow<TransactionCustomTagState> =
         _transactionTagState.asStateFlow()
 
@@ -264,6 +297,8 @@ class TarazinoRepository(
             pinLength = prefs.getInt("pin_length", 4),
             biometricEnabled = prefs.getBoolean("biometric_enabled", false),
             autoLockMinutes = prefs.getInt("auto_lock_minutes", 1),
+            pinFailedAttempts = prefs.getInt("pin_failed_attempts_v1", 0),
+            pinLockoutUntilEpochMs = prefs.getLong("pin_lockout_until_ms_v1", 0L),
             recoveryQuestion = prefs.getString(
                 "recovery_question",
                 "نام اولین مدرسه یا شهر محل تولد شما چیست؟"
@@ -319,6 +354,8 @@ class TarazinoRepository(
             .putInt("pin_length", updated.pinLength)
             .putBoolean("biometric_enabled", updated.biometricEnabled)
             .putInt("auto_lock_minutes", updated.autoLockMinutes)
+            .putInt("pin_failed_attempts_v1", updated.pinFailedAttempts)
+            .putLong("pin_lockout_until_ms_v1", updated.pinLockoutUntilEpochMs)
             .putString("recovery_question", updated.recoveryQuestion)
             .putString("recovery_answer_hash", updated.recoveryAnswerHash)
             .putBoolean("has_completed_guided_tour", updated.hasCompletedGuidedTour)

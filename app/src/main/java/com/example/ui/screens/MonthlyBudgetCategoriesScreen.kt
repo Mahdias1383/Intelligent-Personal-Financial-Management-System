@@ -167,6 +167,12 @@ fun MonthlyBudgetCategoriesScreen(
     onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     onDeleteRecurringBill: (billId: Long) -> Unit = {},
     onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
+    recurringPatternReport: com.example.domain.RecurringPatternDetectionReport =
+        com.example.domain.RecurringPatternDetectionReport(),
+    onAcceptRecurringPatternSuggestion: (com.example.domain.RecurringTransactionPatternSuggestion, String) -> Unit = { _, _ -> },
+    onAcceptAllRecurringPatternSuggestions: (String) -> Unit = {},
+    onDismissRecurringPatternSuggestion: (String) -> Unit = {},
+    onRestoreDismissedRecurringPatterns: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -456,7 +462,16 @@ fun MonthlyBudgetCategoriesScreen(
                             onToggleBillActive = onToggleRecurringBillActive,
                             onToggleBillPaidForMonth = onToggleRecurringBillPaidForMonth,
                             onDeleteRecurringBill = onDeleteRecurringBill,
-                            onCreateStarterRecurringBills = onCreateStarterRecurringBills
+                            onCreateStarterRecurringBills = onCreateStarterRecurringBills,
+                            patternReport = recurringPatternReport,
+                            onAcceptPatternSuggestion = { suggestion ->
+                                onAcceptRecurringPatternSuggestion(suggestion, report.yearMonthJalali)
+                            },
+                            onAcceptAllPatternSuggestions = {
+                                onAcceptAllRecurringPatternSuggestions(report.yearMonthJalali)
+                            },
+                            onDismissPatternSuggestion = onDismissRecurringPatternSuggestion,
+                            onRestoreDismissedPatterns = onRestoreDismissedRecurringPatterns
                         )
                     }
 

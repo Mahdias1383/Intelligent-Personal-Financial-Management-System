@@ -2832,6 +2832,364 @@ class ExampleUnitTest {
         )
         assertTrue(nextMonthMap.isEmpty())
     }
+
+    @Test
+    fun verifyAutomatedRecurringTransactionPatternDetectionWorkflow() {
+        // 1. Ledger sub-records with 3 monthly occurrences (e.g., recurring monthly internet bill)
+        val subRecords = listOf(
+            com.example.data.LedgerSubRecordEntity(
+                id = 1L,
+                obligationId = 10L,
+                title = "قبض اینترنت شاتل ماه مهر",
+                dateJalali = "1405/07/12",
+                amountToman = 750_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name
+            ),
+            com.example.data.LedgerSubRecordEntity(
+                id = 2L,
+                obligationId = 10L,
+                title = "قبض اینترنت شاتل ماه آبان",
+                dateJalali = "1405/08/12",
+                amountToman = 760_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name
+            ),
+            com.example.data.LedgerSubRecordEntity(
+                id = 3L,
+                obligationId = 10L,
+                title = "قبض اینترنت شاتل ماه آذر",
+                dateJalali = "1405/09/13",
+                amountToman = 750_000L,
+                recordType = com.example.data.SubRecordType.PAYMENT.name
+            )
+        )
+
+        // 2. Calendar events with quarterly cadence (90 days apart) for cloud server subscription
+        val events = listOf(
+            com.example.data.EventEntity(
+                id = 20L,
+                title = "تمدید سرویس کلود آروان",
+                eventType = com.example.data.EventType.RECURRING_BILL.name,
+                dateJalali = "1405/04/15",
+                amountToman = 1_800_000L
+            ),
+            com.example.data.EventEntity(
+                id = 21L,
+                title = "تمدید سرویس کلود آروان",
+                eventType = com.example.data.EventType.RECURRING_BILL.name,
+                dateJalali = "1405/07/15",
+                amountToman = 1_800_000L
+            )
+        )
+
+        // 3. Multi-month steady budget category (3 months steady gym/education vs volatile food)
+        val budgetCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 30L,
+                name = "شهریه کلاس زبان",
+                iconKey = com.example.data.BudgetCategoryIconKey.EDUCATION.name,
+                yearMonthJalali = "1405/07",
+                monthlyLimitToman = 2_500_000L,
+                actualSpentToman = 2_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 31L,
+                name = "شهریه کلاس زبان",
+                iconKey = com.example.data.BudgetCategoryIconKey.EDUCATION.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 2_500_000L,
+                actualSpentToman = 2_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 32L,
+                name = "شهریه کلاس زبان",
+                iconKey = com.example.data.BudgetCategoryIconKey.EDUCATION.name,
+                yearMonthJalali = "1405/09",
+                monthlyLimitToman = 2_500_000L,
+                actualSpentToman = 2_100_000L
+            ),
+            // Volatile category (>25% swing) must NOT be suggested as fixed recurring bill
+            com.example.data.BudgetCategoryEntity(
+                id = 33L,
+                name = "خرید پوشاک",
+                iconKey = com.example.data.BudgetCategoryIconKey.SHOPPING.name,
+                yearMonthJalali = "1405/07",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 500_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 34L,
+                name = "خرید پوشاک",
+                iconKey = com.example.data.BudgetCategoryIconKey.SHOPPING.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 5_000_000L,
+                actualSpentToman = 4_500_000L
+            )
+        )
+
+        // 4. Obligation CHECK_OR_BILL for monthly apartment rent (already tracked in existingRecurringBills -> must be deduplicated!)
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 50L,
+                counterpartyId = 1L,
+                title = "اجاره‌بهای ماهانه آپارتمان",
+                category = com.example.data.ObligationCategory.CHECK_OR_BILL.name,
+                principalAmountToman = 24_000_000L,
+                installmentCount = 2,
+                paymentInterval = com.example.data.PaymentInterval.MONTHLY.name,
+                firstDueDateJalali = "1405/08/01"
+            )
+        )
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 51L,
+                obligationId = 50L,
+                installmentNumber = 1,
+                title = "چک اجاره آبان",
+                dueDateJalali = "1405/08/01",
+                amountToman = 12_000_000L
+            ),
+            com.example.data.InstallmentEntity(
+                id = 52L,
+                obligationId = 50L,
+                installmentNumber = 2,
+                title = "چک اجاره آذر",
+                dueDateJalali = "1405/09/01",
+                amountToman = 12_000_000L
+            )
+        )
+        val existingBills = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 100L,
+                title = "اجاره‌بهای ماهانه آپارتمان",
+                category = com.example.data.RecurringBillCategory.RENT_HOUSING.name,
+                amountToman = 12_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 1,
+                isActive = true,
+                autoDeductFromBudget = true
+            )
+        )
+
+        // 5. Foreign currency recurring SaaS subscription
+        val foreignTxs = listOf(
+            com.example.domain.RecordedForeignTransactionRecord(
+                id = 1L,
+                titleFa = "اشتراک ChatGPT Plus",
+                currency = com.example.domain.ForeignDebtCurrency.USD,
+                foreignAmount = 20.0,
+                manualRateToman = 65_000L,
+                convertedAmountToman = 1_300_000L,
+                kind = com.example.domain.ForeignTransactionKind.EXPENSE,
+                budgetCategoryIconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT,
+                dateJalali = "1405/07/20"
+            ),
+            com.example.domain.RecordedForeignTransactionRecord(
+                id = 2L,
+                titleFa = "اشتراک ChatGPT Plus",
+                currency = com.example.domain.ForeignDebtCurrency.USD,
+                foreignAmount = 20.0,
+                manualRateToman = 66_000L,
+                convertedAmountToman = 1_320_000L,
+                kind = com.example.domain.ForeignTransactionKind.EXPENSE,
+                budgetCategoryIconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT,
+                dateJalali = "1405/08/20"
+            )
+        )
+
+        val report = com.example.domain.RecurringTransactionPatternDetectionEngine.detectRecurringPatterns(
+            obligations = obligations,
+            installments = installments,
+            subRecords = subRecords,
+            events = events,
+            budgetCategories = budgetCategories,
+            existingRecurringBills = existingBills,
+            foreignTransactions = foreignTxs,
+            todayJalali = "1405/09/15"
+        )
+
+        // Rent was already tracked -> counted in alreadyTrackedCount and NOT duplicated in suggestions
+        assertEquals(1, report.alreadyTrackedCount)
+        assertTrue(report.suggestions.none { it.suggestedTitleFa.contains("اجاره‌بهای") })
+        // Volatile clothing budget must NOT appear
+        assertTrue(report.suggestions.none { it.suggestedTitleFa.contains("پوشاک") })
+        // 4 distinct unrecorded recurring patterns detected: Shatel internet, Arvan cloud (quarterly), Language class, ChatGPT Plus
+        assertEquals(4, report.suggestions.size)
+
+        val shatel = report.suggestions.first { it.suggestedTitleFa.contains("شاتل") }
+        assertEquals(com.example.data.RecurringBillingCycle.MONTHLY, shatel.suggestedCycle)
+        assertEquals(com.example.data.RecurringBillCategory.UTILITIES_INTERNET, shatel.suggestedCategory)
+        assertEquals(750_000L, shatel.suggestedAmountToman)
+        assertEquals(12, shatel.suggestedDueDayOfMonth)
+        assertEquals(750_000L * 12L, shatel.annualProjectionImpactToman)
+        assertTrue(shatel.confidenceScorePercent >= 80)
+
+        val arvan = report.suggestions.first { it.suggestedTitleFa.contains("آروان") }
+        assertEquals(com.example.data.RecurringBillingCycle.QUARTERLY, arvan.suggestedCycle)
+        assertEquals(com.example.data.RecurringBillCategory.SUBSCRIPTION, arvan.suggestedCategory)
+        assertEquals(600_000L, arvan.monthlyEquivalentToman)
+        assertEquals(600_000L * 6L, arvan.sixMonthProjectionImpactToman)
+        assertEquals(600_000L * 12L, arvan.annualProjectionImpactToman)
+
+        // Verify draft conversion produces valid RecurringBillEntity ready for Room insertion
+        val draft = shatel.toDraftRecurringBillEntity("1405/09")
+        assertEquals(0L, draft.id)
+        assertTrue(draft.autoDeductFromBudget)
+        assertEquals(shatel.suggestedAmountToman, draft.amountToman)
+
+        // Verify long-term projection totals & coverage gain
+        assertEquals(12_000_000L * 12L, report.currentTrackedAnnualBillsToman)
+        assertTrue(report.totalUnrecordedAnnualImpactToman > 0L)
+        assertEquals(
+            report.currentTrackedAnnualBillsToman + report.totalUnrecordedAnnualImpactToman,
+            report.projectedAnnualBillsAfterSuggestionsToman
+        )
+        assertTrue(report.projectionCoverageGainPercent > 0)
+
+        // Verify dismissal persistence round-trip & filtering
+        val dismissedSerialized = com.example.domain.RecurringTransactionPatternDetectionEngine.serializeDismissedKeys(
+            setOf(shatel.patternKey)
+        )
+        val restoredDismissed = com.example.domain.RecurringTransactionPatternDetectionEngine.deserializeDismissedKeys(
+            dismissedSerialized
+        )
+        val reportAfterDismiss = com.example.domain.RecurringTransactionPatternDetectionEngine.detectRecurringPatterns(
+            obligations = obligations,
+            installments = installments,
+            subRecords = subRecords,
+            events = events,
+            budgetCategories = budgetCategories,
+            existingRecurringBills = existingBills,
+            foreignTransactions = foreignTxs,
+            dismissedPatternKeys = restoredDismissed,
+            todayJalali = "1405/09/15"
+        )
+        assertEquals(1, reportAfterDismiss.dismissedCount)
+        assertEquals(3, reportAfterDismiss.suggestions.size)
+        assertTrue(reportAfterDismiss.suggestions.none { it.patternKey == shatel.patternKey })
+    }
+
+    @Test
+    fun verifyOfflineAppLockSecurityVaultEnginePbkdf2LockoutAndAutoLock() {
+        // 1. Unique per-secret random salt with PBKDF2-HMAC-SHA256
+        val hashA = SecurityVaultEngine.hashWithSalt("۴۸۲۶")
+        val hashB = SecurityVaultEngine.hashWithSalt("4826")
+        assertTrue(hashA.startsWith("${SecurityVaultEngine.PBKDF2_PREFIX}:${SecurityVaultEngine.PBKDF2_ITERATIONS}:"))
+        assertTrue(hashA != hashB)
+        assertTrue(SecurityVaultEngine.verifyPin("4826", hashA))
+        assertTrue(SecurityVaultEngine.verifyPin("۴۸۲۶", hashB))
+        assertTrue(!SecurityVaultEngine.verifyPin("0000", hashA))
+        assertTrue(!SecurityVaultEngine.needsHashUpgrade(hashA))
+
+        // 2. Empty stored hash or blank PIN must never authenticate
+        assertTrue(!SecurityVaultEngine.verifyPin("", ""))
+        assertTrue(!SecurityVaultEngine.verifyPin("1234", ""))
+        assertTrue(!SecurityVaultEngine.verifyPin("", hashA))
+
+        // 3. Legacy v1 SHA-256 hash remains verifiable and flags for transparent upgrade
+        val legacyHash = SecurityVaultEngine.computeLegacySha256Hex("7391")
+        assertEquals(64, legacyHash.length)
+        assertTrue(SecurityVaultEngine.needsHashUpgrade(legacyHash))
+        assertTrue(SecurityVaultEngine.verifyPin("۷۳۹۱", legacyHash))
+        assertTrue(!SecurityVaultEngine.verifyPin("1111", legacyHash))
+
+        // 4. Recovery answer verification (case-insensitive & trimmed)
+        val recoveryHash = SecurityVaultEngine.hashWithSalt("  تهران  ")
+        assertTrue(SecurityVaultEngine.verifyRecoveryAnswer("تهران", recoveryHash))
+        assertTrue(!SecurityVaultEngine.verifyRecoveryAnswer("شیراز", recoveryHash))
+        assertTrue(!SecurityVaultEngine.verifyRecoveryAnswer("تهران", ""))
+
+        // 5. Brute-force lockout policy escalation & cooldown countdown
+        var state = com.example.core.PinLockoutState()
+        val t0 = 1_700_000_000_000L
+        repeat(4) {
+            state = SecurityVaultEngine.recordFailedPinAttempt(state, t0)
+            assertTrue(!SecurityVaultEngine.isLockedOut(state, t0))
+        }
+        assertEquals(4, state.failedAttempts)
+
+        // 5th failed attempt triggers 30s cooldown
+        state = SecurityVaultEngine.recordFailedPinAttempt(state, t0)
+        assertEquals(5, state.failedAttempts)
+        assertTrue(SecurityVaultEngine.isLockedOut(state, t0 + 1_000L))
+        assertEquals(29, SecurityVaultEngine.getRemainingLockoutSeconds(state, t0 + 1_000L))
+        assertTrue(!SecurityVaultEngine.isLockedOut(state, t0 + 30_000L))
+
+        // 7th failed attempt triggers 120s cooldown
+        state = SecurityVaultEngine.recordFailedPinAttempt(state, t0 + 40_000L) // 6th
+        state = SecurityVaultEngine.recordFailedPinAttempt(state, t0 + 80_000L) // 7th
+        assertEquals(120, SecurityVaultEngine.getRemainingLockoutSeconds(state, t0 + 80_000L))
+
+        // 9th failed attempt triggers 300s cooldown
+        state = SecurityVaultEngine.recordFailedPinAttempt(state, t0 + 210_000L) // 8th
+        state = SecurityVaultEngine.recordFailedPinAttempt(state, t0 + 350_000L) // 9th
+        assertEquals(300, SecurityVaultEngine.getRemainingLockoutSeconds(state, t0 + 350_000L))
+
+        // Reset clears attempts and cooldown
+        val reset = SecurityVaultEngine.resetLockoutState()
+        assertEquals(0, reset.failedAttempts)
+        assertEquals(0L, reset.lockoutUntilEpochMs)
+
+        // 6. Background auto-lock timeout evaluation
+        assertTrue(
+            !SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = false,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 600_000L,
+                autoLockMinutes = 0
+            )
+        )
+        assertTrue(
+            !SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = null,
+                resumedAtEpochMs = t0 + 600_000L,
+                autoLockMinutes = 0
+            )
+        )
+        // Immediate lock (0 min)
+        assertTrue(
+            SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 500L,
+                autoLockMinutes = 0
+            )
+        )
+        // 1-minute timeout
+        assertTrue(
+            !SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 59_999L,
+                autoLockMinutes = 1
+            )
+        )
+        assertTrue(
+            SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 60_000L,
+                autoLockMinutes = 1
+            )
+        )
+        // 5-minute timeout
+        assertTrue(
+            !SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 4 * 60_000L,
+                autoLockMinutes = 5
+            )
+        )
+        assertTrue(
+            SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = true,
+                backgroundedAtEpochMs = t0,
+                resumedAtEpochMs = t0 + 5 * 60_000L,
+                autoLockMinutes = 5
+            )
+        )
+    }
 }
 
 

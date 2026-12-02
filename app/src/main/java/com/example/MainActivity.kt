@@ -58,8 +58,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,6 +135,7 @@ import com.example.ai.configureAppCheck
 import com.example.notification.GoalThresholdNotificationManager
 import com.example.notification.MonthlyBudgetSpendingAlertNotificationManager
 import com.example.notification.MonthlySavingsPaceNotificationManager
+import com.example.notification.RecurringPatternAutomationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
 import com.example.work.CloudBackupWorkScheduler
 
@@ -161,11 +166,13 @@ class MainActivity : ComponentActivity() {
                     GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(applicationContext)
                     CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
                 }
             }
 
-            val preventScreenshots = uiState.preferences.connectivityPrivacy.preventScreenshotsAndRecents
+            val preventScreenshots = uiState.isVaultLocked ||
+                uiState.preferences.connectivityPrivacy.preventScreenshotsAndRecents
             LaunchedEffect(preventScreenshots) {
                 val currentlySecure =
                     (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
@@ -173,6 +180,21 @@ class MainActivity : ComponentActivity() {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else if (!preventScreenshots && currentlySecure) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, viewModel) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                        Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
                 }
             }
 
@@ -205,6 +227,7 @@ fun TarazinoAppRoot(
             GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(context)
         }
     }
     LaunchedEffect(Unit) {
@@ -983,6 +1006,18 @@ fun TarazinoAppRoot(
                                     onCreateStarterRecurringBills = { yearMonth ->
                                         viewModel.createStarterRecurringBills(yearMonth)
                                     },
+                                    onAcceptRecurringPatternSuggestion = { suggestion, yearMonth ->
+                                        viewModel.acceptRecurringPatternSuggestion(suggestion, yearMonth)
+                                    },
+                                    onAcceptAllRecurringPatternSuggestions = { yearMonth ->
+                                        viewModel.acceptAllRecurringPatternSuggestions(yearMonth)
+                                    },
+                                    onDismissRecurringPatternSuggestion = { patternKey ->
+                                        viewModel.dismissRecurringPatternSuggestion(patternKey)
+                                    },
+                                    onRestoreDismissedRecurringPatterns = {
+                                        viewModel.restoreDismissedRecurringPatterns()
+                                    },
                                     onOpenDebtStrategyCalculator = {
                                         viewModel.openDebtStrategyCalculatorScreen()
                                     },
@@ -1065,6 +1100,8 @@ fun TarazinoAppRoot(
                                     },
                                     onRemoveSecurityPin = { viewModel.removeSecurityPin() },
                                     onLockAppNow = { viewModel.lockAppImmediately() },
+                                    onUpdateAutoLockMinutes = { viewModel.setAutoLockMinutes(it) },
+                                    onVerifyCurrentPin = { viewModel.verifyCurrentPinForSensitiveAction(it) },
                                     onStartGuidedTour = { viewModel.startGuidedTour() },
                                     onClearAllDataToZero = { viewModel.clearAllDataToZero() },
                                     onRestoreDemoSeedData = {
@@ -1390,6 +1427,19 @@ fun TarazinoAppRoot(
                     onCreateStarterRecurringBills = { yearMonth ->
                         viewModel.createStarterRecurringBills(yearMonth)
                     },
+                    recurringPatternReport = uiState.recurringPatternReport,
+                    onAcceptRecurringPatternSuggestion = { suggestion, yearMonth ->
+                        viewModel.acceptRecurringPatternSuggestion(suggestion, yearMonth)
+                    },
+                    onAcceptAllRecurringPatternSuggestions = { yearMonth ->
+                        viewModel.acceptAllRecurringPatternSuggestions(yearMonth)
+                    },
+                    onDismissRecurringPatternSuggestion = { patternKey ->
+                        viewModel.dismissRecurringPatternSuggestion(patternKey)
+                    },
+                    onRestoreDismissedRecurringPatterns = {
+                        viewModel.restoreDismissedRecurringPatterns()
+                    },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
                 )
             }
@@ -1402,7 +1452,10 @@ fun TarazinoAppRoot(
             ) {
                 SecurityLockOverlay(
                     pinLength = uiState.preferences.pinLength,
+                    hasPinConfigured = uiState.preferences.pinHash.isNotBlank(),
                     biometricEnabled = uiState.preferences.biometricEnabled,
+                    failedAttempts = uiState.preferences.pinFailedAttempts,
+                    lockoutUntilEpochMs = uiState.preferences.pinLockoutUntilEpochMs,
                     recoveryQuestion = uiState.preferences.recoveryQuestion,
                     hasRecoveryConfigured = uiState.preferences.recoveryAnswerHash.isNotBlank(),
                     onVerifyPin = { viewModel.attemptUnlockWithPin(it) },

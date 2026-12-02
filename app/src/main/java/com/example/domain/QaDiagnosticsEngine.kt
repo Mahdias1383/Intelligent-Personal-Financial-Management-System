@@ -224,16 +224,22 @@ object QaDiagnosticsEngine {
     }
 
     private fun runSuite08SecurityPinSha256Gate(): QaSuiteResult {
-        val hash = SecurityVaultEngine.hashWithSalt("۲۵۸۰")
-        val validCheck = SecurityVaultEngine.verifyPin("2580", hash)
-        val invalidCheck = !SecurityVaultEngine.verifyPin("1234", hash)
-        val passed = hash.length == 64 && validCheck && invalidCheck
+        val hash1 = SecurityVaultEngine.hashWithSalt("۲۵۸۰")
+        val hash2 = SecurityVaultEngine.hashWithSalt("۲۵۸۰")
+        val validCheck = SecurityVaultEngine.verifyPin("2580", hash1)
+        val invalidCheck = !SecurityVaultEngine.verifyPin("1234", hash1)
+        val uniqueSaltCheck = hash1.startsWith("${SecurityVaultEngine.PBKDF2_PREFIX}:") && hash1 != hash2
+        val emptyHashRejected = !SecurityVaultEngine.verifyPin("2580", "")
+        var lockout = com.example.core.PinLockoutState()
+        repeat(5) { lockout = SecurityVaultEngine.recordFailedPinAttempt(lockout, 1_000_000L) }
+        val lockoutActive = SecurityVaultEngine.isLockedOut(lockout, 1_005_000L)
+        val passed = uniqueSaltCheck && validCheck && invalidCheck && emptyHashRejected && lockoutActive
         return QaSuiteResult(
             suiteId = "SUITE-08",
-            titleFa = "رمزنگاری SHA-256 پین امنیتی و تطبیق ارقام فارسی/انگلیسی",
+            titleFa = "رمزنگاری PBKDF2 پین امنیتی، نمک یکتا و محدودیت تلاش ناموفق",
             passed = passed,
-            assertionsCount = 3,
-            detailFa = "هش ۶۴ کاراکتری SHA-256 با Salt اختصاصی و تایید پین فارسی «۲۵۸۰» موفق بود."
+            assertionsCount = 5,
+            detailFa = "هش PBKDF2-HMAC-SHA256 با نمک تصادفی یکتا، تطبیق پین فارسی «۲۵۸۰» و قفل موقت پس از ۵ خطا تایید شد."
         )
     }
 

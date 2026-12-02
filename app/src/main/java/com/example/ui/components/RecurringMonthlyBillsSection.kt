@@ -128,6 +128,11 @@ fun RecurringMonthlyBillsSection(
     onToggleBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit,
     onDeleteRecurringBill: (billId: Long) -> Unit,
     onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit,
+    patternReport: com.example.domain.RecurringPatternDetectionReport? = null,
+    onAcceptPatternSuggestion: (com.example.domain.RecurringTransactionPatternSuggestion) -> Unit = {},
+    onAcceptAllPatternSuggestions: () -> Unit = {},
+    onDismissPatternSuggestion: (String) -> Unit = {},
+    onRestoreDismissedPatterns: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val extColors = LocalTarazinoColors.current
@@ -252,6 +257,24 @@ fun RecurringMonthlyBillsSection(
                 currencyUnit = currencyUnit,
                 privacyMasked = privacyMasked
             )
+
+            // Automated Database Recurring Pattern Detection & Suggestions Workflow
+            if (patternReport != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                AutomatedRecurringPatternSuggestionsCard(
+                    report = patternReport,
+                    currencyUnit = currencyUnit,
+                    privacyMasked = privacyMasked,
+                    onAcceptSuggestion = onAcceptPatternSuggestion,
+                    onCustomizeSuggestion = { suggestion ->
+                        editingBill = suggestion.toDraftRecurringBillEntity(yearMonthJalali)
+                        isAddBillDialogOpen = true
+                    },
+                    onDismissSuggestion = onDismissPatternSuggestion,
+                    onAcceptAllSuggestions = onAcceptAllPatternSuggestions,
+                    onRestoreDismissedSuggestions = onRestoreDismissedPatterns
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -1232,31 +1255,32 @@ fun RecurringBillEditorDialog(
         notes: String
     ) -> Unit
 ) {
-    var title by rememberSaveable(initialBill?.id) {
+    val draftKey = "${initialBill?.id ?: -1L}_${initialBill?.title.orEmpty()}_${initialBill?.amountToman ?: 0L}"
+    var title by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.title ?: "")
     }
-    var selectedCategory by remember(initialBill?.id) {
+    var selectedCategory by remember(draftKey) {
         mutableStateOf(initialBill?.categoryEnum ?: RecurringBillCategory.RENT_HOUSING)
     }
-    var selectedCycle by remember(initialBill?.id) {
+    var selectedCycle by remember(draftKey) {
         mutableStateOf(initialBill?.billingCycleEnum ?: RecurringBillingCycle.MONTHLY)
     }
-    var amountText by rememberSaveable(initialBill?.id) {
+    var amountText by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.amountToman?.toString() ?: "12000000")
     }
-    var dueDayText by rememberSaveable(initialBill?.id) {
+    var dueDayText by rememberSaveable(draftKey) {
         mutableStateOf((initialBill?.dueDayOfMonth ?: 1).toString())
     }
-    var isActive by rememberSaveable(initialBill?.id) {
+    var isActive by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.isActive ?: true)
     }
-    var autoDeductFromBudget by rememberSaveable(initialBill?.id) {
+    var autoDeductFromBudget by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.autoDeductFromBudget ?: true)
     }
-    var isPaidThisMonth by rememberSaveable(initialBill?.id) {
+    var isPaidThisMonth by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.lastPaidYearMonthJalali == yearMonthJalali && yearMonthJalali.isNotBlank())
     }
-    var notes by rememberSaveable(initialBill?.id) {
+    var notes by rememberSaveable(draftKey) {
         mutableStateOf(initialBill?.notes ?: "")
     }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -1286,10 +1310,10 @@ fun RecurringBillEditorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initialBill == null) {
-                    "ثبت قبض، اجاره یا اشتراک ثابت ماهانه"
-                } else {
-                    "ویرایش تعهد ثابت: ${initialBill.title}"
+                text = when {
+                    initialBill == null -> "ثبت قبض، اجاره یا اشتراک ثابت ماهانه"
+                    initialBill.id == 0L -> "بررسی و ثبت الگوی پیشنهادی: ${initialBill.title}"
+                    else -> "ویرایش تعهد ثابت: ${initialBill.title}"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold

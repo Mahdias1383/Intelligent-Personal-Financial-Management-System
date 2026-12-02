@@ -159,6 +159,10 @@ fun IntelligenceScreen(
     onToggleRecurringBillPaidForMonth: (billId: Long, yearMonthJalali: String, markPaid: Boolean) -> Unit = { _, _, _ -> },
     onDeleteRecurringBill: (billId: Long) -> Unit = {},
     onCreateStarterRecurringBills: (yearMonthJalali: String) -> Unit = {},
+    onAcceptRecurringPatternSuggestion: (com.example.domain.RecurringTransactionPatternSuggestion, String) -> Unit = { _, _ -> },
+    onAcceptAllRecurringPatternSuggestions: (String) -> Unit = {},
+    onDismissRecurringPatternSuggestion: (String) -> Unit = {},
+    onRestoreDismissedRecurringPatterns: () -> Unit = {},
     onOpenDebtStrategyCalculator: (() -> Unit)? = null,
     onOpenLoanCalculator: (() -> Unit)? = null,
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
@@ -641,7 +645,19 @@ fun IntelligenceScreen(
                     onToggleBillActive = onToggleRecurringBillActive,
                     onToggleBillPaidForMonth = onToggleRecurringBillPaidForMonth,
                     onDeleteRecurringBill = onDeleteRecurringBill,
-                    onCreateStarterRecurringBills = onCreateStarterRecurringBills
+                    onCreateStarterRecurringBills = onCreateStarterRecurringBills,
+                    patternReport = uiState.recurringPatternReport,
+                    onAcceptPatternSuggestion = { suggestion ->
+                        onAcceptRecurringPatternSuggestion(
+                            suggestion,
+                            currentMonthBudgetReport.yearMonthJalali
+                        )
+                    },
+                    onAcceptAllPatternSuggestions = {
+                        onAcceptAllRecurringPatternSuggestions(currentMonthBudgetReport.yearMonthJalali)
+                    },
+                    onDismissPatternSuggestion = onDismissRecurringPatternSuggestion,
+                    onRestoreDismissedPatterns = onRestoreDismissedRecurringPatterns
                 )
             }
         }

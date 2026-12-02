@@ -119,6 +119,8 @@ data class TarazinoUiState(
     val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
+    val recurringPatternReport: com.example.domain.RecurringPatternDetectionReport =
+        com.example.domain.RecurringPatternDetectionReport(),
     val smartAlertQueue: List<EnrichedInstallmentAlert> = emptyList(),
     val dtiHealthReport: DtiHealthReport? = null,
     val monthlySavingsSummary: MonthlySavingsGoalSummary? = null,
@@ -170,7 +172,11 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val _extraPayoffBudgetToman = MutableStateFlow(3_000_000L)
     private val todayInit = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
     private val _heatmapYearMonth = MutableStateFlow(todayInit.year to todayInit.month)
-    private val _isVaultLocked = MutableStateFlow(false)
+    private val _isVaultLocked = MutableStateFlow(
+        repository.preferencesState.value.let { it.pinHash.isNotBlank() || it.biometricEnabled }
+    )
+    @Volatile
+    private var lastBackgroundedEpochMs: Long? = null
     private val _isTourActive = MutableStateFlow(false)
     private val _tourStepIndex = MutableStateFlow(0)
     private val _activeA4Report = MutableStateFlow<A4ReportPayload?>(null)
@@ -586,14 +592,43 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         EventsBudgetSavingsGroup(events, monthlyTrends, budgetCategories, savingsGoals, recurringBills)
     }
 
+    private val recurringPatternReportFlow = combine(
+        coreDataFlow,
+        eventsAndTrendsFlow,
+        repository.foreignTransactionsState,
+        repository.dismissedRecurringPatternKeysState
+    ) { core, eventsGroup, foreignTxs, dismissedKeys ->
+        com.example.domain.RecurringTransactionPatternDetectionEngine.detectRecurringPatterns(
+            obligations = core.obligations,
+            installments = core.installments,
+            subRecords = core.subRecords,
+            events = eventsGroup.events,
+            budgetCategories = eventsGroup.budgetCategories,
+            existingRecurringBills = eventsGroup.recurringBills,
+            counterparties = core.counterparties,
+            foreignTransactions = foreignTxs,
+            dismissedPatternKeys = dismissedKeys,
+            todayJalali = JalaliCalendarEngine.todayJalali()
+        )
+    }.flowOn(Dispatchers.Default)
+
+    private val eventsAndPatternsFlow = combine(
+        eventsAndTrendsFlow,
+        recurringPatternReportFlow
+    ) { eventsGroup, patternReport ->
+        eventsGroup to patternReport
+    }
+
     val uiState: StateFlow<TarazinoUiState> = combine(
         coreAnalyticsFlow,
         payoffSimFlow,
         heatmapFlow,
-        eventsAndTrendsFlow,
+        eventsAndPatternsFlow,
         uiOverlayFlow
-    ) { analytics, simResult, heatmapDays, eventsGroup, over ->
+    ) { analytics, simResult, heatmapDays, eventsAndPatterns, over ->
         val core = analytics.core
+        val eventsGroup = eventsAndPatterns.first
+        val patternReport = eventsAndPatterns.second
         TarazinoUiState(
             isLoading = false,
             activeTab = over.activeTab,
@@ -609,6 +644,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             budgetCategories = eventsGroup.budgetCategories,
             savingsGoals = eventsGroup.savingsGoals,
             recurringBills = eventsGroup.recurringBills,
+            recurringPatternReport = patternReport,
             smartAlertQueue = analytics.alerts,
             dtiHealthReport = analytics.dtiReport,
             monthlySavingsSummary = analytics.savingsSummary,
@@ -648,14 +684,17 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = TarazinoUiState(isLoading = true)
+        initialValue = TarazinoUiState(
+            isLoading = true,
+            isVaultLocked = _isVaultLocked.value
+        )
     )
 
     init {
         viewModelScope.launch {
             repository.ensureSeedDataLoadedIfFirstLaunch()
             val prefs = repository.preferencesState.value
-            if (prefs.pinHash.isNotBlank()) {
+            if (prefs.pinHash.isNotBlank() || prefs.biometricEnabled) {
                 _isVaultLocked.value = true
             }
             if (!prefs.hasCompletedGuidedTour) {
@@ -1485,13 +1524,51 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         repository.updatePreferences { it.copy(privacyMaskEnabled = !it.privacyMaskEnabled) }
     }
 
+    private fun hasActiveAppLock(prefs: UserPreferencesState = repository.preferencesState.value): Boolean {
+        return prefs.pinHash.isNotBlank() || prefs.biometricEnabled
+    }
+
     fun lockAppImmediately() {
-        val prefs = repository.preferencesState.value
-        if (prefs.pinHash.isNotBlank() || prefs.biometricEnabled) {
+        if (hasActiveAppLock()) {
             _isVaultLocked.value = true
         } else {
             showToast("ابتدا از بخش تنظیمات امنیت یک رمز پین ۴ یا ۶ رقمی یا احراز هویت بیومتریک تعریف کنید.")
         }
+    }
+
+    fun onAppBackgrounded() {
+        val prefs = repository.preferencesState.value
+        if (!hasActiveAppLock(prefs)) return
+        val now = System.currentTimeMillis()
+        lastBackgroundedEpochMs = now
+        if (prefs.autoLockMinutes <= 0) {
+            _isVaultLocked.value = true
+        }
+    }
+
+    fun onAppForegrounded() {
+        val prefs = repository.preferencesState.value
+        val bgAt = lastBackgroundedEpochMs
+        lastBackgroundedEpochMs = null
+        if (SecurityVaultEngine.shouldAutoLockAfterBackground(
+                hasActiveLock = hasActiveAppLock(prefs),
+                backgroundedAtEpochMs = bgAt,
+                resumedAtEpochMs = System.currentTimeMillis(),
+                autoLockMinutes = prefs.autoLockMinutes
+            )
+        ) {
+            _isVaultLocked.value = true
+        }
+    }
+
+    fun setAutoLockMinutes(minutes: Int) {
+        val sanitized = if (minutes in SecurityVaultEngine.AUTO_LOCK_TIMEOUT_PRESETS_MINUTES) {
+            minutes
+        } else {
+            1
+        }
+        repository.updatePreferences { it.copy(autoLockMinutes = sanitized) }
+        showToast("زمان قفل خودکار پس از خروج به «${SecurityVaultEngine.autoLockLabelFa(sanitized)}» تنظیم شد.")
     }
 
     fun configureSecurityPin(
@@ -1501,11 +1578,21 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         recoveryQuestion: String,
         recoveryAnswer: String
     ) {
-        val existingHash = repository.preferencesState.value.pinHash
+        val prefs = repository.preferencesState.value
+        val existingHash = prefs.pinHash
+        val biometricReady = com.example.core.BiometricPromptAuthenticator
+            .queryHardwareStatus(getApplication())
+            .isReadyToAuthenticate
+
+        if (biometricEnabled && !biometricReady && newPin.isBlank() && existingHash.isBlank()) {
+            showToast("حسگر بیومتریک در این دستگاه آماده نیست؛ لطفاً یک رمز پین ۴ یا ۶ رقمی تعریف کنید.")
+            return
+        }
+
         if (newPin.isBlank() && existingHash.isNotBlank()) {
             repository.updatePreferences {
                 it.copy(
-                    biometricEnabled = biometricEnabled,
+                    biometricEnabled = biometricEnabled && biometricReady,
                     recoveryQuestion = recoveryQuestion.ifBlank { it.recoveryQuestion },
                     recoveryAnswerHash = if (recoveryAnswer.isNotBlank()) {
                         SecurityVaultEngine.hashWithSalt(recoveryAnswer)
@@ -1515,62 +1602,173 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             showToast(
-                if (biometricEnabled) {
+                if (biometricEnabled && biometricReady) {
                     "احراز هویت بیومتریک (اثر انگشت / تشخیص چهره) برای خزانه مالی فعال شد."
+                } else if (biometricEnabled) {
+                    "حسگر بیومتریک روی دستگاه فعال نیست؛ قفل با رمز پین حفظ شد."
                 } else {
                     "تنظیمات خزانه امنیتی به‌روزرسانی شد."
                 }
             )
             return
         }
+
+        if (newPin.isBlank() && existingHash.isBlank() && biometricEnabled && biometricReady) {
+            val answerHash = if (recoveryAnswer.isNotBlank()) {
+                SecurityVaultEngine.hashWithSalt(recoveryAnswer)
+            } else {
+                prefs.recoveryAnswerHash
+            }
+            repository.updatePreferences {
+                it.copy(
+                    biometricEnabled = true,
+                    pinFailedAttempts = 0,
+                    pinLockoutUntilEpochMs = 0L,
+                    recoveryQuestion = recoveryQuestion.ifBlank { it.recoveryQuestion },
+                    recoveryAnswerHash = answerHash
+                )
+            }
+            showToast("قفل بیومتریک دستگاه فعال شد. پیشنهاد می‌شود برای اطمینان، رمز پین پشتیبان نیز تعریف کنید.")
+            return
+        }
+
         if (!SecurityVaultEngine.isValidPinFormat(newPin)) {
             showToast("رمز پین باید دقیقاً ۴ یا ۶ رقم عددی باشد.")
             return
         }
+        val cleanLength = PersianCurrencyEngine.toEnglishDigits(newPin.trim()).length
         val pinHash = SecurityVaultEngine.hashWithSalt(newPin)
         val answerHash = if (recoveryAnswer.isNotBlank()) {
             SecurityVaultEngine.hashWithSalt(recoveryAnswer)
         } else {
-            repository.preferencesState.value.recoveryAnswerHash
+            prefs.recoveryAnswerHash
         }
         repository.updatePreferences {
             it.copy(
                 pinHash = pinHash,
-                pinLength = pinLength,
-                biometricEnabled = biometricEnabled,
+                pinLength = if (cleanLength == 6) 6 else 4,
+                biometricEnabled = biometricEnabled && biometricReady,
+                pinFailedAttempts = 0,
+                pinLockoutUntilEpochMs = 0L,
                 recoveryQuestion = recoveryQuestion.ifBlank { it.recoveryQuestion },
                 recoveryAnswerHash = answerHash
             )
         }
-        showToast("قفل امنیتی پین با هش SHA-256 فعال و ذخیره شد.")
+        showToast("قفل امنیتی پین با رمزنگاری استاندارد PBKDF2 فعال و ذخیره شد.")
+    }
+
+    fun verifyCurrentPinForSensitiveAction(inputPin: String): Boolean {
+        val prefs = repository.preferencesState.value
+        val now = System.currentTimeMillis()
+        val currentLockout = com.example.core.PinLockoutState(
+            failedAttempts = prefs.pinFailedAttempts,
+            lockoutUntilEpochMs = prefs.pinLockoutUntilEpochMs
+        )
+        if (SecurityVaultEngine.isLockedOut(currentLockout, now)) {
+            val secs = SecurityVaultEngine.getRemainingLockoutSeconds(currentLockout, now)
+            showToast("تعداد تلاش ناموفق بیش از حد مجاز است؛ لطفاً ${PersianCurrencyEngine.toPersianDigits(secs.toString())} ثانیه صبر کنید.")
+            return false
+        }
+        val verified = SecurityVaultEngine.verifyPin(inputPin, prefs.pinHash)
+        if (verified) {
+            val upgradedHash = if (SecurityVaultEngine.needsHashUpgrade(prefs.pinHash)) {
+                SecurityVaultEngine.hashWithSalt(inputPin)
+            } else {
+                prefs.pinHash
+            }
+            repository.updatePreferences {
+                it.copy(
+                    pinHash = upgradedHash,
+                    pinFailedAttempts = 0,
+                    pinLockoutUntilEpochMs = 0L
+                )
+            }
+        } else {
+            val next = SecurityVaultEngine.recordFailedPinAttempt(currentLockout, now)
+            repository.updatePreferences {
+                it.copy(
+                    pinFailedAttempts = next.failedAttempts,
+                    pinLockoutUntilEpochMs = next.lockoutUntilEpochMs
+                )
+            }
+        }
+        return verified
     }
 
     fun removeSecurityPin() {
         repository.updatePreferences {
-            it.copy(pinHash = "", biometricEnabled = false)
+            it.copy(
+                pinHash = "",
+                biometricEnabled = false,
+                pinFailedAttempts = 0,
+                pinLockoutUntilEpochMs = 0L
+            )
         }
         _isVaultLocked.value = false
-        showToast("قفل رمز عبور برنامه غیرفعال شد.")
+        showToast("قفل امنیتی برنامه با موفقیت غیرفعال شد.")
     }
 
     fun attemptUnlockWithPin(inputPin: String): Boolean {
-        val storedHash = repository.preferencesState.value.pinHash
-        val verified = SecurityVaultEngine.verifyPin(inputPin, storedHash)
+        val prefs = repository.preferencesState.value
+        val now = System.currentTimeMillis()
+        val currentLockout = com.example.core.PinLockoutState(
+            failedAttempts = prefs.pinFailedAttempts,
+            lockoutUntilEpochMs = prefs.pinLockoutUntilEpochMs
+        )
+        if (SecurityVaultEngine.isLockedOut(currentLockout, now)) {
+            return false
+        }
+        val verified = SecurityVaultEngine.verifyPin(inputPin, prefs.pinHash)
         if (verified) {
+            val upgradedHash = if (SecurityVaultEngine.needsHashUpgrade(prefs.pinHash)) {
+                SecurityVaultEngine.hashWithSalt(inputPin)
+            } else {
+                prefs.pinHash
+            }
+            repository.updatePreferences {
+                it.copy(
+                    pinHash = upgradedHash,
+                    pinFailedAttempts = 0,
+                    pinLockoutUntilEpochMs = 0L
+                )
+            }
             _isVaultLocked.value = false
+        } else {
+            val nextLockout = SecurityVaultEngine.recordFailedPinAttempt(currentLockout, now)
+            repository.updatePreferences {
+                it.copy(
+                    pinFailedAttempts = nextLockout.failedAttempts,
+                    pinLockoutUntilEpochMs = nextLockout.lockoutUntilEpochMs
+                )
+            }
         }
         return verified
     }
 
     fun unlockViaBiometricSensor() {
+        repository.updatePreferences {
+            it.copy(pinFailedAttempts = 0, pinLockoutUntilEpochMs = 0L)
+        }
         _isVaultLocked.value = false
         showToast("احراز هویت بیومتریک با موفقیت انجام شد.")
     }
 
     fun attemptRecoveryUnlock(answer: String): Boolean {
-        val storedAnswerHash = repository.preferencesState.value.recoveryAnswerHash
-        val ok = SecurityVaultEngine.verifyRecoveryAnswer(answer, storedAnswerHash)
+        val prefs = repository.preferencesState.value
+        val ok = SecurityVaultEngine.verifyRecoveryAnswer(answer, prefs.recoveryAnswerHash)
         if (ok) {
+            val upgradedRecoveryHash = if (SecurityVaultEngine.needsHashUpgrade(prefs.recoveryAnswerHash)) {
+                SecurityVaultEngine.hashWithSalt(answer)
+            } else {
+                prefs.recoveryAnswerHash
+            }
+            repository.updatePreferences {
+                it.copy(
+                    recoveryAnswerHash = upgradedRecoveryHash,
+                    pinFailedAttempts = 0,
+                    pinLockoutUntilEpochMs = 0L
+                )
+            }
             _isVaultLocked.value = false
             showToast("بازیابی امنیتی تایید شد. قفل برنامه باز گردید.")
         }
@@ -2099,7 +2297,56 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                     "تغییرات قبض/اشتراک «$title» ذخیره شد."
                 }
             )
+            com.example.notification.RecurringPatternAutomationManager.enqueueImmediateDatabasePatternScan(
+                getApplication()
+            )
         }
+    }
+
+    fun acceptRecurringPatternSuggestion(
+        suggestion: com.example.domain.RecurringTransactionPatternSuggestion,
+        yearMonthJalali: String = ""
+    ) {
+        viewModelScope.launch {
+            val draft = suggestion.toDraftRecurringBillEntity(yearMonthJalali)
+            repository.saveRecurringBill(draft)
+            val annualFmt = PersianCurrencyEngine.formatAmount(
+                amountToman = suggestion.annualProjectionImpactToman,
+                unit = repository.preferencesState.value.currencyUnit
+            )
+            showToast(
+                "«${suggestion.suggestedTitleFa}» به قبوض دوره‌ای اضافه شد (اثر پیش‌بینی ۱۲ ماهه: $annualFmt)."
+            )
+            com.example.notification.RecurringPatternAutomationManager.enqueueImmediateDatabasePatternScan(
+                getApplication()
+            )
+        }
+    }
+
+    fun acceptAllRecurringPatternSuggestions(yearMonthJalali: String = "") {
+        val currentSuggestions = uiState.value.recurringPatternReport.suggestions
+        if (currentSuggestions.isEmpty()) return
+        viewModelScope.launch {
+            currentSuggestions.forEach { suggestion ->
+                repository.saveRecurringBill(suggestion.toDraftRecurringBillEntity(yearMonthJalali))
+            }
+            val countFa = PersianCurrencyEngine.toPersianDigits(currentSuggestions.size.toString())
+            _celebrationMessage.value =
+                "$countFa الگوی تکراری به‌صورت خودکار به قبوض دوره‌ای اضافه شد و پیش‌بینی بلندمدت به‌روزرسانی گردید ✨"
+            com.example.notification.RecurringPatternAutomationManager.enqueueImmediateDatabasePatternScan(
+                getApplication()
+            )
+        }
+    }
+
+    fun dismissRecurringPatternSuggestion(patternKey: String) {
+        repository.dismissRecurringPatternKey(patternKey)
+        showToast("این پیشنهاد نادیده گرفته شد؛ هر زمان می‌توانید از دکمه بازگردانی آن را برگردانید.")
+    }
+
+    fun restoreDismissedRecurringPatterns() {
+        repository.restoreAllDismissedRecurringPatterns()
+        showToast("پیشنهادهای ردشده بازگردانی شدند و اسکن خودکار به‌روز شد.")
     }
 
     fun toggleRecurringBillAutoDeduct(billId: Long, autoDeduct: Boolean) {

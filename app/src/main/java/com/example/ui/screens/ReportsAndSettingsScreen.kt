@@ -62,11 +62,16 @@ import com.example.notification.MonthlySavingsPaceNotificationEvaluator
 import com.example.notification.MonthlySavingsPaceNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
 import com.example.notification.ShamsiInstallmentReminderEvaluator
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -74,6 +79,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -144,6 +153,8 @@ fun ReportsAndSettingsScreen(
     onConfigureSecurityPin: (String, Int, Boolean, String, String) -> Unit,
     onRemoveSecurityPin: () -> Unit,
     onLockAppNow: () -> Unit,
+    onUpdateAutoLockMinutes: (Int) -> Unit = {},
+    onVerifyCurrentPin: (String) -> Boolean = { false },
     onStartGuidedTour: () -> Unit,
     onClearAllDataToZero: () -> Unit,
     onRestoreDemoSeedData: () -> Unit,
@@ -1289,31 +1300,49 @@ fun ReportsAndSettingsScreen(
             // Security Vault Configuration Card
             item(key = "settings_security_vault_card", contentType = "settings_card") {
                 var newPinInput by remember { mutableStateOf("") }
+                var confirmPinInput by remember { mutableStateOf("") }
+                var showPinDigits by remember { mutableStateOf(false) }
                 var selectedPinLength by remember { mutableIntStateOf(uiState.preferences.pinLength) }
                 var bioEnabled by remember { mutableStateOf(uiState.preferences.biometricEnabled) }
                 var recQuestion by remember { mutableStateOf(uiState.preferences.recoveryQuestion) }
                 var recAnswer by remember { mutableStateOf("") }
+                var showRemoveLockVerifyDialog by remember { mutableStateOf(false) }
+                var removeVerifyPinInput by remember { mutableStateOf("") }
+                var removeVerifyError by remember { mutableStateOf<String?>(null) }
+
                 val isPinActive = uiState.preferences.pinHash.isNotBlank()
+                val isLockActive = isPinActive || uiState.preferences.biometricEnabled
+                val biometricStatus = remember(context) {
+                    BiometricPromptAuthenticator.queryHardwareStatus(context)
+                }
 
                 TarazinoGlassCard(
-                    accentBorderColor = if (isPinActive) ext.positive else null
+                    accentBorderColor = if (isLockActive) ext.positive else null
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         TarazinoSectionHeader(
                             title = "خزانه امنیتی آفلاین (رمز پین و بیومتریک)",
-                            subtitle = if (isPinActive) "قفل رمز عبور فعال با رمزنگاری امن" else "محافظت از اطلاعات مالی در دستگاه",
+                            subtitle = when {
+                                isPinActive && uiState.preferences.biometricEnabled -> "قفل پین PBKDF2 و حسگر بیومتریک فعال است"
+                                isPinActive -> "قفل رمز پین با رمزنگاری استاندارد PBKDF2 فعال است"
+                                uiState.preferences.biometricEnabled -> "قفل بیومتریک دستگاه فعال است"
+                                else -> "محافظت از اطلاعات مالی حساس به‌صورت آفلاین"
+                            },
                             icon = Icons.Default.Shield,
-                            accentColor = if (isPinActive) ext.positive else MaterialTheme.colorScheme.secondary,
-                            trailing = if (isPinActive) {
+                            accentColor = if (isLockActive) ext.positive else MaterialTheme.colorScheme.secondary,
+                            trailing = if (isLockActive) {
                                 {
                                     OutlinedButton(
                                         onClick = onLockAppNow,
                                         shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("lock_app_now_btn")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Lock,
-                                            contentDescription = null,
+                                            contentDescription = "قفل کردن فوری برنامه",
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -1335,10 +1364,21 @@ fun ReportsAndSettingsScreen(
                         TarazinoSegmentedControl(
                             options = listOf("پین ۴ رقمی", "پین ۶ رقمی"),
                             selectedIndex = if (selectedPinLength == 6) 1 else 0,
-                            onSelectIndex = { selectedPinLength = if (it == 1) 6 else 4 }
+                            onSelectIndex = {
+                                val nextLen = if (it == 1) 6 else 4
+                                selectedPinLength = nextLen
+                                if (newPinInput.length > nextLen) newPinInput = newPinInput.take(nextLen)
+                                if (confirmPinInput.length > nextLen) confirmPinInput = confirmPinInput.take(nextLen)
+                            }
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
+
+                        val pinVisualTransformation = if (showPinDigits) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        }
 
                         OutlinedTextField(
                             value = newPinInput,
@@ -1355,6 +1395,19 @@ fun ReportsAndSettingsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
+                            visualTransformation = pinVisualTransformation,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showPinDigits = !showPinDigits },
+                                    modifier = Modifier.testTag("toggle_pin_visibility_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (showPinDigits) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showPinDigits) "مخفی کردن ارقام رمز پین" else "نمایش ارقام رمز پین"
+                                    )
+                                }
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -1362,11 +1415,63 @@ fun ReportsAndSettingsScreen(
                                 .testTag("security_pin_input")
                         )
 
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = confirmPinInput,
+                            onValueChange = {
+                                val normalized = PersianCurrencyEngine.toEnglishDigits(it).filter { c -> c.isDigit() }
+                                if (normalized.length <= selectedPinLength) {
+                                    confirmPinInput = normalized
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "تکرار رمز پین (${PersianCurrencyEngine.toPersianDigits(selectedPinLength.toString())} رقم)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            isError = confirmPinInput.isNotEmpty() && newPinInput != confirmPinInput,
+                            supportingText = if (confirmPinInput.isNotEmpty() && newPinInput != confirmPinInput) {
+                                { Text("رمز پین و تکرار آن یکسان نیستند.", color = ext.danger) }
+                            } else {
+                                null
+                            },
+                            visualTransformation = pinVisualTransformation,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("security_pin_confirm_input")
+                        )
+
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        val biometricStatus = remember(context) {
-                            BiometricPromptAuthenticator.queryHardwareStatus(context)
-                        }
+                        // Auto-Lock Background Timeout Selector
+                        val autoLockPresets = com.example.core.SecurityVaultEngine.AUTO_LOCK_TIMEOUT_PRESETS_MINUTES
+                        val currentAutoLockIdx = autoLockPresets
+                            .indexOf(uiState.preferences.autoLockMinutes)
+                            .let { if (it >= 0) it else 1 }
+
+                        Text(
+                            text = "قفل خودکار هنگام خروج از برنامه",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TarazinoSegmentedControl(
+                            options = autoLockPresets.map { com.example.core.SecurityVaultEngine.autoLockLabelFa(it) },
+                            selectedIndex = currentAutoLockIdx,
+                            onSelectIndex = { idx ->
+                                onUpdateAutoLockMinutes(autoLockPresets[idx])
+                            },
+                            modifier = Modifier.testTag("security_auto_lock_selector")
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Surface(
                             shape = RoundedCornerShape(13.dp),
@@ -1402,7 +1507,13 @@ fun ReportsAndSettingsScreen(
                                     }
                                     Switch(
                                         checked = bioEnabled,
-                                        onCheckedChange = { bioEnabled = it },
+                                        onCheckedChange = { checked ->
+                                            if (checked && !biometricStatus.isReadyToAuthenticate) {
+                                                onShowToast(biometricStatus.detailDescriptionFa)
+                                            } else {
+                                                bioEnabled = checked
+                                            }
+                                        },
                                         modifier = Modifier.testTag("security_biometric_enable_switch")
                                     )
                                 }
@@ -1417,9 +1528,8 @@ fun ReportsAndSettingsScreen(
                                                         bioEnabled = true
                                                         onShowToast(res.methodDescriptionFa)
                                                     }
-                                                    is BiometricAuthResult.FallbackToTouchSheet -> {
-                                                        bioEnabled = true
-                                                        onShowToast("احراز هویت بیومتریک آماده شد (${res.reasonFa})")
+                                                    is BiometricAuthResult.Unavailable -> {
+                                                        onShowToast(res.reasonFa)
                                                     }
                                                     is BiometricAuthResult.CancelledOrFailed -> {
                                                         onShowToast(res.errorMessageFa)
@@ -1431,10 +1541,17 @@ fun ReportsAndSettingsScreen(
                                     shape = RoundedCornerShape(11.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
                                         .testTag("test_biometric_prompt_btn")
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Fingerprint,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     TarazinoAutoSizeText(
-                                        text = "آزمایش و فراخوانی مستقیم حسگر بیومتریک دستگاه",
+                                        text = "آزمایش و تایید مستقیم حسگر بیومتریک دستگاه",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -1475,6 +1592,10 @@ fun ReportsAndSettingsScreen(
                         ) {
                             Button(
                                 onClick = {
+                                    if (newPinInput.isNotBlank() && newPinInput != confirmPinInput) {
+                                        onShowToast("رمز پین جدید و تکرار آن باید دقیقاً یکسان باشند.")
+                                        return@Button
+                                    }
                                     onConfigureSecurityPin(
                                         newPinInput,
                                         selectedPinLength,
@@ -1483,12 +1604,14 @@ fun ReportsAndSettingsScreen(
                                         recAnswer
                                     )
                                     newPinInput = ""
+                                    confirmPinInput = ""
                                     recAnswer = ""
                                 },
                                 shape = RoundedCornerShape(13.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1.35f)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("save_security_pin_btn")
                             ) {
                                 TarazinoAutoSizeText(
@@ -1500,13 +1623,39 @@ fun ReportsAndSettingsScreen(
                                     minFontSize = 9.5.sp
                                 )
                             }
-                            if (isPinActive) {
+                            if (isLockActive) {
                                 OutlinedButton(
-                                    onClick = onRemoveSecurityPin,
+                                    onClick = {
+                                        removeVerifyPinInput = ""
+                                        removeVerifyError = null
+                                        if (!isPinActive && uiState.preferences.biometricEnabled) {
+                                            BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
+                                                context = context,
+                                                titleFa = "تایید حذف قفل بیومتریک",
+                                                subtitleFa = "برای غیرفعال‌سازی قفل، هویت خود را تایید کنید",
+                                                allowDeviceCredentialFallback = true,
+                                                onResult = { res ->
+                                                    when (res) {
+                                                        is BiometricAuthResult.Success -> {
+                                                            bioEnabled = false
+                                                            onRemoveSecurityPin()
+                                                        }
+                                                        is BiometricAuthResult.Unavailable -> onShowToast(res.reasonFa)
+                                                        is BiometricAuthResult.CancelledOrFailed -> onShowToast(res.errorMessageFa)
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            showRemoveLockVerifyDialog = true
+                                        }
+                                    },
                                     shape = RoundedCornerShape(13.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.55f)),
-                                    modifier = Modifier.weight(0.95f)
+                                    modifier = Modifier
+                                        .weight(0.95f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("remove_security_pin_btn")
                                 ) {
                                     TarazinoAutoSizeText(
                                         text = "حذف قفل",
@@ -1520,6 +1669,102 @@ fun ReportsAndSettingsScreen(
                             }
                         }
                     }
+                }
+
+                if (showRemoveLockVerifyDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showRemoveLockVerifyDialog = false },
+                        title = {
+                            Text(
+                                text = "تایید هویت برای حذف قفل",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "برای غیرفعال‌سازی قفل امنیتی ترازینو، رمز پین فعلی خود را وارد کنید یا با حسگر بیومتریک تایید نمایید.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedTextField(
+                                    value = removeVerifyPinInput,
+                                    onValueChange = {
+                                        val clean = PersianCurrencyEngine.toEnglishDigits(it).filter { c -> c.isDigit() }
+                                        if (clean.length <= uiState.preferences.pinLength) {
+                                            removeVerifyPinInput = clean
+                                            removeVerifyError = null
+                                        }
+                                    },
+                                    label = { Text("رمز پین فعلی") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                    isError = removeVerifyError != null,
+                                    supportingText = removeVerifyError?.let { err ->
+                                        { Text(err, color = ext.danger) }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("verify_remove_pin_input")
+                                )
+                                if (uiState.preferences.biometricEnabled && biometricStatus.isReadyToAuthenticate) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
+                                                context = context,
+                                                titleFa = "تایید هویت برای حذف قفل",
+                                                subtitleFa = "اثر انگشت یا چهره را تایید کنید",
+                                                onResult = { res ->
+                                                    when (res) {
+                                                        is BiometricAuthResult.Success -> {
+                                                            showRemoveLockVerifyDialog = false
+                                                            bioEnabled = false
+                                                            onRemoveSecurityPin()
+                                                        }
+                                                        is BiometricAuthResult.Unavailable -> removeVerifyError = res.reasonFa
+                                                        is BiometricAuthResult.CancelledOrFailed -> removeVerifyError = res.errorMessageFa
+                                                    }
+                                                }
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Fingerprint,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("تایید با اثر انگشت / چهره")
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    if (onVerifyCurrentPin(removeVerifyPinInput)) {
+                                        showRemoveLockVerifyDialog = false
+                                        removeVerifyPinInput = ""
+                                        bioEnabled = false
+                                        onRemoveSecurityPin()
+                                    } else {
+                                        removeVerifyError = "رمز پین فعلی نادرست است."
+                                    }
+                                },
+                                modifier = Modifier.testTag("confirm_remove_pin_btn")
+                            ) {
+                                Text("تایید و حذف قفل")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showRemoveLockVerifyDialog = false }) {
+                                Text("انصراف")
+                            }
+                        }
+                    )
                 }
             }
 
