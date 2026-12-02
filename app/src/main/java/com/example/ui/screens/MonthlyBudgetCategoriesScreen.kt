@@ -173,6 +173,8 @@ fun MonthlyBudgetCategoriesScreen(
     onAcceptAllRecurringPatternSuggestions: (String) -> Unit = {},
     onDismissRecurringPatternSuggestion: (String) -> Unit = {},
     onRestoreDismissedRecurringPatterns: () -> Unit = {},
+    voiceExpenseUiState: com.example.domain.VoiceExpenseUiState = com.example.domain.VoiceExpenseUiState.Idle,
+    onResetVoiceExpenseState: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -475,13 +477,15 @@ fun MonthlyBudgetCategoriesScreen(
                         )
                     }
 
-                    // 2.5. Voice Expense Microphone & AI Natural Language Auto-Parser Card
+                    // 2.5. Voice Expense Microphone & Firebase AI Logic Parser Card
                     item(key = "budget_voice_expense_mic_card") {
                         com.example.ui.components.VoiceExpenseMicrophoneCard(
                             yearMonthJalali = report.yearMonthJalali,
                             monthTitleFa = report.monthTitleFa,
                             currencyUnit = currencyUnit,
-                            onParseAndAutoSaveVoiceExpense = onParseAndAutoSaveVoiceExpense
+                            onParseAndAutoSaveVoiceExpense = onParseAndAutoSaveVoiceExpense,
+                            voiceUiState = voiceExpenseUiState,
+                            onResetVoiceState = onResetVoiceExpenseState
                         )
                     }
 
@@ -644,6 +648,8 @@ fun MonthlyBudgetCategoriesScreen(
             yearMonthJalali = report.yearMonthJalali,
             monthTitleFa = report.monthTitleFa,
             currencyUnit = currencyUnit,
+            voiceUiState = voiceExpenseUiState,
+            onResetVoiceState = onResetVoiceExpenseState,
             onDismiss = { showTopBarVoiceDialog = false },
             onParseAndAutoSave = { transcript, onSaved, onInvalid ->
                 onParseAndAutoSaveVoiceExpense(

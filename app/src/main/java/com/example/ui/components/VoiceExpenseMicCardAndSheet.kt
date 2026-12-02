@@ -36,13 +36,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -80,6 +83,7 @@ import com.example.core.PersianCurrencyEngine
 import com.example.domain.ParsedVoiceExpenseResult
 import com.example.domain.VoiceExpenseAiParserEngine
 import com.example.domain.VoiceExpenseAutoSavedRecord
+import com.example.domain.VoiceExpenseUiState
 import com.example.ui.theme.LocalTarazinoColors
 
 enum class VoiceRecognitionLocale(val code: String, val labelFa: String) {
@@ -88,11 +92,10 @@ enum class VoiceRecognitionLocale(val code: String, val labelFa: String) {
 }
 
 /**
- * Interactive Voice Expense Microphone Card + AI Natural Language Parser.
+ * Interactive Voice Expense Microphone Card + Firebase AI Logic (Gemini) Parser.
  * Allows users to tap the microphone to speak expenses (e.g., "Spent 500k on food"
  * or "۵۰۰ هزار تومان برای خوراک خرج کردم"), parses the amount and category via
- * [VoiceExpenseAiParserEngine], and persists the expense directly into the Room
- * `budget_categories` table for the active Jalali month.
+ * Gemini structured JSON, and persists the expense directly into the Room database.
  */
 @Composable
 fun VoiceExpenseMicrophoneCard(
@@ -105,6 +108,8 @@ fun VoiceExpenseMicrophoneCard(
         onSaved: (VoiceExpenseAutoSavedRecord) -> Unit,
         onInvalidAmount: (ParsedVoiceExpenseResult) -> Unit
     ) -> Unit,
+    voiceUiState: VoiceExpenseUiState = VoiceExpenseUiState.Idle,
+    onResetVoiceState: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -257,13 +262,44 @@ fun VoiceExpenseMicrophoneCard(
                 }
             }
 
-            // Latest Auto-Saved Voice Expense Summary Banner + Firebase AI Notice
-            AnimatedVisibility(visible = lastSavedRecord != null) {
-                lastSavedRecord?.let { record ->
+            // Live AI Parsing / Error / Saved Status Banners on Card
+            AnimatedVisibility(visible = voiceUiState is VoiceExpenseUiState.Parsing) {
+                val parsing = voiceUiState as? VoiceExpenseUiState.Parsing
+                if (parsing != null) {
+                    VoiceAiParsingBanner(transcript = parsing.transcript)
+                }
+            }
+
+            AnimatedVisibility(visible = voiceUiState is VoiceExpenseUiState.Error) {
+                val err = voiceUiState as? VoiceExpenseUiState.Error
+                if (err != null) {
+                    VoiceAiErrorBanner(
+                        messageFa = err.messageFa,
+                        canRetry = err.lastTranscript.isNotBlank(),
+                        onRetry = {
+                            onParseAndAutoSaveVoiceExpense(
+                                err.lastTranscript,
+                                yearMonthJalali,
+                                { rec -> lastSavedRecord = rec },
+                                {}
+                            )
+                        },
+                        onDismiss = onResetVoiceState
+                    )
+                }
+            }
+
+            // Latest Auto-Saved Voice Expense Summary Banner
+            val effectiveSavedRecord = (voiceUiState as? VoiceExpenseUiState.Saved)?.record ?: lastSavedRecord
+            AnimatedVisibility(visible = effectiveSavedRecord != null && voiceUiState !is VoiceExpenseUiState.Parsing) {
+                effectiveSavedRecord?.let { record ->
                     VoiceExpenseSavedResultSummaryBox(
                         record = record,
                         currencyUnit = currencyUnit,
-                        onDismiss = { lastSavedRecord = null }
+                        onDismiss = {
+                            lastSavedRecord = null
+                            onResetVoiceState()
+                        }
                     )
                 }
             }
@@ -275,6 +311,8 @@ fun VoiceExpenseMicrophoneCard(
             yearMonthJalali = yearMonthJalali,
             monthTitleFa = monthTitleFa,
             currencyUnit = currencyUnit,
+            voiceUiState = voiceUiState,
+            onResetVoiceState = onResetVoiceState,
             onDismiss = { showVoiceModal = false },
             onParseAndAutoSave = { transcript, onSaved, onInvalid ->
                 onParseAndAutoSaveVoiceExpense(
@@ -288,6 +326,131 @@ fun VoiceExpenseMicrophoneCard(
                 )
             }
         )
+    }
+}
+
+@Composable
+private fun VoiceAiParsingBanner(transcript: String) {
+    val ext = LocalTarazinoColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("voice_ai_parsing_indicator")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                strokeWidth = 2.5.dp,
+                color = ext.positive,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "در حال تحلیل گفتار با هوش مصنوعی Gemini...",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (transcript.isNotBlank()) {
+                    Text(
+                        text = "«$transcript»",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceAiErrorBanner(
+    messageFa: String,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: (() -> Unit)? = null
+) {
+    val ext = LocalTarazinoColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ext.danger.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.40f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("voice_ai_error_box")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = "خطا در تحلیل صوتی",
+                    tint = ext.danger,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = messageFa,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onDismiss != null) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "بستن خطا",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("voice_ai_retry_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        tint = ext.danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "تلاش مجدد با هوش مصنوعی",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ext.danger
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -396,7 +559,36 @@ private fun VoiceExpenseSavedResultSummaryBox(
                 )
             }
 
-            if (record.parsed.isPlaceholderAiResponse && record.parsed.firebaseRequiredNoticeFa.isNotBlank()) {
+            if (record.parsed.aiReasoningFa.isNotBlank() || record.parsed.aiEngineLabelFa.isNotBlank()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("voice_expense_ai_reasoning_row")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    val confidenceBadge = if (record.parsed.confidenceScorePercent > 0) {
+                        " (${PersianCurrencyEngine.toPersianDigits(record.parsed.confidenceScorePercent.toString())}٪ اطمینان)"
+                    } else {
+                        ""
+                    }
+                    val detailText = if (record.parsed.aiReasoningFa.isNotBlank()) {
+                        "${record.parsed.aiEngineLabelFa}$confidenceBadge: ${record.parsed.aiReasoningFa}"
+                    } else {
+                        "${record.parsed.aiEngineLabelFa}$confidenceBadge"
+                    }
+                    Text(
+                        text = detailText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (record.parsed.isPlaceholderAiResponse && record.parsed.firebaseRequiredNoticeFa.isNotBlank()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -435,7 +627,9 @@ fun VoiceExpenseMicrophoneDialog(
         transcript: String,
         onSaved: (VoiceExpenseAutoSavedRecord) -> Unit,
         onInvalidAmount: (ParsedVoiceExpenseResult) -> Unit
-    ) -> Unit
+    ) -> Unit,
+    voiceUiState: VoiceExpenseUiState = VoiceExpenseUiState.Idle,
+    onResetVoiceState: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val ext = LocalTarazinoColors.current
@@ -450,10 +644,15 @@ fun VoiceExpenseMicrophoneDialog(
     var permissionDeniedNotice by remember { mutableStateOf(false) }
     var savedRecord by remember { mutableStateOf<VoiceExpenseAutoSavedRecord?>(null) }
 
-    // Live instant preview parsed from current transcriptInput
+    val isParsingWithAi = voiceUiState is VoiceExpenseUiState.Parsing
+
+    // Live instant local hint while user is speaking/typing before Gemini AI parses & saves
     val livePreviewParsed = remember(transcriptInput) {
         if (transcriptInput.isBlank()) null
-        else VoiceExpenseAiParserEngine.parseSpokenTranscript(transcriptInput)
+        else VoiceExpenseAiParserEngine.parseSpokenTranscript(
+            transcript = transcriptInput,
+            isPlaceholderAiResponse = false
+        )
     }
 
     val currentOnParseAndAutoSave by rememberUpdatedState(onParseAndAutoSave)
@@ -836,70 +1035,90 @@ fun VoiceExpenseMicrophoneDialog(
                     }
                 }
 
-                // Live AI Parse Extraction Preview
-                livePreviewParsed?.let { preview ->
-                    val previewColor = Color(preview.categoryIconKey.colorHex)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = previewColor.copy(alpha = 0.11f),
-                        border = BorderStroke(1.dp, previewColor.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("voice_live_ai_parse_preview")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                // Live quick hint while typing/speaking before Gemini confirms
+                if (!isParsingWithAi && voiceUiState !is VoiceExpenseUiState.Error) {
+                    livePreviewParsed?.let { preview ->
+                        val previewColor = Color(preview.categoryIconKey.colorHex)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = previewColor.copy(alpha = 0.11f),
+                            border = BorderStroke(1.dp, previewColor.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("voice_live_ai_parse_preview")
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = budgetCategoryIconVector(preview.categoryIconKey),
-                                        contentDescription = null,
-                                        tint = previewColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = budgetCategoryIconVector(preview.categoryIconKey),
+                                            contentDescription = null,
+                                            tint = previewColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "پیش‌نمایش دسته: ${preview.categoryNameFa}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                     Text(
-                                        text = "دسته تشخیص‌داده‌شده: ${preview.categoryNameFa}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = if (preview.isValidAmount) {
+                                            PersianCurrencyEngine.formatAmount(preview.amountToman, currencyUnit)
+                                        } else {
+                                            "آماده تحلیل Gemini"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = if (preview.isValidAmount) ext.positive else MaterialTheme.colorScheme.secondary
                                     )
                                 }
-                                Text(
-                                    text = if (preview.isValidAmount) {
-                                        PersianCurrencyEngine.formatAmount(preview.amountToman, currencyUnit)
-                                    } else {
-                                        "مبلغ نامشخص"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (preview.isValidAmount) ext.positive else ext.warning
-                                )
-                            }
-
-                            if (preview.isPlaceholderAiResponse && preview.firebaseRequiredNoticeFa.isNotBlank()) {
-                                Text(
-                                    text = preview.firebaseRequiredNoticeFa,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                     }
                 }
 
+                // Live Gemini AI Parsing Progress Indicator
+                if (voiceUiState is VoiceExpenseUiState.Parsing) {
+                    VoiceAiParsingBanner(transcript = voiceUiState.transcript)
+                }
+
+                // Transparent AI Error Surface with Retry Action
+                if (voiceUiState is VoiceExpenseUiState.Error) {
+                    VoiceAiErrorBanner(
+                        messageFa = voiceUiState.messageFa,
+                        canRetry = voiceUiState.lastTranscript.isNotBlank() || transcriptInput.isNotBlank(),
+                        onRetry = {
+                            val target = transcriptInput.ifBlank { voiceUiState.lastTranscript }
+                            currentOnParseAndAutoSave(
+                                target,
+                                { rec ->
+                                    savedRecord = rec
+                                    statusMessageFa = "هزینه صوتی با موفقیت در دیتابیس ثبت شد."
+                                },
+                                {}
+                            )
+                        },
+                        onDismiss = onResetVoiceState
+                    )
+                }
+
                 // Auto-saved database confirmation box inside dialog
-                savedRecord?.let { rec ->
+                val dialogSavedRecord = (voiceUiState as? VoiceExpenseUiState.Saved)?.record ?: savedRecord
+                if (!isParsingWithAi && dialogSavedRecord != null) {
                     VoiceExpenseSavedResultSummaryBox(
-                        record = rec,
+                        record = dialogSavedRecord,
                         currencyUnit = currencyUnit
                     )
                 }
@@ -917,21 +1136,31 @@ fun VoiceExpenseMicrophoneDialog(
                         {}
                     )
                 },
-                enabled = transcriptInput.isNotBlank(),
+                enabled = transcriptInput.isNotBlank() && !isParsingWithAi,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ext.positive,
                     contentColor = ext.onPositive
                 ),
-                modifier = Modifier.testTag("voice_dialog_parse_and_save_btn")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("voice_dialog_parse_and_save_btn")
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (isParsingWithAi) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = ext.onPositive,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "پردازش هوشمند و ثبت در دیتابیس",
+                    text = if (isParsingWithAi) "در حال تحلیل Gemini..." else "تحلیل با Gemini و ثبت در دیتابیس",
                     fontWeight = FontWeight.ExtraBold
                 )
             }

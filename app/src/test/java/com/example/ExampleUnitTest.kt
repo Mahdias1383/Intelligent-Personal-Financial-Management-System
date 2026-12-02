@@ -3190,6 +3190,36 @@ class ExampleUnitTest {
             )
         )
     }
+
+    @Test
+    fun verifyVoiceExpenseUiStateAndParsedResultModels() {
+        val parsed = com.example.domain.ParsedVoiceExpenseResult(
+            rawTranscript = "Spent 500k on food",
+            amountToman = 500_000L,
+            categoryIconKey = com.example.data.BudgetCategoryIconKey.FOOD,
+            categoryNameFa = com.example.data.BudgetCategoryIconKey.FOOD.defaultNameFa,
+            expenseTitleFa = "هزینه خوراک و غذا",
+            matchedKeyword = "food",
+            isValidAmount = true,
+            isPlaceholderAiResponse = false,
+            firebaseRequiredNoticeFa = "",
+            aiEngineLabelFa = "هوش مصنوعی Gemini",
+            aiReasoningFa = "مبلغ ۵۰۰ هزار تومان بر اساس واژه food در دسته خوراک ثبت شد.",
+            confidenceScorePercent = 97
+        )
+        assertTrue(parsed.isValidAmount)
+        assertEquals(500_000L, parsed.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, parsed.categoryIconKey)
+        assertTrue(!parsed.isPlaceholderAiResponse)
+        assertEquals("هوش مصنوعی Gemini", parsed.aiEngineLabelFa)
+
+        val parsingState: com.example.domain.VoiceExpenseUiState =
+            com.example.domain.VoiceExpenseUiState.Parsing("Spent 500k on food")
+        assertTrue(parsingState is com.example.domain.VoiceExpenseUiState.Parsing)
+        val errorState: com.example.domain.VoiceExpenseUiState =
+            com.example.domain.VoiceExpenseUiState.Error("خطای شبکه", "Spent 500k on food")
+        assertTrue(errorState is com.example.domain.VoiceExpenseUiState.Error)
+    }
 }
 
 

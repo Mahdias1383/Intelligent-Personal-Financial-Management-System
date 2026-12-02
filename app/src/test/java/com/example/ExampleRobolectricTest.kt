@@ -134,4 +134,99 @@ class ExampleRobolectricTest {
         assertTrue(installments.isNotEmpty())
         debugDb.close()
     }
+
+    @Test
+    fun `firebase ai voice expense json parser and automatic Room persistence work end to end`() = runBlocking {
+        // 1. Verify structured JSON parsing for "Spent 500k on food"
+        val jsonFood = """
+            {
+              "amountToman": 500000,
+              "categoryKey": "FOOD",
+              "expenseTitleFa": "هزینه خوراک و غذا",
+              "matchedKeyword": "food",
+              "confidenceScorePercent": 97,
+              "aiReasoningFa": "مبلغ ۵۰۰ هزار تومان بر اساس واژه food در دسته خوراک ثبت شد.",
+              "isValidAmount": true
+            }
+        """.trimIndent()
+        val parsedFood = com.example.ai.FirebaseAiVoiceExpenseService.parseStructuredAiJson(
+            rawTranscript = "Spent 500k on food",
+            jsonString = jsonFood
+        )
+        assertTrue(parsedFood.isValidAmount)
+        assertEquals(500_000L, parsedFood.amountToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, parsedFood.categoryIconKey)
+        assertEquals("هزینه خوراک و غذا", parsedFood.expenseTitleFa)
+        assertEquals(97, parsedFood.confidenceScorePercent)
+        assertTrue(!parsedFood.isPlaceholderAiResponse)
+
+        // 2. Verify unknown category fallback and confidence clamping
+        val jsonUnknownCat = """
+            {
+              "amountToman": 1200000,
+              "categoryKey": "NON_EXISTENT_CATEGORY",
+              "expenseTitleFa": "",
+              "matchedKeyword": "misc",
+              "confidenceScorePercent": 145,
+              "aiReasoningFa": "دسته پیش‌فرض انتخاب شد.",
+              "isValidAmount": true
+            }
+        """.trimIndent()
+        val parsedFallback = com.example.ai.FirebaseAiVoiceExpenseService.parseStructuredAiJson(
+            rawTranscript = "1.2m misc",
+            jsonString = jsonUnknownCat
+        )
+        assertTrue(parsedFallback.isValidAmount)
+        assertEquals(com.example.data.BudgetCategoryIconKey.OTHER, parsedFallback.categoryIconKey)
+        assertEquals(100, parsedFallback.confidenceScorePercent)
+
+        // 3. Verify zero/invalid amount rejection
+        val jsonNoAmount = """
+            {
+              "amountToman": 0,
+              "categoryKey": "FOOD",
+              "expenseTitleFa": "ناهار",
+              "matchedKeyword": "lunch",
+              "confidenceScorePercent": 30,
+              "aiReasoningFa": "مبلغی ذکر نشده است.",
+              "isValidAmount": false
+            }
+        """.trimIndent()
+        val parsedInvalid = com.example.ai.FirebaseAiVoiceExpenseService.parseStructuredAiJson(
+            rawTranscript = "had lunch today",
+            jsonString = jsonNoAmount
+        )
+        assertTrue(!parsedInvalid.isValidAmount)
+        assertEquals(0L, parsedInvalid.amountToman)
+
+        // 4. Verify automatic Room persistence (budget category + itemized paid voice expense record)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, TarazinoDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.tarazinoDao()
+        val repo = com.example.data.TarazinoRepository(
+            context = context,
+            dao = dao,
+            isSampleDataEnabled = false
+        )
+
+        val savedRecord = repo.recordVoiceParsedExpenseToDatabase(
+            parsed = parsedFood,
+            yearMonthJalali = "1405/09"
+        )
+        assertTrue(savedRecord.wasNewCategoryCreated)
+        assertEquals(500_000L, savedRecord.updatedCategory.actualSpentToman)
+        assertEquals(com.example.data.BudgetCategoryIconKey.FOOD, savedRecord.updatedCategory.iconKeyEnum)
+
+        val savedCategories = dao.getAllBudgetCategoriesOnce().filter { it.yearMonthJalali == "1405/09" }
+        assertEquals(1, savedCategories.size)
+        assertEquals(500_000L, savedCategories.first().actualSpentToman)
+
+        val obligations = dao.getAllObligationsOnce()
+        val installments = dao.getAllInstallmentsOnce()
+        assertTrue(obligations.any { it.title == "هزینه خوراک و غذا" })
+        assertTrue(installments.any { it.amountToman == 500_000L && it.statusEnum == InstallmentStatus.PAID })
+        db.close()
+    }
 }

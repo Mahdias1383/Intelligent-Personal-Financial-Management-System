@@ -19,12 +19,25 @@ data class ParsedVoiceExpenseResult(
     val matchedKeyword: String,
     val isValidAmount: Boolean,
     val isPlaceholderAiResponse: Boolean,
-    val firebaseRequiredNoticeFa: String
+    val firebaseRequiredNoticeFa: String,
+    val aiEngineLabelFa: String = if (isPlaceholderAiResponse) "پردازشگر نمونه محلی" else "هوش مصنوعی Gemini",
+    val aiReasoningFa: String = "",
+    val confidenceScorePercent: Int = if (isValidAmount) 92 else 0
 )
 
 /**
+ * Sealed UI state representing the lifecycle of microphone voice expense AI parsing and persistence.
+ */
+sealed interface VoiceExpenseUiState {
+    data object Idle : VoiceExpenseUiState
+    data class Parsing(val transcript: String) : VoiceExpenseUiState
+    data class Saved(val record: VoiceExpenseAutoSavedRecord) : VoiceExpenseUiState
+    data class Error(val messageFa: String, val lastTranscript: String) : VoiceExpenseUiState
+}
+
+/**
  * Confirmation record returned after a voice-parsed expense is persisted automatically
- * into the local Room database (`budget_categories` table).
+ * into the local Room database (`budget_categories` + transaction ledger).
  */
 data class VoiceExpenseAutoSavedRecord(
     val parsed: ParsedVoiceExpenseResult,
@@ -35,8 +48,7 @@ data class VoiceExpenseAutoSavedRecord(
 
 /**
  * Clean abstraction for parsing spoken expense transcripts into structured amount + budget category.
- * Allows seamless swap between local placeholder AI parsing (when Firebase setup is declined)
- * and cloud Gemini via Firebase AI Logic when Firebase is enabled.
+ * Implemented by [com.example.ai.FirebaseAiVoiceExpenseService] via Firebase AI Logic (`Firebase.ai`).
  */
 interface VoiceExpenseAiRepository {
     suspend fun parseSpokenExpense(transcript: String): ParsedVoiceExpenseResult

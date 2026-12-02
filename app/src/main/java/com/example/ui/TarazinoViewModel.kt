@@ -66,6 +66,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -2151,8 +2152,19 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private val voiceExpenseAiRepository: com.example.domain.VoiceExpenseAiRepository =
-        com.example.domain.PlaceholderVoiceExpenseAiRepository()
+    private val voiceExpenseAiService by lazy {
+        com.example.ai.FirebaseAiVoiceExpenseService()
+    }
+
+    private val _voiceExpenseUiState = MutableStateFlow<com.example.domain.VoiceExpenseUiState>(
+        com.example.domain.VoiceExpenseUiState.Idle
+    )
+    val voiceExpenseUiState: StateFlow<com.example.domain.VoiceExpenseUiState> =
+        _voiceExpenseUiState.asStateFlow()
+
+    fun resetVoiceExpenseUiState() {
+        _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Idle
+    }
 
     fun parseAndSaveVoiceExpense(
         transcript: String,
@@ -2162,28 +2174,73 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     ) {
         val cleanTranscript = transcript.trim()
         if (cleanTranscript.isEmpty()) {
-            showToast("لطفاً جمله هزینه را بیان یا وارد کنید (مثلاً: ۵۰۰ هزار تومان خوراک).")
+            val msg = "لطفاً جمله هزینه را بیان یا وارد کنید (مثلاً: ۵۰۰ هزار تومان خوراک)."
+            _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Error(msg, "")
+            showToast(msg)
             return
         }
         viewModelScope.launch {
-            val parsed = voiceExpenseAiRepository.parseSpokenExpense(cleanTranscript)
-            if (!parsed.isValidAmount || parsed.amountToman <= 0L) {
-                onInvalidAmount(parsed)
-                showToast("مبلغ در عبارت صوتی تشخیص داده نشد؛ لطفاً مبلغ را همراه با دسته بیان کنید.")
-                return@launch
+            _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Parsing(cleanTranscript)
+            try {
+                val targetMonth = yearMonthJalali.ifBlank {
+                    val today = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+                    JalaliCalendarEngine.formatMonthPrefix(today.year, today.month)
+                }
+                val existingMonthCategoryNames = uiState.value.budgetCategories
+                    .filter { it.yearMonthJalali == targetMonth }
+                    .map { "${it.iconKeyEnum.name}:${it.name}" }
+
+                val parsed = voiceExpenseAiService.parseSpokenExpenseWithContext(
+                    transcript = cleanTranscript,
+                    existingCategoryNamesFa = existingMonthCategoryNames,
+                    inputs = repository.preferencesState.value.onlineInputs
+                )
+
+                if (!parsed.isValidAmount || parsed.amountToman <= 0L) {
+                    val invalidMsg = "مبلغ معتبری در گفتار تشخیص داده نشد؛ لطفاً مبلغ و دسته را واضح بیان کنید (مثلاً: ۵۰۰ هزار تومان خوراک یا Spent 500k on food)."
+                    _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Error(
+                        messageFa = invalidMsg,
+                        lastTranscript = cleanTranscript
+                    )
+                    onInvalidAmount(parsed)
+                    showToast(invalidMsg)
+                    return@launch
+                }
+
+                val record = repository.recordVoiceParsedExpenseToDatabase(
+                    parsed = parsed,
+                    yearMonthJalali = targetMonth
+                )
+                _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Saved(record)
+                onSaved(record)
+
+                val formattedAmount = PersianCurrencyEngine.formatAmount(
+                    amountToman = parsed.amountToman,
+                    unit = repository.preferencesState.value.currencyUnit
+                )
+                val actionVerb = if (record.wasNewCategoryCreated) "ایجاد و ثبت شد" else "به بودجه اضافه شد"
+                showToast("هزینه صوتی $formattedAmount در دسته «${record.updatedCategory.name}» $actionVerb.")
+                evaluateAndTriggerBudgetMilestoneAlerts(targetMonth)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                android.util.Log.e("TarazinoViewModel", "Voice expense AI parsing timed out", e)
+                val timeoutMsg = "زمان پاسخ‌گویی هوش مصنوعی به پایان رسید. اتصال اینترنت را بررسی کرده و دوباره تلاش کنید."
+                _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Error(
+                    messageFa = timeoutMsg,
+                    lastTranscript = cleanTranscript
+                )
+                showToast(timeoutMsg)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("TarazinoViewModel", "Voice expense AI parsing failed", e)
+                val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "خطا در تحلیل گفتار با هوش مصنوعی Gemini. لطفاً اتصال شبکه را بررسی کرده و دوباره تلاش کنید."
+                _voiceExpenseUiState.value = com.example.domain.VoiceExpenseUiState.Error(
+                    messageFa = errMsg,
+                    lastTranscript = cleanTranscript
+                )
+                showToast(errMsg)
             }
-            val record = repository.recordVoiceParsedExpenseToDatabase(
-                parsed = parsed,
-                yearMonthJalali = yearMonthJalali
-            )
-            onSaved(record)
-            val formattedAmount = PersianCurrencyEngine.formatAmount(
-                amountToman = parsed.amountToman,
-                unit = repository.preferencesState.value.currencyUnit
-            )
-            val actionVerb = if (record.wasNewCategoryCreated) "ایجاد و ثبت شد" else "به بودجه اضافه شد"
-            showToast("هزینه صوتی $formattedAmount در دسته «${record.updatedCategory.name}» $actionVerb.")
-            evaluateAndTriggerBudgetMilestoneAlerts(yearMonthJalali)
         }
     }
 

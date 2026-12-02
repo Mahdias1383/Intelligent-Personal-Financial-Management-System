@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
@@ -60,7 +61,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -149,11 +152,8 @@ private data class NavBarDestination(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only initialize Firebase App Check eagerly when a debug harness token is explicitly passed;
-        // otherwise keep startup 100% offline-first (zero Play Services / Recaptcha IPC on launch).
-        if (intent?.hasExtra(com.example.ai.FIREBASE_APPCHECK_DEBUG_TOKEN_EXTRA) == true) {
-            configureAppCheck(this, intent)
-        }
+        // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase AI calls.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         MemoryMonitor.attachToActivity(this)
         setContent {
@@ -250,6 +250,16 @@ fun TarazinoAppRoot(
         val parsed = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
         "${PersianCurrencyEngine.toPersianDigits(parsed.day.toString())} ${JalaliCalendarEngine.getMonthName(parsed.month)}"
     }
+    val currentJalaliYearMonth = remember {
+        val parsed = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+        JalaliCalendarEngine.formatMonthPrefix(parsed.year, parsed.month)
+    }
+    val currentJalaliMonthTitleFa = remember {
+        val parsed = JalaliCalendarEngine.parseJalali(JalaliCalendarEngine.todayJalali())
+        "${JalaliCalendarEngine.getMonthName(parsed.month)} ${PersianCurrencyEngine.toPersianDigits(parsed.year.toString())}"
+    }
+    val voiceExpenseUiState by viewModel.voiceExpenseUiState.collectAsStateWithLifecycle()
+    var showGlobalVoiceExpenseDialog by remember { mutableStateOf(false) }
 
     val activeTourStep = if (uiState.isTourActive) {
         viewModel.guidedTourSteps.getOrNull(uiState.currentTourStepIndex)
@@ -473,6 +483,24 @@ fun TarazinoAppRoot(
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                             modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    // 1-Tap Voice Expense Microphone & Gemini AI Parser Button
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.resetVoiceExpenseUiState()
+                                            showGlobalVoiceExpenseDialog = true
+                                        },
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .testTag("top_bar_voice_mic_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Mic,
+                                            contentDescription = "ثبت صوتی هزینه با میکروفون و هوش مصنوعی",
+                                            tint = extColors.positive,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
 
@@ -1396,6 +1424,8 @@ fun TarazinoAppRoot(
                             onInvalidAmount = onInvalid
                         )
                     },
+                    voiceExpenseUiState = voiceExpenseUiState,
+                    onResetVoiceExpenseState = { viewModel.resetVoiceExpenseUiState() },
                     recurringBills = uiState.recurringBills,
                     onSaveRecurringBill = { id, title, cat, amount, cycle, dueDay, isActive, autoDeduct, isPaid, yearMonth, notes ->
                         viewModel.saveRecurringBill(
@@ -1441,6 +1471,26 @@ fun TarazinoAppRoot(
                         viewModel.restoreDismissedRecurringPatterns()
                     },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
+                )
+            }
+
+            // Global 1-Tap Voice Expense Microphone + Firebase AI Logic Dialog
+            if (showGlobalVoiceExpenseDialog && !uiState.isVaultLocked) {
+                com.example.ui.components.VoiceExpenseMicrophoneDialog(
+                    yearMonthJalali = currentJalaliYearMonth,
+                    monthTitleFa = currentJalaliMonthTitleFa,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    voiceUiState = voiceExpenseUiState,
+                    onResetVoiceState = { viewModel.resetVoiceExpenseUiState() },
+                    onDismiss = { showGlobalVoiceExpenseDialog = false },
+                    onParseAndAutoSave = { transcript, onSaved, onInvalid ->
+                        viewModel.parseAndSaveVoiceExpense(
+                            transcript = transcript,
+                            yearMonthJalali = currentJalaliYearMonth,
+                            onSaved = onSaved,
+                            onInvalidAmount = onInvalid
+                        )
+                    }
                 )
             }
 

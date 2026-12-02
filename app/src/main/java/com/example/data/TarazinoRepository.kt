@@ -808,7 +808,7 @@ class TarazinoRepository(
         val todayStr = JalaliCalendarEngine.todayJalali()
         val voiceNoteLine = "ثبت صوتی ($todayStr): ${parsed.rawTranscript.ifBlank { parsed.expenseTitleFa }}"
 
-        return if (matchingExisting != null) {
+        val savedRecord = if (matchingExisting != null) {
             val previousSpent = matchingExisting.actualSpentToman
             val updatedSpent = (previousSpent + parsed.amountToman).coerceAtLeast(0L)
             val mergedNotes = if (matchingExisting.notes.isBlank()) {
@@ -859,6 +859,46 @@ class TarazinoRepository(
                 previousSpentToman = 0L
             )
         }
+
+        // Also record an itemized paid expense entry in Room for spending reports, CSV export & recurring pattern analysis
+        val existingCps = dao.getAllCounterpartiesOnce()
+        val voiceCpId = existingCps.firstOrNull {
+            it.name == "هزینه‌های صوتی (میکروفون AI)"
+        }?.id ?: saveCounterparty(
+            CounterpartyEntity(
+                name = "هزینه‌های صوتی (میکروفون AI)",
+                category = EntityCategory.PERSON.name,
+                avatarColorHex = parsed.categoryIconKey.colorHex,
+                createdAtJalali = todayStr
+            )
+        )
+        val cleanTitle = parsed.expenseTitleFa.trim().ifBlank { parsed.categoryNameFa }
+        val voiceNote = buildString {
+            append("ثبت صوتی هوشمند (${parsed.aiEngineLabelFa}): «${parsed.rawTranscript}»")
+            if (parsed.aiReasoningFa.isNotBlank()) {
+                append(" • ${parsed.aiReasoningFa}")
+            }
+        }
+        val bundle = com.example.widget.QuickLogWidgetEngine.createQuickExpenseBundle(
+            counterpartyId = voiceCpId,
+            title = cleanTitle,
+            amountToman = parsed.amountToman,
+            category = ObligationCategory.PERSONAL_DEBT,
+            budgetCategoryIconKey = parsed.categoryIconKey,
+            markAsPaidImmediately = true,
+            note = voiceNote,
+            dateJalali = todayStr
+        )
+        createObligationWithSchedule(
+            obligation = bundle.obligation.copy(trackingOrCheckCode = "VOICE-${System.currentTimeMillis() % 100000}"),
+            installments = listOf(bundle.installment.copy(trackingCode = "VOICE-EXP-${System.currentTimeMillis() % 100000}"))
+        )
+
+        // Refresh placed home-screen widgets with latest budget totals
+        TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+        com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext)
+
+        return savedRecord
     }
 
     /**
