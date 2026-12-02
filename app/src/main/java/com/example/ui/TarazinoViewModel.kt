@@ -1320,6 +1320,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         com.example.notification.GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
             getApplication()
         )
+        com.example.notification.MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+            getApplication()
+        )
         val thresholdPct = com.example.notification.GoalThresholdNotificationManager.getSavingsThresholdPercent(
             getApplication()
         )
@@ -1341,6 +1344,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             it.copy(monthlySavingsSavedToman = newSaved)
         }
         com.example.notification.GoalThresholdNotificationManager.enqueueBackgroundThresholdCheck(
+            getApplication()
+        )
+        com.example.notification.MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
             getApplication()
         )
         val thresholdPct = com.example.notification.GoalThresholdNotificationManager.getSavingsThresholdPercent(
@@ -2020,6 +2026,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                 )
             )
             showToast(if (id == 0L) "هدف پس‌انداز «$title» ثبت شد." else "تغییرات هدف پس‌انداز «$title» ذخیره شد.")
+            com.example.notification.MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+                getApplication()
+            )
         }
     }
 
@@ -2027,6 +2036,14 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         if (deltaToman <= 0L) return
         viewModelScope.launch {
             repository.addContributionToSavingsGoal(goalId, deltaToman)
+            com.example.notification.MonthlySavingsPaceNotificationManager.recordCustomGoalMonthlyDeposit(
+                context = getApplication(),
+                goalId = goalId,
+                deltaToman = deltaToman
+            )
+            com.example.notification.MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+                getApplication()
+            )
             showToast("واریز جدید به هدف پس‌انداز با موفقیت ثبت شد.")
         }
     }

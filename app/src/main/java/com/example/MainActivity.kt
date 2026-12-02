@@ -130,6 +130,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.example.ai.configureAppCheck
 import com.example.notification.GoalThresholdNotificationManager
 import com.example.notification.MonthlyBudgetSpendingAlertNotificationManager
+import com.example.notification.MonthlySavingsPaceNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
 import com.example.work.CloudBackupWorkScheduler
 
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
                     ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
                 }
             }
@@ -202,6 +204,7 @@ fun TarazinoAppRoot(
             ShamsiInstallmentNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
         }
     }
     LaunchedEffect(Unit) {

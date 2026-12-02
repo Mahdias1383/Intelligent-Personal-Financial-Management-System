@@ -58,6 +58,8 @@ import com.example.core.JalaliCalendarEngine
 import com.example.core.MemoryMonitor
 import com.example.notification.GoalThresholdNotificationEvaluator
 import com.example.notification.GoalThresholdNotificationManager
+import com.example.notification.MonthlySavingsPaceNotificationEvaluator
+import com.example.notification.MonthlySavingsPaceNotificationManager
 import com.example.notification.ShamsiInstallmentNotificationManager
 import com.example.notification.ShamsiInstallmentReminderEvaluator
 import androidx.compose.material3.AlertDialog
@@ -1993,6 +1995,370 @@ fun ReportsAndSettingsScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             TarazinoAutoSizeText(
                                 text = "بررسی فوری و ارسال اعلان آستانه هدف (۸۰٪ / ۹۰٪)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                minFontSize = 9.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Recurring Monthly Savings Deposit-Pace Risk Notifications Card
+            item(key = "settings_savings_pace_notifications_card", contentType = "settings_card") {
+                var paceAlertEnabled by remember {
+                    mutableStateOf(
+                        MonthlySavingsPaceNotificationManager.isPaceAlertEnabled(context)
+                    )
+                }
+                var paceLagTolerancePct by remember {
+                    mutableIntStateOf(
+                        MonthlySavingsPaceNotificationManager.getPaceLagTolerancePercent(context)
+                    )
+                }
+                var minStartDayOfMonth by remember {
+                    mutableIntStateOf(
+                        MonthlySavingsPaceNotificationManager.getMinDayOfMonthToAlert(context)
+                    )
+                }
+
+                val paceSummary = remember(
+                    uiState.preferences.monthlySavingsGoalTitle,
+                    uiState.preferences.monthlySavingsSavedToman,
+                    uiState.preferences.monthlySavingsTargetToman,
+                    uiState.preferences.currencyUnit,
+                    uiState.preferences.privacyMaskEnabled,
+                    uiState.savingsGoals,
+                    paceLagTolerancePct,
+                    minStartDayOfMonth
+                ) {
+                    MonthlySavingsPaceNotificationManager.evaluateFromLocalState(
+                        context = context,
+                        customSavingsGoals = uiState.savingsGoals
+                    )
+                }
+
+                val pacePermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) {
+                        MonthlySavingsPaceNotificationManager.setPaceAlertEnabled(context, true)
+                        paceAlertEnabled = true
+                        val posted = MonthlySavingsPaceNotificationManager.postPaceRiskNotification(
+                            context = context,
+                            summary = paceSummary,
+                            forceEvenIfOnTrack = true
+                        )
+                        if (posted) {
+                            onShowToast("مجوز اعلان تایید شد و گزارش پایش سرعت پس‌انداز ارسال گردید")
+                        }
+                    } else {
+                        onShowToast("مجوز نمایش اعلان در سیستم اندروید تایید نشد")
+                    }
+                }
+
+                val toleranceOptions = MonthlySavingsPaceNotificationEvaluator.SUPPORTED_TOLERANCE_PERCENTS
+                val startDayOptions = MonthlySavingsPaceNotificationEvaluator.SUPPORTED_START_DAYS
+                val summaryAccent = when {
+                    paceSummary.hasCriticalRisk -> ext.danger
+                    paceSummary.shouldNotify -> ext.warning
+                    else -> ext.positive
+                }
+
+                TarazinoGlassCard(
+                    accentBorderColor = if (paceSummary.shouldNotify) summaryAccent.copy(alpha = 0.45f) else null,
+                    modifier = Modifier.testTag("settings_savings_pace_notifications_card")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        TarazinoSectionHeader(
+                            title = "هشدار هوشمند عقب‌ماندگی از هدف پس‌انداز ماهانه",
+                            subtitle = "اعلان خودکار هنگامی که بر اساس سرعت واریز فعلی، هدف ماهانه در معرض از دست رفتن باشد",
+                            icon = Icons.Default.NotificationsActive,
+                            accentColor = summaryAccent
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "پایش خودکار سرعت واریز ماهانه",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (paceAlertEnabled) {
+                                        "فعال (بررسی دوره‌ای و لحظه‌ای پس از هر واریز)"
+                                    } else {
+                                        "غیرفعال"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (paceAlertEnabled) ext.positive else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = paceAlertEnabled,
+                                onCheckedChange = { enabled ->
+                                    paceAlertEnabled = enabled
+                                    MonthlySavingsPaceNotificationManager.setPaceAlertEnabled(context, enabled)
+                                    if (enabled) {
+                                        MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+                                            context = context,
+                                            forceEvenIfOnTrack = false
+                                        )
+                                        onShowToast("هشدار عقب‌ماندگی هدف پس‌انداز ماهانه فعال شد")
+                                    } else {
+                                        onShowToast("هشدار عقب‌ماندگی هدف پس‌انداز غیرفعال شد")
+                                    }
+                                },
+                                modifier = Modifier.testTag("savings_pace_notification_toggle")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = "حساسیت هشدار (حداقل درصد کسری پیش‌بینی‌شده پایان ماه):",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            toleranceOptions.forEach { pct ->
+                                val isSelected = paceLagTolerancePct == pct
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else ext.cardBorderTop
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            paceLagTolerancePct = pct
+                                            MonthlySavingsPaceNotificationManager.setPaceLagTolerancePercent(context, pct)
+                                            MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+                                                context = context,
+                                                forceEvenIfOnTrack = false
+                                            )
+                                        }
+                                        .testTag("savings_pace_tolerance_pct_$pct")
+                                ) {
+                                    Text(
+                                        text = "${PersianCurrencyEngine.toPersianDigits(pct.toString())}٪",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "شروع پایش سرعت واریز از روز چندم ماه شمسی:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            startDayOptions.forEach { day ->
+                                val isSelected = minStartDayOfMonth == day
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) {
+                                        ext.heroAccent.copy(alpha = 0.18f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) ext.heroAccent else ext.cardBorderTop
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            minStartDayOfMonth = day
+                                            MonthlySavingsPaceNotificationManager.setMinDayOfMonthToAlert(context, day)
+                                            MonthlySavingsPaceNotificationManager.enqueueBackgroundPaceCheck(
+                                                context = context,
+                                                forceEvenIfOnTrack = false
+                                            )
+                                        }
+                                        .testTag("savings_pace_start_day_$day")
+                                ) {
+                                    Text(
+                                        text = "روز ${PersianCurrencyEngine.toPersianDigits(day.toString())}م",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) {
+                                            ext.heroAccent
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Live Pace Analysis Preview
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
+                            border = BorderStroke(1.dp, summaryAccent.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = paceSummary.notificationTitleFa,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = summaryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "روز ${PersianCurrencyEngine.toPersianDigits(paceSummary.daysElapsedInMonth.toString())} از ${PersianCurrencyEngine.toPersianDigits(paceSummary.monthLengthDays.toString())}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = paceSummary.notificationShortTextFa,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                paceSummary.assessments.take(3).forEach { goalPace ->
+                                    val goalColor = Color(goalPace.riskLevel.colorHex)
+                                    val dailyPaceFmt = PersianCurrencyEngine.formatAmount(
+                                        amountToman = goalPace.currentDailyPaceToman,
+                                        unit = uiState.preferences.currencyUnit,
+                                        includeUnit = true,
+                                        privacyMasked = uiState.preferences.privacyMaskEnabled
+                                    )
+                                    val catchUpFmt = PersianCurrencyEngine.formatAmount(
+                                        amountToman = goalPace.requiredCatchUpDailyToman,
+                                        unit = uiState.preferences.currencyUnit,
+                                        includeUnit = true,
+                                        privacyMasked = uiState.preferences.privacyMaskEnabled
+                                    )
+                                    HorizontalDivider(color = ext.cardBorderTop.copy(alpha = 0.5f))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = goalPace.titleFa,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (goalPace.isOnTrackToBeMissed) {
+                                                    "سرعت فعلی: $dailyPaceFmt/روز • نیاز جبرانی: $catchUpFmt/روز"
+                                                } else {
+                                                    "پیشرفت ${PersianCurrencyEngine.toPersianDigits(goalPace.actualProgressPercent.toString())}٪ • سرعت فعلی: $dailyPaceFmt/روز"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        TarazinoStatusPill(
+                                            text = goalPace.riskLevel.badgeFa,
+                                            accentColor = goalColor
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !MonthlySavingsPaceNotificationManager.hasNotificationPermission(context)
+                                ) {
+                                    pacePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val posted = MonthlySavingsPaceNotificationManager.postPaceRiskNotification(
+                                        context = context,
+                                        summary = paceSummary,
+                                        forceEvenIfOnTrack = true
+                                    )
+                                    if (posted) {
+                                        onShowToast("اعلان پایش سرعت واریز هدف پس‌انداز ارسال شد")
+                                    } else {
+                                        onShowToast("امکان ارسال اعلان وجود ندارد؛ مجوز اعلان دستگاه را بررسی کنید")
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("trigger_savings_pace_notification_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            TarazinoAutoSizeText(
+                                text = "بررسی فوری و ارسال اعلان خطر از دست رفتن هدف",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,

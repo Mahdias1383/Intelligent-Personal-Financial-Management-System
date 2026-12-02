@@ -2682,6 +2682,156 @@ class ExampleUnitTest {
         val afterPresetAttempt = com.example.domain.TransactionCustomTagEngine.deleteCustomTag(afterDelete, "business")
         assertTrue(afterPresetAttempt.tags.any { it.id == "business" })
     }
+
+    @Test
+    fun verifyRecurringMonthlySavingsGoalPaceMissNotificationEvaluator() {
+        // 1. Early-month grace period (day 3 < minDay 5): even with 0 deposited, must NOT trigger alert
+        val earlyGrace = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "پس‌انداز طلایی ماه",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 0L,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            minDayOfMonthToAlert = 5,
+            paceLagTolerancePercent = 15,
+            todayJalali = "1405/08/03"
+        )
+        assertEquals(1, earlyGrace.assessments.size)
+        assertEquals(com.example.notification.SavingsPaceRiskLevel.EARLY_MONTH_GRACE, earlyGrace.assessments.first().riskLevel)
+        assertTrue(!earlyGrace.shouldNotify)
+
+        // 2. On-track pace (day 15 of 30 in Aban, 5M / 10M deposited -> projected 10M, 0% deficit)
+        val onTrack = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "پس‌انداز طلایی ماه",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 5_000_000L,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            minDayOfMonthToAlert = 5,
+            paceLagTolerancePercent = 15,
+            todayJalali = "1405/08/15"
+        )
+        assertEquals(com.example.notification.SavingsPaceRiskLevel.ON_TRACK, onTrack.assessments.first().riskLevel)
+        assertEquals(10_000_000L, onTrack.assessments.first().projectedMonthEndToman)
+        assertEquals(0L, onTrack.assessments.first().projectedShortfallToman)
+        assertTrue(!onTrack.shouldNotify)
+
+        // 3. Behind pace (day 15 of 30, 3.5M / 10M -> projected 7M, 30% deficit >= 15% tolerance) -> AT_RISK_BEHIND_PACE
+        val behindPace = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "پس‌انداز طلایی ماه",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 3_500_000L,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            minDayOfMonthToAlert = 5,
+            paceLagTolerancePercent = 15,
+            todayJalali = "1405/08/15"
+        )
+        val behindAssessment = behindPace.assessments.first()
+        assertEquals(com.example.notification.SavingsPaceRiskLevel.AT_RISK_BEHIND_PACE, behindAssessment.riskLevel)
+        assertTrue(behindPace.shouldNotify)
+        assertTrue(!behindPace.hasCriticalRisk)
+        assertEquals(7_000_000L, behindAssessment.projectedMonthEndToman)
+        assertEquals(3_000_000L, behindAssessment.projectedShortfallToman)
+        assertEquals(30, behindAssessment.paceDeficitPercent)
+        // Remaining 6.5M over 15 remaining days -> ceil(6_500_000 / 15) = 433_334
+        assertEquals(433_334L, behindAssessment.requiredCatchUpDailyToman)
+        assertTrue(behindPace.notificationTitleFa.contains("پس‌انداز طلایی ماه"))
+
+        // 4. Critical miss risk (day 20 of 30, 2M / 10M -> projected 3M, 70% deficit >= 40%) -> CRITICAL_LIKELY_TO_MISS
+        val critical = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "صندوق خرید خانه",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 2_000_000L,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            minDayOfMonthToAlert = 5,
+            paceLagTolerancePercent = 15,
+            todayJalali = "1405/08/20"
+        )
+        assertEquals(com.example.notification.SavingsPaceRiskLevel.CRITICAL_LIKELY_TO_MISS, critical.assessments.first().riskLevel)
+        assertTrue(critical.shouldNotify)
+        assertTrue(critical.hasCriticalRisk)
+        assertEquals(7_000_000L, critical.assessments.first().projectedShortfallToman)
+        assertEquals(800_000L, critical.assessments.first().requiredCatchUpDailyToman) // 8M over 10 days
+
+        // 5. Goal achieved (10M / 10M) -> GOAL_ACHIEVED, must NOT notify
+        val achieved = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "صندوق اضطراری",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 10_000_000L,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            todayJalali = "1405/08/20"
+        )
+        assertEquals(com.example.notification.SavingsPaceRiskLevel.GOAL_ACHIEVED, achieved.assessments.first().riskLevel)
+        assertTrue(!achieved.shouldNotify)
+
+        // 6. Multi-goal evaluation combining primary + custom recurring monthly savings goals
+        val multiGoal = com.example.notification.MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = "هدف اصلی",
+                    monthlyTargetToman = 10_000_000L,
+                    depositedThisMonthToman = 5_000_000L, // on track at day 15
+                    isPrimaryMonthlyGoal = true
+                ),
+                com.example.notification.RecurringMonthlySavingsGoalInput(
+                    goalKey = "custom_goal_7",
+                    titleFa = "سفر نوروزی",
+                    monthlyTargetToman = 6_000_000L,
+                    depositedThisMonthToman = 1_000_000L, // projected 2M -> 67% deficit -> critical
+                    isPrimaryMonthlyGoal = false
+                )
+            ),
+            todayJalali = "1405/08/15"
+        )
+        assertEquals(2, multiGoal.assessments.size)
+        assertEquals(1, multiGoal.atRiskAssessments.size)
+        assertEquals("custom_goal_7", multiGoal.atRiskAssessments.first().goalKey)
+        assertTrue(multiGoal.shouldNotify)
+        assertTrue(multiGoal.hasCriticalRisk)
+        assertEquals("custom_goal_7:CRITICAL_LIKELY_TO_MISS", multiGoal.alertSignature)
+
+        // 7. Monthly deposit ledger serialization round-trip and automatic reset on new Shamsi month
+        val serializedLedger = com.example.notification.MonthlySavingsPaceNotificationEvaluator.serializeMonthlyDepositLedger(
+            yearMonthJalali = "1405/08",
+            depositsByGoalId = mapOf(7L to 1_500_000L, 12L to 3_250_000L)
+        )
+        val sameMonthMap = com.example.notification.MonthlySavingsPaceNotificationEvaluator.deserializeMonthlyDepositLedger(
+            raw = serializedLedger,
+            currentYearMonthJalali = "1405/08"
+        )
+        assertEquals(1_500_000L, sameMonthMap[7L])
+        assertEquals(3_250_000L, sameMonthMap[12L])
+
+        val nextMonthMap = com.example.notification.MonthlySavingsPaceNotificationEvaluator.deserializeMonthlyDepositLedger(
+            raw = serializedLedger,
+            currentYearMonthJalali = "1405/09"
+        )
+        assertTrue(nextMonthMap.isEmpty())
+    }
 }
 
 

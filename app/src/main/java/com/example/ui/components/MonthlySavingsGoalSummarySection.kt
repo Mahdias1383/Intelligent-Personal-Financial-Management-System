@@ -50,9 +50,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.LocalContext
 import com.example.core.CurrencyUnit
 import com.example.core.PersianCurrencyEngine
 import com.example.domain.MonthlySavingsGoalSummary
+import com.example.notification.MonthlySavingsPaceNotificationEvaluator
+import com.example.notification.MonthlySavingsPaceNotificationManager
+import com.example.notification.RecurringMonthlySavingsGoalInput
 import com.example.ui.theme.LocalTarazinoColors
 
 @Composable
@@ -65,8 +77,49 @@ fun MonthlySavingsGoalDashboardSummarySection(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
+    val context = LocalContext.current
     val statusColor = Color(summary.status.badgeColorHex)
     var isEditorExpanded by remember { mutableStateOf(false) }
+
+    val paceEvaluation = remember(
+        summary.goalTitleFa,
+        summary.targetAmountToman,
+        summary.savedAmountToman,
+        currencyUnit,
+        privacyMasked
+    ) {
+        MonthlySavingsPaceNotificationEvaluator.evaluateRecurringGoalsPace(
+            goals = listOf(
+                RecurringMonthlySavingsGoalInput(
+                    goalKey = "primary_monthly_savings",
+                    titleFa = summary.goalTitleFa,
+                    monthlyTargetToman = summary.targetAmountToman,
+                    depositedThisMonthToman = summary.savedAmountToman,
+                    isPrimaryMonthlyGoal = true
+                )
+            ),
+            minDayOfMonthToAlert = MonthlySavingsPaceNotificationManager.getMinDayOfMonthToAlert(context),
+            paceLagTolerancePercent = MonthlySavingsPaceNotificationManager.getPaceLagTolerancePercent(context),
+            currencyUnit = currencyUnit,
+            privacyMasked = privacyMasked
+        )
+    }
+    val primaryPaceAssessment = paceEvaluation.assessments.firstOrNull()
+
+    val pacePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val posted = MonthlySavingsPaceNotificationManager.postPaceRiskNotification(
+                context = context,
+                summary = paceEvaluation,
+                forceEvenIfOnTrack = true
+            )
+            if (posted) {
+                Toast.makeText(context, "اعلان هشدار سرعت پس‌انداز ارسال شد", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     var titleInput by remember(summary.goalTitleFa) { mutableStateOf(summary.goalTitleFa) }
     var targetInput by remember(summary.targetAmountToman) {
@@ -329,6 +382,125 @@ fun MonthlySavingsGoalDashboardSummarySection(
                     minFontSize = 8.sp,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // 4b. Deposit-Pace Risk Warning Strip when on track to miss monthly target
+            if (primaryPaceAssessment != null && primaryPaceAssessment.isOnTrackToBeMissed) {
+                val riskAccent = if (primaryPaceAssessment.riskLevel.isCritical) ext.danger else ext.warning
+                val shortfallFmt = PersianCurrencyEngine.formatAmount(
+                    amountToman = primaryPaceAssessment.projectedShortfallToman,
+                    unit = currencyUnit,
+                    includeUnit = true,
+                    privacyMasked = privacyMasked
+                )
+                val currentPaceFmt = PersianCurrencyEngine.formatAmount(
+                    amountToman = primaryPaceAssessment.currentDailyPaceToman,
+                    unit = currencyUnit,
+                    includeUnit = true,
+                    privacyMasked = privacyMasked
+                )
+                val catchUpPaceFmt = PersianCurrencyEngine.formatAmount(
+                    amountToman = primaryPaceAssessment.requiredCatchUpDailyToman,
+                    unit = currencyUnit,
+                    includeUnit = true,
+                    privacyMasked = privacyMasked
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = riskAccent.copy(alpha = if (ext.isDark) 0.16f else 0.11f),
+                    border = BorderStroke(0.85.dp, riskAccent.copy(alpha = 0.48f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("savings_goal_pace_risk_alert_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WarningAmber,
+                                    contentDescription = "هشدار سرعت پس‌انداز",
+                                    tint = riskAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                TarazinoAutoSizeText(
+                                    text = "${primaryPaceAssessment.riskLevel.badgeFa} • کسری برآوردی: $shortfallFmt",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = riskAccent,
+                                    maxLines = 1,
+                                    minFontSize = 8.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = riskAccent.copy(alpha = 0.22f),
+                                border = BorderStroke(0.75.dp, riskAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !MonthlySavingsPaceNotificationManager.hasNotificationPermission(context)
+                                        ) {
+                                            pacePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            val posted = MonthlySavingsPaceNotificationManager.postPaceRiskNotification(
+                                                context = context,
+                                                summary = paceEvaluation,
+                                                forceEvenIfOnTrack = true
+                                            )
+                                            val msg = if (posted) {
+                                                "اعلان هشدار عقب‌ماندگی هدف پس‌انداز ارسال شد"
+                                            } else {
+                                                "مجوز اعلان دستگاه فعال نیست"
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    .testTag("savings_goal_pace_send_alert_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = "ارسال هشدار",
+                                        tint = riskAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "اعلان",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = riskAccent
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "سرعت فعلی: روزی $currentPaceFmt • برای جبران در ${PersianCurrencyEngine.toPersianDigits(primaryPaceAssessment.daysRemainingInMonth.toString())} روز باقی‌مانده: روزی $catchUpPaceFmt",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
 
             // 5. Quick 1-Tap Savings Deposit & Adjustment Chips
