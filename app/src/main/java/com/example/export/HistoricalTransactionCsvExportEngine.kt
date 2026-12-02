@@ -86,7 +86,8 @@ data class HistoricalAuditCsvRow(
     val discountToman: Long,
     val statusLabelFa: String,
     val trackingOrReferenceCode: String,
-    val notes: String
+    val notes: String,
+    val customTagsLabelFa: String = ""
 )
 
 /**
@@ -133,7 +134,9 @@ object HistoricalTransactionCsvExportEngine {
         endDateFilterJalali: String? = null,
         onlySettledOrActive: Boolean = false,
         currencyUnit: CurrencyUnit = CurrencyUnit.TOMAN,
-        todayJalali: String = JalaliCalendarEngine.todayJalali()
+        todayJalali: String = JalaliCalendarEngine.todayJalali(),
+        transactionTagState: com.example.domain.TransactionCustomTagState? = null,
+        filterTagIds: Set<String> = emptySet()
     ): HistoricalTransactionCsvAuditPayload {
         val cpById = counterparties.associateBy { it.id }
         val obById = obligations.associateBy { it.id }
@@ -375,8 +378,25 @@ object HistoricalTransactionCsvExportEngine {
             }
         }
 
+        // Attach custom transaction tags and apply optional tag filter
+        val taggedAndFilteredRows = rawRows.mapNotNull { row ->
+            val assignedTags = if (transactionTagState != null) {
+                com.example.domain.TransactionCustomTagEngine.resolveTagsForKey(
+                    state = transactionTagState,
+                    transactionKey = row.auditTransactionId
+                )
+            } else {
+                emptyList()
+            }
+            if (filterTagIds.isNotEmpty() && assignedTags.none { it.id in filterTagIds }) {
+                return@mapNotNull null
+            }
+            val tagsLabel = assignedTags.joinToString(" | ") { it.nameFa }
+            row.copy(customTagsLabelFa = tagsLabel)
+        }
+
         // Sort chronologically by dateJalali, then by recordType and ID
-        val sortedRows = rawRows
+        val sortedRows = taggedAndFilteredRows
             .sortedWith(
                 compareBy<HistoricalAuditCsvRow> { it.dateJalali }
                     .thenBy { it.recordType.ordinal }
@@ -464,7 +484,7 @@ object HistoricalTransactionCsvExportEngine {
             // UTF-8 BOM so Microsoft Excel / LibreOffice Calc / Google Sheets detect Persian UTF-8 automatically
             append('\uFEFF')
 
-            // Header Row (17 Structured Audit Columns)
+            // Header Row (18 Structured Audit Columns)
             val headers = listOf(
                 "ردیف",
                 "شناسه یکتای حسابرسی",
@@ -482,7 +502,8 @@ object HistoricalTransactionCsvExportEngine {
                 "جریمه دیرکرد / مازاد ($unitLabel)",
                 "تخفیف ($unitLabel)",
                 "وضعیت حسابرسی",
-                "کد پیگیری و یادداشت"
+                "کد پیگیری و یادداشت",
+                "برچسب‌های سفارشی"
             )
             appendLine(headers.joinToString(",") { escapeCsvField(it) })
 
@@ -510,7 +531,8 @@ object HistoricalTransactionCsvExportEngine {
                     formatNum(row.lateFeeToman),
                     formatNum(row.discountToman),
                     escapeCsvField(row.statusLabelFa),
-                    escapeCsvField(combinedRefAndNote)
+                    escapeCsvField(combinedRefAndNote),
+                    escapeCsvField(row.customTagsLabelFa.ifBlank { "—" })
                 )
                 appendLine(rowCells.joinToString(","))
             }
@@ -533,7 +555,8 @@ object HistoricalTransactionCsvExportEngine {
                     formatNum(payload.rows.sumOf { it.lateFeeToman }),
                     formatNum(payload.rows.sumOf { it.discountToman }),
                     "تایید حسابرسی",
-                    escapeCsvField("تاریخ استخراج: ${formatDateCell(payload.exportDateJalali)}")
+                    escapeCsvField("تاریخ استخراج: ${formatDateCell(payload.exportDateJalali)}"),
+                    "—"
                 )
                 append(summaryRow.joinToString(","))
             }

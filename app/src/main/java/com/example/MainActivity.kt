@@ -862,6 +862,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenDebtPriorityConfig = {
                                         viewModel.openDebtPriorityConfigScreen()
+                                    },
+                                    onOpenTransactionTagsStudio = {
+                                        viewModel.openTransactionTagsScreen()
                                     }
                                 )
 
@@ -1037,7 +1040,8 @@ fun TarazinoAppRoot(
                                             recurringBills = uiState.recurringBills,
                                             savingsGoals = uiState.savingsGoals,
                                             events = uiState.events,
-                                            currencyUnit = uiState.preferences.currencyUnit
+                                            currencyUnit = uiState.preferences.currencyUnit,
+                                            transactionTagState = uiState.transactionTagState
                                         )
                                         com.example.export.HistoricalTransactionCsvExportEngine.exportAndShareAuditCsv(
                                             context = context,
@@ -1073,6 +1077,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenConnectivityPrivacySettings = {
                                         viewModel.openConnectivityPrivacyScreen()
+                                    },
+                                    onOpenTransactionTagsStudio = {
+                                        viewModel.openTransactionTagsScreen()
                                     },
                                     onShareMonthlyFinancialPdf = { payload ->
                                         viewModel.exportAndShareMonthlyFinancialPdf(context, payload)
@@ -1243,6 +1250,27 @@ fun TarazinoAppRoot(
                         viewModel.resetDebtPriorityConfig()
                     },
                     onBack = { viewModel.closeDebtPriorityConfigScreen() }
+                )
+            }
+
+            // Custom Transaction Labels/Tags & Tag-Filtered Spending Reports Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = uiState.isTransactionTagsScreenOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_TRANSACTION_TAGS
+            ) {
+                com.example.ui.screens.TransactionTagsSpendingReportScreen(
+                    uiState = uiState,
+                    onCreateCustomTag = { name, colorHex ->
+                        viewModel.createCustomTransactionTag(name, colorHex)
+                    },
+                    onDeleteCustomTag = { tagId ->
+                        viewModel.deleteCustomTransactionTag(tagId)
+                    },
+                    onSetTransactionTags = { txKey, tagIds ->
+                        viewModel.setTransactionTags(txKey, tagIds)
+                    },
+                    onShowToast = { msg -> viewModel.showToast(msg) },
+                    onBack = { viewModel.closeTransactionTagsScreen() }
                 )
             }
 

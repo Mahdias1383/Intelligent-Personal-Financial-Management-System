@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PriorityHigh
@@ -206,6 +207,7 @@ fun DashboardScreen(
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     onOpenCurrencyConverter: () -> Unit = {},
     onOpenDebtPriorityConfig: () -> Unit = {},
+    onOpenTransactionTagsStudio: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -1433,6 +1435,80 @@ fun DashboardScreen(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "ثبت هزینه، بدهی یا دریافتی با دلار، یورو، درهم، پوند و طلا با تبدیل خودکار به تومان بر اساس نرخ دستی",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                                            )
+                                        )
+                                    ),
+                                    shadowElevation = if (ext.isDark) 0.dp else 4.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .tarazinoPressScale(scaleDown = 0.98f) { onOpenTransactionTagsStudio() }
+                                        .testTag("dashboard_open_transaction_tags_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = if (ext.isDark) 0.14f else 0.08f),
+                                                        MaterialTheme.colorScheme.secondary.copy(alpha = if (ext.isDark) 0.10f else 0.05f)
+                                                    )
+                                                )
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        TarazinoIconBadge(
+                                            icon = Icons.Default.LocalOffer,
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            size = 44.dp,
+                                            iconSize = 22.dp,
+                                            cornerRadius = 14.dp
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "برچسب‌گذاری تراکنش‌ها و گزارش هزینه‌ها",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val taggedCount = uiState.transactionTagState.assignments.size
+                                                if (taggedCount > 0) {
+                                                    TarazinoStatusPill(
+                                                        text = "${PersianCurrencyEngine.toPersianDigits(taggedCount.toString())} برچسب‌دار",
+                                                        accentColor = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "اختصاص برچسب‌های کسب‌وکار، شخصی، اضطراری و سفارشی به تک‌تک تراکنش‌ها و فیلتر گزارش هزینه‌ها",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,

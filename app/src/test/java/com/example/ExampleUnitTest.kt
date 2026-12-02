@@ -2517,6 +2517,171 @@ class ExampleUnitTest {
         val restored = com.example.domain.DebtPriorityRulesEngine.deserializeConfig(raw)
         assertEquals(customConfig, restored)
     }
+
+    @Test
+    fun verifyCustomTransactionLabelsAndTagFilteredSpendingReports() {
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(
+                id = 1L,
+                name = "بانک سامان",
+                category = com.example.data.EntityCategory.BANK.name
+            )
+        )
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                title = "وام دفتر کار",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 50_000_000L,
+                installmentCount = 10,
+                firstDueDateJalali = "1405/08/01"
+            )
+        )
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 101L,
+                obligationId = 10L,
+                installmentNumber = 1,
+                title = "قسط ۱ وام دفتر کار",
+                dueDateJalali = "1405/08/10",
+                paidDateJalali = "1405/08/10",
+                amountToman = 5_000_000L,
+                paidAmountToman = 5_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            )
+        )
+        val budgetCategories = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 201L,
+                name = "تعمیر فوری خودرو",
+                iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/08",
+                monthlyLimitToman = 4_000_000L,
+                actualSpentToman = 3_000_000L,
+                createdAtJalali = "1405/08/12"
+            )
+        )
+        val recurringBills = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 301L,
+                title = "اینترنت شخصی منزل",
+                category = com.example.data.RecurringBillCategory.UTILITIES_INTERNET.name,
+                amountToman = 2_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 15,
+                isActive = true
+            )
+        )
+
+        // 1. Create custom tag "تعمیر خودرو" and ensure duplicate/blank rejection
+        var tagState = com.example.domain.TransactionCustomTagEngine.defaultState()
+        assertEquals(null, com.example.domain.TransactionCustomTagEngine.createCustomTag(tagState, "   "))
+        assertEquals(null, com.example.domain.TransactionCustomTagEngine.createCustomTag(tagState, "Business"))
+        val createdPair = com.example.domain.TransactionCustomTagEngine.createCustomTag(
+            currentState = tagState,
+            rawName = "تعمیر خودرو",
+            colorHex = 0xFFF59E0B
+        )!!
+        tagState = createdPair.first
+        val customCarTag = createdPair.second
+
+        // 2. Assign tags to individual transactions:
+        // INST-101 (5M) -> Business
+        // BUDGET-201 (3M) -> Emergency + Business + customCarTag
+        // BILL-301 (2M) -> Untagged
+        tagState = com.example.domain.TransactionCustomTagEngine.assignTagsToTransaction(
+            tagState,
+            com.example.domain.TransactionCustomTagEngine.keyForInstallment(101L),
+            listOf("business")
+        )
+        tagState = com.example.domain.TransactionCustomTagEngine.assignTagsToTransaction(
+            tagState,
+            com.example.domain.TransactionCustomTagEngine.keyForBudgetCategory(201L),
+            listOf("emergency", "business", customCarTag.id)
+        )
+
+        val transactions = com.example.domain.TransactionCustomTagEngine.buildTaggableTransactions(
+            obligations = obligations,
+            installments = installments,
+            subRecords = emptyList(),
+            counterparties = counterparties,
+            budgetCategories = budgetCategories,
+            recurringBills = recurringBills,
+            tagState = tagState
+        )
+        assertEquals(3, transactions.size)
+
+        // 3. Filter spending report by single tag: "business" -> 5M + 3M = 8M (80% of 10M total)
+        val businessReport = com.example.domain.TransactionCustomTagEngine.buildTagFilteredSpendingReport(
+            transactions = transactions,
+            tagState = tagState,
+            selectedTagIds = setOf("business"),
+            matchMode = com.example.domain.TagFilterMatchMode.ANY_TAG
+        )
+        assertEquals(2, businessReport.filteredTransactions.size)
+        assertEquals(8_000_000L, businessReport.filteredTotalSpendingToman)
+        assertEquals(80, businessReport.filteredShareOfAllSpendingPercent)
+        assertEquals(1, businessReport.untaggedTransactionsCount)
+        assertEquals(2_000_000L, businessReport.untaggedSpendingToman)
+
+        // 4. Filter by ALL_TAGS ("business" AND "emergency") -> only BUDGET-201 (3M, 30%)
+        val businessAndEmergency = com.example.domain.TransactionCustomTagEngine.buildTagFilteredSpendingReport(
+            transactions = transactions,
+            tagState = tagState,
+            selectedTagIds = setOf("business", "emergency"),
+            matchMode = com.example.domain.TagFilterMatchMode.ALL_TAGS
+        )
+        assertEquals(1, businessAndEmergency.filteredTransactions.size)
+        assertEquals("BUDGET-201", businessAndEmergency.filteredTransactions.first().transactionKey)
+        assertEquals(3_000_000L, businessAndEmergency.filteredTotalSpendingToman)
+
+        // 5. Filter UNTAGGED_ONLY -> only BILL-301 (2M)
+        val untaggedReport = com.example.domain.TransactionCustomTagEngine.buildTagFilteredSpendingReport(
+            transactions = transactions,
+            tagState = tagState,
+            matchMode = com.example.domain.TagFilterMatchMode.UNTAGGED_ONLY
+        )
+        assertEquals(1, untaggedReport.filteredTransactions.size)
+        assertEquals("BILL-301", untaggedReport.filteredTransactions.first().transactionKey)
+        assertEquals(2_000_000L, untaggedReport.filteredTotalSpendingToman)
+
+        // 6. Verify tag-filtered CSV export contains UTF-8 BOM, tags column, and summary row
+        val tagCsv = com.example.domain.TransactionCustomTagEngine.exportFilteredReportToCsv(businessReport)
+        assertTrue(tagCsv.startsWith("\uFEFF"))
+        assertTrue(tagCsv.contains("برچسب‌های سفارشی"))
+        assertTrue(tagCsv.contains("کسب‌وکار"))
+        assertTrue(tagCsv.contains("TAG_REPORT_SUMMARY"))
+
+        // 7. Verify HistoricalTransactionCsvExportEngine honors transactionTagState and filterTagIds
+        val filteredAuditPayload = com.example.export.HistoricalTransactionCsvExportEngine.buildHistoricalAuditPayload(
+            obligations = obligations,
+            installments = installments,
+            subRecords = emptyList(),
+            counterparties = counterparties,
+            budgetCategories = budgetCategories,
+            recurringBills = recurringBills,
+            transactionTagState = tagState,
+            filterTagIds = setOf("emergency"),
+            todayJalali = "1405/08/15"
+        )
+        assertEquals(1, filteredAuditPayload.rows.size)
+        assertEquals("BUDGET-201", filteredAuditPayload.rows.first().auditTransactionId)
+        assertTrue(filteredAuditPayload.rows.first().customTagsLabelFa.contains("اضطراری"))
+
+        // 8. Verify serializeState / deserializeState round-trip & custom tag deletion cleanup
+        val serialized = com.example.domain.TransactionCustomTagEngine.serializeState(tagState)
+        val restoredState = com.example.domain.TransactionCustomTagEngine.deserializeState(serialized)
+        assertEquals(tagState.tags.size, restoredState.tags.size)
+        assertEquals(tagState.assignments, restoredState.assignments)
+
+        val afterDelete = com.example.domain.TransactionCustomTagEngine.deleteCustomTag(restoredState, customCarTag.id)
+        assertTrue(afterDelete.tags.none { it.id == customCarTag.id })
+        assertTrue(customCarTag.id !in afterDelete.assignments["BUDGET-201"].orEmpty())
+        // Preset tags cannot be deleted
+        val afterPresetAttempt = com.example.domain.TransactionCustomTagEngine.deleteCustomTag(afterDelete, "business")
+        assertTrue(afterPresetAttempt.tags.any { it.id == "business" })
+    }
 }
 
 

@@ -14,6 +14,9 @@ import com.example.domain.ForeignTransactionKind
 import com.example.domain.OfflineCurrencyDebtConverterEngine
 import com.example.domain.PartialPaymentAllocationPlan
 import com.example.domain.RecordedForeignTransactionRecord
+import com.example.domain.TransactionCustomTagEngine
+import com.example.domain.TransactionCustomTagState
+import com.example.domain.TransactionLabelTag
 import com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider
 import com.example.widget.TarazinoQuickLogWidgetProvider
 import kotlinx.coroutines.flow.Flow
@@ -149,6 +152,60 @@ class TarazinoRepository(
 
     fun resetDebtPriorityConfig() {
         saveDebtPriorityConfig(DebtPriorityConfig())
+    }
+
+    private val _transactionTagState = MutableStateFlow(
+        TransactionCustomTagEngine.deserializeState(
+            prefs.getString("transaction_custom_tags_state_v1", null)
+        )
+    )
+    val transactionTagState: StateFlow<TransactionCustomTagState> =
+        _transactionTagState.asStateFlow()
+
+    private fun persistTransactionTagState(state: TransactionCustomTagState) {
+        _transactionTagState.value = state
+        prefs.edit()
+            .putString(
+                "transaction_custom_tags_state_v1",
+                TransactionCustomTagEngine.serializeState(state)
+            )
+            .apply()
+    }
+
+    fun createCustomTransactionTag(name: String, colorHex: Long): TransactionLabelTag? {
+        val createdPair = TransactionCustomTagEngine.createCustomTag(
+            currentState = _transactionTagState.value,
+            rawName = name,
+            colorHex = colorHex
+        ) ?: return null
+        persistTransactionTagState(createdPair.first)
+        return createdPair.second
+    }
+
+    fun deleteCustomTransactionTag(tagId: String) {
+        persistTransactionTagState(
+            TransactionCustomTagEngine.deleteCustomTag(_transactionTagState.value, tagId)
+        )
+    }
+
+    fun toggleTransactionTag(transactionKey: String, tagId: String) {
+        persistTransactionTagState(
+            TransactionCustomTagEngine.toggleTagOnTransaction(
+                _transactionTagState.value,
+                transactionKey,
+                tagId
+            )
+        )
+    }
+
+    fun setTransactionTags(transactionKey: String, tagIds: List<String>) {
+        persistTransactionTagState(
+            TransactionCustomTagEngine.assignTagsToTransaction(
+                _transactionTagState.value,
+                transactionKey,
+                tagIds
+            )
+        )
     }
 
     fun resetManualExchangeRate(currency: ForeignDebtCurrency) {

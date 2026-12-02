@@ -152,6 +152,7 @@ fun ReportsAndSettingsScreen(
     onOpenConnectivityPrivacySettings: () -> Unit = {},
     onShareMonthlyFinancialPdf: (MonthlyFinancialPdfReportPayload) -> Unit = {},
     onOpenMonthlyFinancialPdfLocally: (MonthlyFinancialPdfReportPayload) -> Unit = {},
+    onOpenTransactionTagsStudio: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -305,8 +306,17 @@ fun ReportsAndSettingsScreen(
         // SECTION 0: A4 PDF & RTL EXCEL EXPORT STUDIO
         // =========================================================================
         if (activeSectionIndex == 0) {
-            item(key = "reports_historical_transaction_csv_audit_card", contentType = "report_card") {
+            item(key = "reports_custom_tag_spending_section", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
+                    com.example.ui.components.TransactionTagSpendingReportCard(
+                        uiState = uiState,
+                        onOpenTransactionTagsStudio = onOpenTransactionTagsStudio
+                    )
+                }
+            }
+
+            item(key = "reports_historical_transaction_csv_audit_card", contentType = "report_card") {
+                com.example.ui.components.TarazinoStaggeredReveal(index = 1) {
                     com.example.ui.components.HistoricalTransactionCsvAuditCard(
                         uiState = uiState,
                         onShowToast = onShowToast

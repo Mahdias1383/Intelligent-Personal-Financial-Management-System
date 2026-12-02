@@ -129,7 +129,8 @@ fun HistoricalTransactionCsvAuditCard(
         endFilterDate,
         onlySettledOrActive,
         unit,
-        todayJalali
+        todayJalali,
+        uiState.transactionTagState
     ) {
         HistoricalTransactionCsvExportEngine.buildHistoricalAuditPayload(
             obligations = uiState.obligations,
@@ -145,7 +146,8 @@ fun HistoricalTransactionCsvAuditCard(
             endDateFilterJalali = endFilterDate,
             onlySettledOrActive = onlySettledOrActive,
             currencyUnit = unit,
-            todayJalali = todayJalali
+            todayJalali = todayJalali,
+            transactionTagState = uiState.transactionTagState
         )
     }
 
