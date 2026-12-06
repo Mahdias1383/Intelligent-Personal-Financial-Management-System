@@ -3580,6 +3580,115 @@ class ExampleUnitTest {
         assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 5, 250.0).isValid)
         assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 5, Double.NaN).isValid)
     }
+
+    @Test
+    fun verifySavingsGoalCalendarHeatmapEngineClassificationAndStreaks() {
+        // Monthly income = 50M, savings target = 10M
+        // Month 1 (1405/01): spent 35M -> saved 15M (150% -> CONSISTENTLY_EXCEEDED)
+        // Month 2 (1405/02): spent 40M -> saved 10M (100% -> GOAL_MET)
+        // Month 3 (1405/03): spent 44M -> saved 6M  (60%  -> MODERATE_ACTIVITY)
+        // Month 4 (1405/04): spent 48M -> saved 2M  (20%  -> LOW_ACTIVITY)
+        // Month 5 (1405/05 - current): recorded savings 12M (120% -> CONSISTENTLY_EXCEEDED)
+        // Months 6..12: future/no activity -> INACTIVE_OR_UPCOMING
+        val budgets = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L, name = "مخارج فروردین", iconKey = "FOOD",
+                yearMonthJalali = "1405/01", monthlyLimitToman = 36_000_000L, actualSpentToman = 35_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L, name = "مخارج اردیبهشت", iconKey = "FOOD",
+                yearMonthJalali = "1405/02", monthlyLimitToman = 40_000_000L, actualSpentToman = 40_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 3L, name = "مخارج خرداد", iconKey = "FOOD",
+                yearMonthJalali = "1405/03", monthlyLimitToman = 45_000_000L, actualSpentToman = 44_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 4L, name = "مخارج تیر", iconKey = "FOOD",
+                yearMonthJalali = "1405/04", monthlyLimitToman = 48_000_000L, actualSpentToman = 48_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 5L, name = "مخارج مرداد", iconKey = "FOOD",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 38_000_000L, actualSpentToman = 38_000_000L
+            )
+        )
+
+        val report = com.example.domain.SavingsGoalHeatmapEngine.buildHeatmapReport(
+            selectedYear = 1405,
+            budgetCategories = budgets,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            savingsGoals = emptyList(),
+            monthlyIncomeToman = 50_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            currentMonthRecordedSavingsToman = 12_000_000L,
+            todayJalali = "1405/05/20"
+        )
+
+        assertTrue(report.hasAnyRecordedData)
+        assertEquals(12, report.monthCells.size)
+        assertEquals(4, report.seasonRows.size)
+        assertTrue(report.multiYearRows.isNotEmpty())
+
+        // Verify per-month intensity tier classifications
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.CONSISTENTLY_EXCEEDED, report.monthCells[0].intensityLevel)
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.GOAL_MET, report.monthCells[1].intensityLevel)
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.MODERATE_ACTIVITY, report.monthCells[2].intensityLevel)
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.LOW_ACTIVITY, report.monthCells[3].intensityLevel)
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.CONSISTENTLY_EXCEEDED, report.monthCells[4].intensityLevel)
+        assertEquals(com.example.domain.SavingsHeatmapIntensityLevel.INACTIVE_OR_UPCOMING, report.monthCells[5].intensityLevel)
+
+        // Verify summary counts & consistency rate (3 met out of 5 evaluated = 60%)
+        assertEquals(5, report.evaluatedMonthsCount)
+        assertEquals(3, report.goalsMetMonthsCount)
+        assertEquals(2, report.exceededMonthsCount)
+        assertEquals(2, report.lowerActivityMonthsCount)
+        assertEquals(1, report.moderateActivityMonthsCount)
+        assertEquals(1, report.lowActivityMonthsCount)
+        assertEquals(7, report.inactiveOrUpcomingCount)
+        assertEquals(60, report.consistencyRatePercent)
+
+        // Streaks: months 1..2 met (2), months 3..4 lower, month 5 met (current = 1, longest = 2)
+        assertEquals(1, report.currentMetStreakMonths)
+        assertEquals(2, report.longestMetStreakMonths)
+
+        // Strongest & lowest activity month identification
+        assertEquals(1, report.strongestMonth?.month)
+        assertEquals(4, report.lowestActivityMonth?.month)
+
+        // Filter matching
+        assertTrue(report.monthCells[0].matchesFilter(com.example.domain.SavingsHeatmapFilterMode.GOALS_MET_ONLY))
+        assertTrue(!report.monthCells[3].matchesFilter(com.example.domain.SavingsHeatmapFilterMode.GOALS_MET_ONLY))
+        assertTrue(report.monthCells[3].matchesFilter(com.example.domain.SavingsHeatmapFilterMode.LOWER_ACTIVITY_ONLY))
+        assertTrue(!report.monthCells[0].matchesFilter(com.example.domain.SavingsHeatmapFilterMode.LOWER_ACTIVITY_ONLY))
+
+        // Spring season row (months 1..3): 2 met, 1 lower activity
+        val spring = report.seasonRows[0]
+        assertEquals("بهار", spring.titleFa)
+        assertEquals(2, spring.goalsMetCount)
+        assertEquals(1, spring.lowerActivityCount)
+
+        // Empty year has no recorded data
+        val emptyYear = com.example.domain.SavingsGoalHeatmapEngine.buildHeatmapReport(
+            selectedYear = 1403,
+            budgetCategories = budgets,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            savingsGoals = emptyList(),
+            monthlyIncomeToman = 50_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            currentMonthRecordedSavingsToman = 0L,
+            todayJalali = "1405/05/20"
+        )
+        assertTrue(!emptyYear.hasAnyRecordedData)
+        assertEquals(0, emptyYear.goalsMetMonthsCount)
+    }
 }
 
 

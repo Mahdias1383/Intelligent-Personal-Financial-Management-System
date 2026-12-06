@@ -460,6 +460,29 @@ fun DashboardScreen(
                 }
             }
         } else if (selectedSubTab == DashboardSubTab.CALENDAR) {
+            item(key = "dashboard_savings_goal_calendar_heatmap") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 24f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.SavingsGoalCalendarHeatmapCard(
+                        uiState = uiState,
+                        currencyUnit = unit,
+                        privacyMasked = masked,
+                        onOpenBudgetTracker = onOpenBudgetTracker
+                    )
+                }
+            }
             item(key = "dashboard_monthly_expense_trend_chart") {
                 Box(
                     modifier = Modifier
