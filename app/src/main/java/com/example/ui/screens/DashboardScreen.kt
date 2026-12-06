@@ -139,7 +139,8 @@ import com.example.ui.theme.LocalTarazinoColors
 
 private enum class DashboardSubTab(val labelFa: String) {
     OVERVIEW("نمای کلی"),
-    CALENDAR("تقویم رویدادها"),
+    ANNUAL("سالانه"),
+    CALENDAR("تقویم"),
     STRATEGY("استراتژی")
 }
 
@@ -225,7 +226,7 @@ fun DashboardScreen(
     var isVaultCardFlipped by remember { mutableStateOf(false) }
     var selectedDonutCategory by remember { mutableStateOf<EntityCategory?>(null) }
 
-    BackHandler(enabled = selectedSubTab == DashboardSubTab.STRATEGY || isInlineReorderMode) {
+    BackHandler(enabled = selectedSubTab != DashboardSubTab.OVERVIEW || isInlineReorderMode) {
         if (isInlineReorderMode) {
             isInlineReorderMode = false
         } else {
@@ -375,6 +376,7 @@ fun DashboardScreen(
                                 .testTag(
                                     when (tab) {
                                         DashboardSubTab.OVERVIEW -> "dashboard_tab_overview"
+                                        DashboardSubTab.ANNUAL -> "dashboard_tab_annual"
                                         DashboardSubTab.CALENDAR -> "dashboard_tab_calendar"
                                         DashboardSubTab.STRATEGY -> "dashboard_tab_strategy"
                                     }
@@ -383,29 +385,30 @@ fun DashboardScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = when (tab) {
                                         DashboardSubTab.OVERVIEW -> Icons.Default.Dashboard
+                                        DashboardSubTab.ANNUAL -> Icons.AutoMirrored.Filled.TrendingUp
                                         DashboardSubTab.CALENDAR -> Icons.Default.CalendarMonth
                                         DashboardSubTab.STRATEGY -> Icons.Default.AutoAwesome
                                     },
                                     contentDescription = tab.labelFa,
                                     tint = contentColor,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
+                                Spacer(modifier = Modifier.width(3.dp))
+                                TarazinoAutoSizeText(
                                     text = tab.labelFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = contentColor,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    minFontSize = 9.sp
                                 )
                                 if (tab == DashboardSubTab.STRATEGY && activeStrategyDebtCount > 0) {
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Surface(
                                         shape = CircleShape,
                                         color = if (isSelected) {
@@ -419,7 +422,7 @@ fun DashboardScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else ext.positive,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                         )
                                     }
                                 }
@@ -430,7 +433,32 @@ fun DashboardScreen(
             }
         }
 
-        if (selectedSubTab == DashboardSubTab.CALENDAR) {
+        if (selectedSubTab == DashboardSubTab.ANNUAL) {
+            item(key = "dashboard_annual_financial_growth_view") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 30f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.AnnualDashboardSection(
+                        uiState = uiState,
+                        currencyUnit = unit,
+                        privacyMasked = masked,
+                        onOpenBudgetTracker = onOpenBudgetTracker,
+                        onOpenNewObligationWizard = onOpenNewObligationWizard
+                    )
+                }
+            }
+        } else if (selectedSubTab == DashboardSubTab.CALENDAR) {
             item(key = "dashboard_monthly_expense_trend_chart") {
                 Box(
                     modifier = Modifier

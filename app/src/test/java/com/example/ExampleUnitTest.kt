@@ -3220,6 +3220,145 @@ class ExampleUnitTest {
             com.example.domain.VoiceExpenseUiState.Error("خطای شبکه", "Spent 500k on food")
         assertTrue(errorState is com.example.domain.VoiceExpenseUiState.Error)
     }
+
+    @Test
+    fun verifyAnnualFinancialDashboardAggregationConsistencyAndGrowth() {
+        val voiceCp = com.example.data.CounterpartyEntity(
+            id = 99L,
+            name = "هزینه‌های صوتی (میکروفون AI)",
+            category = com.example.data.EntityCategory.PERSON.name
+        )
+        val bankCp = com.example.data.CounterpartyEntity(
+            id = 10L,
+            name = "بانک مهر",
+            category = com.example.data.EntityCategory.BANK.name
+        )
+        val voiceOb = com.example.data.ObligationEntity(
+            id = 99L,
+            counterpartyId = 99L,
+            title = "خوراک صوتی",
+            principalAmountToman = 500_000L,
+            firstDueDateJalali = "1405/03/10"
+        )
+        val bankOb = com.example.data.ObligationEntity(
+            id = 10L,
+            counterpartyId = 10L,
+            title = "وام مسکن",
+            principalAmountToman = 100_000_000L,
+            firstDueDateJalali = "1405/01/15"
+        )
+
+        val budgets = listOf(
+            // Month 1 (Farvardin): 20M spent -> with 50M income + 10M bank loan = 30M spent -> 20M savings (exceeds 10M target)
+            com.example.data.BudgetCategoryEntity(
+                id = 1L, name = "خوراک", yearMonthJalali = "1405/01",
+                monthlyLimitToman = 25_000_000L, actualSpentToman = 20_000_000L
+            ),
+            // Month 2 (Ordibehesht): 25M spent + 10M loan = 35M spent -> 15M savings (exceeds 10M target)
+            com.example.data.BudgetCategoryEntity(
+                id = 2L, name = "خوراک", yearMonthJalali = "1405/02",
+                monthlyLimitToman = 25_000_000L, actualSpentToman = 25_000_000L
+            ),
+            // Month 3 (Khordad, current month): 22M spent (includes mirrored voice expense!) + 10M loan = 32M spent
+            com.example.data.BudgetCategoryEntity(
+                id = 3L, name = "خوراک", yearMonthJalali = "1405/03",
+                monthlyLimitToman = 25_000_000L, actualSpentToman = 22_000_000L
+            )
+        )
+
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 1L, obligationId = 10L, installmentNumber = 1, title = "قسط ۱",
+                dueDateJalali = "1405/01/15", paidDateJalali = "1405/01/15",
+                amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 2L, obligationId = 10L, installmentNumber = 2, title = "قسط ۲",
+                dueDateJalali = "1405/02/15", paidDateJalali = "1405/02/15",
+                amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 3L, obligationId = 10L, installmentNumber = 3, title = "قسط ۳",
+                dueDateJalali = "1405/03/15", paidDateJalali = "1405/03/15",
+                amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            // Mirrored voice expense in month 3 (should NOT be double-counted with budgetCategories)
+            com.example.data.InstallmentEntity(
+                id = 4L, obligationId = 99L, installmentNumber = 1, title = "خوراک صوتی",
+                dueDateJalali = "1405/03/10", paidDateJalali = "1405/03/10",
+                amountToman = 500_000L, paidAmountToman = 500_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            )
+        )
+
+        val report = com.example.domain.AnnualFinancialDashboardEngine.buildAnnualReport(
+            selectedYear = 1405,
+            budgetCategories = budgets,
+            obligations = listOf(bankOb, voiceOb),
+            installments = installments,
+            counterparties = listOf(bankCp, voiceCp),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            savingsGoals = emptyList(),
+            monthlyIncomeToman = 50_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            currentMonthRecordedSavingsToman = 12_000_000L,
+            includeProjectedMonths = false,
+            todayJalali = "1405/03/20"
+        )
+
+        assertTrue(report.hasAnyRecordedData)
+        assertEquals(12, report.monthlyPoints.size)
+        assertEquals(4, report.quarterlySummaries.size)
+
+        // Month 1: 30M spending, 20M savings
+        val m1 = report.monthlyPoints[0]
+        assertEquals(30_000_000L, m1.totalSpendingToman)
+        assertEquals(20_000_000L, m1.savingsToman)
+        assertEquals(com.example.domain.MonthSavingConsistencyStatus.EXCEEDED_TARGET, m1.consistencyStatus)
+
+        // Month 3 (current): mirrored 500k voice installment must NOT be double-counted -> exact 32M spending, 12M recorded savings
+        val m3 = report.monthlyPoints[2]
+        assertEquals(32_000_000L, m3.totalSpendingToman)
+        assertEquals(12_000_000L, m3.savingsToman)
+        assertEquals(47_000_000L, m3.cumulativeSavingsToman)
+        assertEquals(77_000_000L, m3.cumulativeWealthGrowthToman) // 47M savings + 30M debt principal paid
+
+        // Consistency & streaks: all 3 elapsed months met/exceeded the 10M target
+        assertEquals(3, report.consistentMonthsCount)
+        assertEquals(3, report.currentSavingStreakMonths)
+        assertEquals(3, report.bestSavingStreakMonths)
+        assertTrue(report.savingConsistencyScorePercent >= 80)
+        assertEquals(com.example.domain.AnnualGrowthVerdict.STRONG_GROWTH, report.verdict)
+
+        // Q1 (Bahar) aggregates months 1..3
+        val spring = report.quarterlySummaries[0]
+        assertEquals("بهار", spring.titleFa)
+        assertEquals(97_000_000L, spring.totalSpendingToman)
+        assertEquals(47_000_000L, spring.totalSavingsToman)
+
+        // Empty year returns NO_DATA gracefully
+        val emptyReport = com.example.domain.AnnualFinancialDashboardEngine.buildAnnualReport(
+            selectedYear = 1403,
+            budgetCategories = budgets,
+            obligations = listOf(bankOb, voiceOb),
+            installments = installments,
+            counterparties = listOf(bankCp, voiceCp),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            savingsGoals = emptyList(),
+            monthlyIncomeToman = 50_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            currentMonthRecordedSavingsToman = 0L,
+            includeProjectedMonths = false,
+            todayJalali = "1405/03/20"
+        )
+        assertTrue(!emptyReport.hasAnyRecordedData)
+        assertEquals(com.example.domain.AnnualGrowthVerdict.NO_DATA, emptyReport.verdict)
+    }
 }
 
 
