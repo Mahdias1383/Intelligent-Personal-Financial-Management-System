@@ -3494,6 +3494,92 @@ class ExampleUnitTest {
             weakPassReason
         )
     }
+
+    @Test
+    fun verifyInflationFutureValueEngineMathAndEdgeCases() {
+        // 1. Exact compound math: 100,000,000 Toman at 10% annual inflation over 5 years
+        // FV = 100,000,000 * (1.10)^5 = 161,051,000 Toman
+        // Real purchasing power = 100,000,000 / 1.61051 = 62,092,132 Toman
+        val standard = com.example.domain.InflationFutureValueEngine.estimate(
+            presentAmountToman = 100_000_000L,
+            years = 5,
+            annualInflationRatePercent = 10.0,
+            startJalaliYear = 1405
+        )
+        assertTrue(standard.isValid)
+        assertEquals(1410, standard.targetJalaliYear)
+        assertEquals(161_051_000L, standard.futureEquivalentToman)
+        assertEquals(61_051_000L, standard.totalNominalIncreaseToman)
+        assertEquals(62_092_132L, standard.futurePurchasingPowerToman)
+        assertEquals(37_907_868L, standard.purchasingPowerLossToman)
+        assertEquals(1.61051, standard.cumulativeMultiplier, 0.0001)
+        assertEquals(61.051, standard.cumulativeInflationPercent, 0.01)
+        assertEquals(62.092, standard.retainedPurchasingPowerPercent, 0.01)
+        assertEquals(37.908, standard.erodedPurchasingPowerPercent, 0.01)
+        assertTrue(standard.priceDoublingYears != null)
+        assertEquals(7.2725, standard.priceDoublingYears!!, 0.01)
+        assertTrue(!standard.overflowCapped)
+
+        // Yearly schedule has Year 0..5 (6 entries), monotonically increasing FV and decreasing purchasing power
+        assertEquals(6, standard.yearlySchedule.size)
+        assertEquals(100_000_000L, standard.yearlySchedule.first().futureEquivalentToman)
+        assertEquals(161_051_000L, standard.yearlySchedule.last().futureEquivalentToman)
+        for (i in 1 until standard.yearlySchedule.size) {
+            assertTrue(standard.yearlySchedule[i].futureEquivalentToman > standard.yearlySchedule[i - 1].futureEquivalentToman)
+            assertTrue(standard.yearlySchedule[i].purchasingPowerToman < standard.yearlySchedule[i - 1].purchasingPowerToman)
+        }
+
+        // 3-scenario sensitivity ordering: optimistic <= user-selected <= stress
+        assertEquals(3, standard.scenarios.size)
+        assertTrue(standard.scenarios[0].futureEquivalentToman <= standard.scenarios[1].futureEquivalentToman)
+        assertTrue(standard.scenarios[1].futureEquivalentToman <= standard.scenarios[2].futureEquivalentToman)
+        assertTrue(standard.scenarios[1].isUserSelected)
+
+        // 2. Zero inflation edge case (0% for 10 years -> exact preservation, null doubling time)
+        val zeroInfl = com.example.domain.InflationFutureValueEngine.estimate(
+            presentAmountToman = 50_000_000L,
+            years = 10,
+            annualInflationRatePercent = 0.0,
+            startJalaliYear = 1405
+        )
+        assertTrue(zeroInfl.isValid)
+        assertEquals(50_000_000L, zeroInfl.futureEquivalentToman)
+        assertEquals(50_000_000L, zeroInfl.futurePurchasingPowerToman)
+        assertEquals(1.0, zeroInfl.cumulativeMultiplier, 0.00001)
+        assertEquals(100.0, zeroInfl.retainedPurchasingPowerPercent, 0.00001)
+        assertEquals(null, zeroInfl.priceDoublingYears)
+
+        // 3. Decimal inflation rate (3.5% for 10 years -> 1.035^10 ≈ 1.41059876)
+        val decimalRate = com.example.domain.InflationFutureValueEngine.estimate(
+            presentAmountToman = 10_000_000L,
+            years = 10,
+            annualInflationRatePercent = 3.5,
+            startJalaliYear = 1405
+        )
+        assertTrue(decimalRate.isValid)
+        assertEquals(14_105_988L, decimalRate.futureEquivalentToman)
+
+        // 4. Extreme compound overflow protection (200% for 50 years never wraps negative or throws)
+        val extreme = com.example.domain.InflationFutureValueEngine.estimate(
+            presentAmountToman = 1_000_000_000L,
+            years = 50,
+            annualInflationRatePercent = 200.0,
+            startJalaliYear = 1405
+        )
+        assertTrue(extreme.isValid)
+        assertTrue(extreme.overflowCapped)
+        assertEquals(com.example.domain.InflationFutureValueEngine.MAX_SAFE_TOMAN, extreme.futureEquivalentToman)
+        assertTrue(extreme.futurePurchasingPowerToman >= 0L)
+
+        // 5. Validation rejections
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(0L, 5, 30.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(-500L, 5, 30.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 0, 30.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 51, 30.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 5, -1.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 5, 250.0).isValid)
+        assertTrue(!com.example.domain.InflationFutureValueEngine.estimate(10_000_000L, 5, Double.NaN).isValid)
+    }
 }
 
 

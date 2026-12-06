@@ -168,6 +168,7 @@ fun IntelligenceScreen(
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     onOpenCurrencyConverter: (() -> Unit)? = null,
     onOpenDebtPriorityConfig: (() -> Unit)? = null,
+    onOpenInflationCalculator: (() -> Unit)? = null,
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -1319,6 +1320,17 @@ fun IntelligenceScreen(
                 currencyUnit = unit,
                 privacyMasked = masked,
                 onOpenFullLoanCalculator = onOpenLoanCalculator
+            )
+        }
+
+        // =========================================================================
+        // 7B. INFLATION FUTURE VALUE & PURCHASING POWER ESTIMATOR (تخمین‌گر تورم)
+        // =========================================================================
+        item(key = "intel_inflation_estimator_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.InflationQuickEstimatorSection(
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onOpenFullInflationEstimator = onOpenInflationCalculator
             )
         }
 

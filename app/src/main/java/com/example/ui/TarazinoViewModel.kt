@@ -2146,6 +2146,17 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         _isLoanCalculatorOpen.value = false
     }
 
+    private val _isInflationCalculatorOpen = MutableStateFlow(false)
+    val isInflationCalculatorOpen: StateFlow<Boolean> = _isInflationCalculatorOpen.asStateFlow()
+
+    fun openInflationCalculatorScreen() {
+        _isInflationCalculatorOpen.value = true
+    }
+
+    fun closeInflationCalculatorScreen() {
+        _isInflationCalculatorOpen.value = false
+    }
+
     fun openBudgetTrackerScreen() {
         _isBudgetTrackerOpen.value = true
     }

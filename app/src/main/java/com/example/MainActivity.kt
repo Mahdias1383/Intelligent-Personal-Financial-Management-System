@@ -260,6 +260,7 @@ fun TarazinoAppRoot(
     }
     val voiceExpenseUiState by viewModel.voiceExpenseUiState.collectAsStateWithLifecycle()
     val localEncryptedBackupState by viewModel.localEncryptedBackupUiState.collectAsStateWithLifecycle()
+    val isInflationCalculatorOpen by viewModel.isInflationCalculatorOpen.collectAsStateWithLifecycle()
     var showGlobalVoiceExpenseDialog by remember { mutableStateOf(false) }
 
     val activeTourStep = if (uiState.isTourActive) {
@@ -920,6 +921,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenTransactionTagsStudio = {
                                         viewModel.openTransactionTagsScreen()
+                                    },
+                                    onOpenInflationCalculator = {
+                                        viewModel.openInflationCalculatorScreen()
                                     }
                                 )
 
@@ -1061,6 +1065,9 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenDebtPriorityConfig = {
                                         viewModel.openDebtPriorityConfigScreen()
+                                    },
+                                    onOpenInflationCalculator = {
+                                        viewModel.openInflationCalculatorScreen()
                                     }
                                 )
 
@@ -1291,6 +1298,20 @@ fun TarazinoAppRoot(
                         viewModel.openDebtStrategyCalculatorScreen()
                     },
                     onBack = { viewModel.closeLoanCalculatorScreen() }
+                )
+            }
+
+            // Inflation Future Value & Purchasing Power Estimator Full-Screen Overlay
+            com.example.ui.components.TarazinoSpringOverlayTransition(
+                visible = isInflationCalculatorOpen && !uiState.isVaultLocked,
+                channelKey = AnimationController.CHANNEL_OVERLAY_INFLATION_CALCULATOR
+            ) {
+                com.example.ui.screens.InflationFutureValueScreen(
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                    totalRemainingDebtToman = uiState.totalDebtRemainingToman,
+                    onBack = { viewModel.closeInflationCalculatorScreen() }
                 )
             }
 

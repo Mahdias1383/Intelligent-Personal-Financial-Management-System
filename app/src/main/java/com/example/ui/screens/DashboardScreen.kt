@@ -209,6 +209,7 @@ fun DashboardScreen(
     onOpenCurrencyConverter: () -> Unit = {},
     onOpenDebtPriorityConfig: () -> Unit = {},
     onOpenTransactionTagsStudio: () -> Unit = {},
+    onOpenInflationCalculator: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -1404,6 +1405,68 @@ fun DashboardScreen(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "محاسبه کل سود پرداختی، مبلغ قسط و جدول زمان‌بندی ماهانه شمسی بر اساس اصل، نرخ سود و مدت",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                ext.warning.copy(alpha = 0.60f),
+                                                ext.danger.copy(alpha = 0.42f)
+                                            )
+                                        )
+                                    ),
+                                    shadowElevation = if (ext.isDark) 0.dp else 4.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .tarazinoPressScale(scaleDown = 0.98f) { onOpenInflationCalculator() }
+                                        .testTag("dashboard_open_inflation_calculator_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        ext.warning.copy(alpha = if (ext.isDark) 0.16f else 0.09f),
+                                                        ext.danger.copy(alpha = if (ext.isDark) 0.12f else 0.06f)
+                                                    )
+                                                )
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        TarazinoIconBadge(
+                                            icon = Icons.AutoMirrored.Filled.TrendingUp,
+                                            accentColor = ext.warning,
+                                            size = 44.dp,
+                                            iconSize = 22.dp,
+                                            cornerRadius = 14.dp
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "تخمین‌گر تورم و ارزش آینده پول",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "محاسبه ارزش اسمی آینده، افت قدرت خرید و مقایسه سناریوها بر اساس نرخ تورم سالانه دلخواه",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,

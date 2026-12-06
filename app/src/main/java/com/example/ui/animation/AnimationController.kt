@@ -495,6 +495,7 @@ class AnimationController(
         const val CHANNEL_OVERLAY_CURRENCY_CONVERTER = "overlay_currency_converter"
         const val CHANNEL_OVERLAY_DEBT_PRIORITY = "overlay_debt_priority"
         const val CHANNEL_OVERLAY_TRANSACTION_TAGS = "overlay_transaction_tags"
+        const val CHANNEL_OVERLAY_INFLATION_CALCULATOR = "overlay_inflation_calculator"
         const val CHANNEL_OVERLAY_SECURITY_LOCK = "overlay_security_lock"
         const val CHANNEL_OVERLAY_ONBOARDING_TOUR = "overlay_onboarding_tour"
         const val CHANNEL_BANNER_CELEBRATION = "banner_celebration"
