@@ -127,7 +127,14 @@ fun MonthlyBudgetCategoriesScreen(
     onCreateStarterTemplates: (yearMonthJalali: String) -> Unit,
     savingsGoals: List<SavingsGoalEntity> = emptyList(),
     monthlyIncomeToman: Long = 0L,
+    monthlySavingsTargetToman: Long = 0L,
+    monthlySavingsSavedToman: Long = 0L,
     currentMonthDebtDueToman: Long = 0L,
+    obligations: List<com.example.data.ObligationEntity> = emptyList(),
+    installments: List<com.example.data.InstallmentEntity> = emptyList(),
+    counterparties: List<com.example.data.CounterpartyEntity> = emptyList(),
+    events: List<com.example.data.EventEntity> = emptyList(),
+    subRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
     onSaveSavingsGoal: (
         id: Long,
         title: String,
@@ -397,6 +404,46 @@ fun MonthlyBudgetCategoriesScreen(
                             month = activeMonth,
                             onCreateStarterCategories = {
                                 onCreateStarterTemplates(report.yearMonthJalali)
+                            }
+                        )
+                    }
+
+                    // 2.26. Proactive Budget Coach (Rolling 30-Day Spending Behavior -> Daily Limits for Savings Goal)
+                    item(
+                        key = "budget_proactive_daily_coach_card",
+                        contentType = "budget_proactive_daily_coach"
+                    ) {
+                        com.example.ui.components.ProactiveBudgetCoachCard(
+                            budgetCategories = categories,
+                            obligations = obligations,
+                            installments = installments,
+                            counterparties = counterparties,
+                            recurringBills = recurringBills,
+                            events = events,
+                            subRecords = subRecords,
+                            savingsGoals = savingsGoals,
+                            monthlyIncomeToman = monthlyIncomeToman,
+                            monthlySavingsTargetToman = monthlySavingsTargetToman,
+                            monthlySavingsSavedToman = monthlySavingsSavedToman,
+                            fallbackCurrentMonthDebtDueToman = currentMonthDebtDueToman,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            initiallyExpanded = true,
+                            onApplySuggestedCategoryLimits = { suggestions ->
+                                val byId = categories.associateBy { it.id }
+                                suggestions.forEach { sug ->
+                                    val existing = byId[sug.categoryId] ?: return@forEach
+                                    val updatedMonthlyLimit = sug.suggestedMonthlyLimitToman.coerceAtLeast(100_000L)
+                                    onSaveCategory(
+                                        existing.id,
+                                        existing.name,
+                                        existing.iconKeyEnum,
+                                        existing.yearMonthJalali,
+                                        updatedMonthlyLimit,
+                                        existing.actualSpentToman,
+                                        existing.notes
+                                    )
+                                }
                             }
                         )
                     }

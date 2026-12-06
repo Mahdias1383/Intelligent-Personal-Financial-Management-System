@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    com.example.notification.FinancialHealthCheckNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(applicationContext)
                     CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
                 }
@@ -227,6 +228,7 @@ fun TarazinoAppRoot(
             GoalThresholdNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            com.example.notification.FinancialHealthCheckNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(context)
         }
     }
@@ -1068,7 +1070,8 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenInflationCalculator = {
                                         viewModel.openInflationCalculatorScreen()
-                                    }
+                                    },
+                                    onShowToast = { msg -> viewModel.showToast(msg) }
                                 )
 
                                 TarazinoNavTab.REPORTS_SETTINGS -> ReportsAndSettingsScreen(
@@ -1444,7 +1447,14 @@ fun TarazinoAppRoot(
                     },
                     savingsGoals = uiState.savingsGoals,
                     monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                    monthlySavingsTargetToman = uiState.preferences.monthlySavingsTargetToman,
+                    monthlySavingsSavedToman = uiState.preferences.monthlySavingsSavedToman,
                     currentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: 0L,
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    counterparties = uiState.counterparties,
+                    events = uiState.events,
+                    subRecords = uiState.subRecords,
                     onSaveSavingsGoal = { id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate ->
                         viewModel.saveSavingsGoal(id, title, cat, target, saved, monthly, linkedCatId, notes, targetDate)
                     },

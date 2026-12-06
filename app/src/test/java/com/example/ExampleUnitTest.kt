@@ -3689,6 +3689,483 @@ class ExampleUnitTest {
         assertTrue(!emptyYear.hasAnyRecordedData)
         assertEquals(0, emptyYear.goalsMetMonthsCount)
     }
+
+    @Test
+    fun verifyFinancialHealthCheckAnomalyDetectionAndWorkConstraints() {
+        // Historical 3 months (1405/02, 1405/03, 1405/04): food ~ 10M, transport ~ 5M -> total 15M/mo
+        val historicalBudgets = listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 1L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/02", monthlyLimitToman = 10_000_000L, actualSpentToman = 9_800_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/02", monthlyLimitToman = 5_000_000L, actualSpentToman = 5_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 3L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/03", monthlyLimitToman = 10_000_000L, actualSpentToman = 10_200_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 4L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/03", monthlyLimitToman = 5_000_000L, actualSpentToman = 4_900_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 5L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/04", monthlyLimitToman = 10_000_000L, actualSpentToman = 10_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 6L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/04", monthlyLimitToman = 5_000_000L, actualSpentToman = 5_100_000L
+            )
+        )
+
+        // 1. Significant deviation in current month (1405/05): food jumps to 18M (+80%) & transport to 6M -> total 24M (+60%)
+        val spikedCurrent = historicalBudgets + listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 7L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 10_000_000L, actualSpentToman = 18_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 8L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 5_000_000L, actualSpentToman = 6_000_000L
+            )
+        )
+
+        val spikedReport = com.example.domain.FinancialHealthCheckEngine.analyze(
+            budgetCategories = spikedCurrent,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            monthlyIncomeToman = 40_000_000L,
+            sensitivity = com.example.domain.HealthCheckSensitivity.BALANCED,
+            todayJalali = "1405/05/30"
+        )
+        assertEquals(3, spikedReport.historicalMonthsAnalyzedCount)
+        assertEquals(15_000_000L, spikedReport.historicalMonthlyMeanToman)
+        assertTrue(spikedReport.shouldNotify)
+        assertTrue(spikedReport.overallDeviationPercent >= 55)
+        assertTrue(spikedReport.findings.any { it.domain == com.example.domain.SpendingDeviationDomain.OVERALL_MONTHLY_SPEND })
+        assertTrue(spikedReport.findings.any { it.domain == com.example.domain.SpendingDeviationDomain.CATEGORY_SPIKE })
+        assertTrue(spikedReport.actionableTipsFa.isNotEmpty())
+        assertTrue(spikedReport.healthScore < 70)
+
+        // 2. Stable current month within norm (15M total) -> HEALTHY_ON_NORM, no notification
+        val stableCurrent = historicalBudgets + listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 9L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 10_000_000L, actualSpentToman = 10_100_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 10L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 5_000_000L, actualSpentToman = 4_900_000L
+            )
+        )
+        val stableReport = com.example.domain.FinancialHealthCheckEngine.analyze(
+            budgetCategories = stableCurrent,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            monthlyIncomeToman = 40_000_000L,
+            sensitivity = com.example.domain.HealthCheckSensitivity.BALANCED,
+            todayJalali = "1405/05/30"
+        )
+        assertEquals(com.example.domain.FinancialHealthCheckStatus.HEALTHY_ON_NORM, stableReport.status)
+        assertTrue(!stableReport.shouldNotify)
+        assertTrue(stableReport.healthScore >= 90)
+
+        // 3. Sensitivity threshold test: +20% spike triggers STRICT (15%) but NOT RELAXED (40%)
+        val mildSpikeCurrent = historicalBudgets + listOf(
+            com.example.data.BudgetCategoryEntity(
+                id = 11L, name = "خوراک و سوپرمارکت", iconKey = "FOOD",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 10_000_000L, actualSpentToman = 12_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 12L, name = "حمل‌ونقل", iconKey = "TRANSPORT",
+                yearMonthJalali = "1405/05", monthlyLimitToman = 5_000_000L, actualSpentToman = 6_000_000L
+            )
+        )
+        val strictEval = com.example.domain.FinancialHealthCheckEngine.analyze(
+            budgetCategories = mildSpikeCurrent,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            monthlyIncomeToman = 40_000_000L,
+            sensitivity = com.example.domain.HealthCheckSensitivity.STRICT,
+            todayJalali = "1405/05/30"
+        )
+        val relaxedEval = com.example.domain.FinancialHealthCheckEngine.analyze(
+            budgetCategories = mildSpikeCurrent,
+            obligations = emptyList(),
+            installments = emptyList(),
+            counterparties = emptyList(),
+            recurringBills = emptyList(),
+            events = emptyList(),
+            monthlyIncomeToman = 40_000_000L,
+            sensitivity = com.example.domain.HealthCheckSensitivity.RELAXED,
+            todayJalali = "1405/05/30"
+        )
+        assertTrue(strictEval.shouldNotify)
+        assertTrue(!relaxedEval.shouldNotify)
+
+        // 4. WorkManager constraints compliance
+        val periodicReq = com.example.notification.FinancialHealthCheckNotificationManager.buildPeriodicWorkRequest(24L)
+        assertTrue(periodicReq.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(periodicReq.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, periodicReq.workSpec.backoffPolicy)
+
+        val immediateReq = com.example.notification.FinancialHealthCheckNotificationManager.buildImmediateWorkRequest(true)
+        assertTrue(immediateReq.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(immediateReq.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, immediateReq.workSpec.backoffPolicy)
+    }
+
+    @Test
+    fun verifyProactiveBudgetCoach30DayAnalysisAndDailyLimits() {
+        // Scenario: Day 15 of Mordad 1405 (31-day month -> 16 days remaining).
+        // Monthly income = 40M, savings target = 10M, fixed obligations (recurring) = 10M.
+        // Current month variable spend over 15 days = 12M (800k/day).
+        // Previous month (Tir, 31 days) variable spend = 24.8M (800k/day -> full 30-day rolling avg = 800k/day).
+        val categories = listOf(
+            // Previous month (1405/04)
+            com.example.data.BudgetCategoryEntity(
+                id = 1L, name = "خوراک و سوپرمارکت", iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/04", monthlyLimitToman = 14_000_000L, actualSpentToman = 15_500_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 2L, name = "تفریح و رستوران", iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/04", monthlyLimitToman = 6_000_000L, actualSpentToman = 6_200_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 3L, name = "حمل‌ونقل و سوخت", iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/04", monthlyLimitToman = 4_000_000L, actualSpentToman = 3_100_000L
+            ),
+            // Current month (1405/05)
+            com.example.data.BudgetCategoryEntity(
+                id = 4L, name = "خوراک و سوپرمارکت", iconKey = com.example.data.BudgetCategoryIconKey.FOOD.name,
+                yearMonthJalali = "1405/05", monthlyLimitToman = 14_000_000L, actualSpentToman = 7_500_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 5L, name = "تفریح و رستوران", iconKey = com.example.data.BudgetCategoryIconKey.ENTERTAINMENT.name,
+                yearMonthJalali = "1405/05", monthlyLimitToman = 6_000_000L, actualSpentToman = 3_000_000L
+            ),
+            com.example.data.BudgetCategoryEntity(
+                id = 6L, name = "حمل‌ونقل و سوخت", iconKey = com.example.data.BudgetCategoryIconKey.TRANSPORT.name,
+                yearMonthJalali = "1405/05", monthlyLimitToman = 4_000_000L, actualSpentToman = 1_500_000L
+            )
+        )
+        val recurring = listOf(
+            com.example.data.RecurringBillEntity(
+                id = 1L,
+                title = "اجاره خانه",
+                category = com.example.data.RecurringBillCategory.RENT_HOUSING.name,
+                amountToman = 10_000_000L,
+                billingCycle = com.example.data.RecurringBillingCycle.MONTHLY.name,
+                dueDayOfMonth = 1,
+                isActive = true
+            )
+        )
+
+        val balanced = com.example.domain.ProactiveBudgetCoachEngine.analyze(
+            budgetCategories = categories,
+            recurringBills = recurring,
+            monthlyIncomeToman = 40_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            monthlySavingsSavedToman = 3_000_000L,
+            mode = com.example.domain.BudgetCoachMode.BALANCED,
+            todayJalali = "1405/05/15"
+        )
+
+        // 1. Verify exact 30-day rolling math and safe daily spending limit:
+        // Remaining safe pool = 40M - 10M (savings) - 10M (fixed) - 12M (current var spent) = 8M
+        // Remaining days in Mordad (31 - 15) = 16 -> 8M / 16 = 500,000 Toman/day
+        assertEquals(30, balanced.activeAnalysisDaysCount)
+        assertEquals(16, balanced.daysRemainingInMonth)
+        assertEquals(8_000_000L, balanced.remainingSafeVariablePoolToman)
+        assertEquals(500_000L, balanced.recommendedDailyVariableLimitToman)
+        assertEquals(800_000L, balanced.last30DayDailyVariableAvgToman)
+        assertEquals(300_000L, balanced.dailyTrimNeededToman)
+        assertEquals(com.example.domain.BudgetCoachStatus.STRICT_PACE_REQUIRED, balanced.status)
+
+        // 2. Following Coach strictly hits the 10M savings goal whereas current 30-day pace misses it
+        assertEquals(10_000_000L, balanced.projectedMonthEndSavingsWithCoachToman)
+        assertTrue(balanced.projectedMonthEndSavingsAtCurrentPaceToman < 10_000_000L)
+        assertTrue(balanced.savingsGainFromCoachToman > 0L)
+        assertTrue(balanced.noSpendDaysToCloseGap > 0)
+        assertTrue(balanced.actionableTips.isNotEmpty())
+
+        // 3. Per-category daily limits sum must never exceed overall recommended daily cap
+        assertEquals(3, balanced.categoryDailyLimits.size)
+        val sumCategoryDaily = balanced.categoryDailyLimits.sumOf { it.recommendedDailyLimitToman }
+        assertTrue(sumCategoryDaily <= balanced.recommendedDailyVariableLimitToman)
+        assertEquals(balanced.recommendedDailyVariableLimitToman, sumCategoryDaily)
+
+        // 4. Mode strictness ordering: GENTLE daily limit >= BALANCED >= ACCELERATED
+        val gentle = com.example.domain.ProactiveBudgetCoachEngine.analyze(
+            budgetCategories = categories,
+            recurringBills = recurring,
+            monthlyIncomeToman = 40_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            monthlySavingsSavedToman = 3_000_000L,
+            mode = com.example.domain.BudgetCoachMode.GENTLE,
+            todayJalali = "1405/05/15"
+        )
+        val accelerated = com.example.domain.ProactiveBudgetCoachEngine.analyze(
+            budgetCategories = categories,
+            recurringBills = recurring,
+            monthlyIncomeToman = 40_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            monthlySavingsSavedToman = 3_000_000L,
+            mode = com.example.domain.BudgetCoachMode.ACCELERATED,
+            todayJalali = "1405/05/15"
+        )
+        assertTrue(gentle.recommendedDailyVariableLimitToman > balanced.recommendedDailyVariableLimitToman)
+        assertTrue(balanced.recommendedDailyVariableLimitToman > accelerated.recommendedDailyVariableLimitToman)
+
+        // 5. What-If Simulator accuracy
+        val simOnTarget = com.example.domain.ProactiveBudgetCoachEngine.evaluateWhatIfDailyLimit(
+            report = balanced,
+            chosenDailyLimitToman = 500_000L
+        )
+        assertTrue(simOnTarget.hitsSavingsGoal)
+        assertEquals(10_000_000L, simOnTarget.projectedMonthEndSavingsToman)
+
+        val simOverspend = com.example.domain.ProactiveBudgetCoachEngine.evaluateWhatIfDailyLimit(
+            report = balanced,
+            chosenDailyLimitToman = 900_000L
+        )
+        assertTrue(!simOverspend.hitsSavingsGoal)
+        assertTrue(simOverspend.deltaVsSavingsGoalToman < 0L)
+
+        // 6. Edge case: Savings goal already achieved
+        val achieved = com.example.domain.ProactiveBudgetCoachEngine.analyze(
+            budgetCategories = categories,
+            recurringBills = recurring,
+            monthlyIncomeToman = 40_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            monthlySavingsSavedToman = 10_500_000L,
+            todayJalali = "1405/05/15"
+        )
+        assertEquals(com.example.domain.BudgetCoachStatus.GOAL_ALREADY_ACHIEVED, achieved.status)
+        assertEquals(0L, achieved.remainingSavingsNeededToman)
+
+        // 7. Edge case: Over-budget / zero remaining pool triggers RECOVERY_PLAN_ACTIVE with 0 daily cap
+        val recovery = com.example.domain.ProactiveBudgetCoachEngine.analyze(
+            budgetCategories = categories,
+            recurringBills = recurring,
+            monthlyIncomeToman = 25_000_000L,
+            monthlySavingsTargetToman = 10_000_000L,
+            monthlySavingsSavedToman = 0L,
+            todayJalali = "1405/05/15"
+        )
+        assertEquals(com.example.domain.BudgetCoachStatus.RECOVERY_PLAN_ACTIVE, recovery.status)
+        assertEquals(0L, recovery.remainingSafeVariablePoolToman)
+        assertEquals(0L, recovery.recommendedDailyVariableLimitToman)
+    }
+
+    @Test
+    fun verifySingleDebtExtraPaymentTimeAndInterestSavings() {
+        // 1. Standard amortizing debt: 100M balance, 24% APR (2%/mo -> 2M first month interest),
+        //    minimum payment 3M/mo, extra fixed monthly payment +2M/mo (total 5M/mo).
+        val standard = com.example.domain.SingleDebtExtraPaymentEngine.calculate(
+            com.example.domain.SingleDebtExtraPaymentInput(
+                debtName = "وام بانکی ۲۴٪",
+                principalBalanceToman = 100_000_000L,
+                annualInterestRatePercent = 24.0,
+                minimumMonthlyPaymentToman = 3_000_000L,
+                extraMonthlyPaymentToman = 2_000_000L,
+                startDateJalali = "1405/05/01"
+            )
+        )
+        assertTrue(!standard.baseline.isNegativeAmortization)
+        assertTrue(!standard.accelerated.isNegativeAmortization)
+        // Strictly faster payoff and strictly lower interest
+        assertTrue(standard.accelerated.monthsToPayoff < standard.baseline.monthsToPayoff)
+        assertTrue(standard.monthsSaved > 20)
+        assertEquals(standard.baseline.monthsToPayoff - standard.accelerated.monthsToPayoff, standard.monthsSaved)
+        assertTrue(standard.interestSavedToman > 20_000_000L)
+        assertEquals(standard.baseline.totalInterestPaidToman - standard.accelerated.totalInterestPaidToman, standard.interestSavedToman)
+        assertTrue(standard.interestReductionPercent in 40..90)
+
+        // Schedule accounting invariants: final balance == 0, sum(principal) == original balance, sum(interest) == totalInterest
+        assertEquals(0L, standard.accelerated.schedule.last().endingBalanceToman)
+        assertEquals(100_000_000L, standard.accelerated.schedule.sumOf { it.principalPaidToman })
+        assertEquals(standard.accelerated.totalInterestPaidToman, standard.accelerated.schedule.sumOf { it.interestPaidToman })
+        assertEquals(0L, standard.baseline.schedule.last().endingBalanceToman)
+        assertEquals(100_000_000L, standard.baseline.schedule.sumOf { it.principalPaidToman })
+
+        // Sensitivity ladder monotonicity: larger extra payments yield >= months saved and >= interest saved
+        assertTrue(standard.extraPaymentSensitivityLadder.size >= 4)
+        for (i in 1 until standard.extraPaymentSensitivityLadder.size) {
+            val prev = standard.extraPaymentSensitivityLadder[i - 1]
+            val curr = standard.extraPaymentSensitivityLadder[i]
+            assertTrue(curr.extraMonthlyPaymentToman > prev.extraMonthlyPaymentToman)
+            assertTrue(curr.monthsSaved >= prev.monthsSaved)
+            assertTrue(curr.interestSavedToman >= prev.interestSavedToman)
+        }
+
+        // 2. Zero-interest (0% APR) loan: 24M balance, 2M min (12 months) + 2M extra = 4M/mo (6 months -> 6 months saved, 0 interest saved)
+        val zeroApr = com.example.domain.SingleDebtExtraPaymentEngine.calculate(
+            com.example.domain.SingleDebtExtraPaymentInput(
+                debtName = "قرض‌الحسنه",
+                principalBalanceToman = 24_000_000L,
+                annualInterestRatePercent = 0.0,
+                minimumMonthlyPaymentToman = 2_000_000L,
+                extraMonthlyPaymentToman = 2_000_000L,
+                startDateJalali = "1405/05/01"
+            )
+        )
+        assertEquals(12, zeroApr.baseline.monthsToPayoff)
+        assertEquals(6, zeroApr.accelerated.monthsToPayoff)
+        assertEquals(6, zeroApr.monthsSaved)
+        assertEquals(0L, zeroApr.interestSavedToman)
+        assertEquals(24_000_000L, zeroApr.accelerated.totalAmountPaidToman)
+
+        // 3. Negative amortization debt trap rescue: 100M @ 24% APR (2M/mo interest),
+        //    min payment = 1.5M (trap!), extra = 2.5M (total 4M/mo -> rescues debt!)
+        val trapRescue = com.example.domain.SingleDebtExtraPaymentEngine.calculate(
+            com.example.domain.SingleDebtExtraPaymentInput(
+                debtName = "کارت اعتباری",
+                principalBalanceToman = 100_000_000L,
+                annualInterestRatePercent = 24.0,
+                minimumMonthlyPaymentToman = 1_500_000L,
+                extraMonthlyPaymentToman = 2_500_000L,
+                startDateJalali = "1405/05/01"
+            )
+        )
+        assertTrue(trapRescue.baseline.isNegativeAmortization)
+        assertTrue(!trapRescue.accelerated.isNegativeAmortization)
+        assertTrue(trapRescue.breaksNegativeAmortizationTrap)
+        assertEquals(2_000_001L, trapRescue.minimumBreakEvenPaymentToman)
+        assertTrue(trapRescue.accelerated.monthsToPayoff in 30..45)
+
+        // 4. Huge extra payment pays off entire debt in 1 month without negative balance or overcharge
+        val singleMonthPayoff = com.example.domain.SingleDebtExtraPaymentEngine.calculate(
+            com.example.domain.SingleDebtExtraPaymentInput(
+                debtName = "بدهی کوتاه‌مدت",
+                principalBalanceToman = 10_000_000L,
+                annualInterestRatePercent = 12.0,
+                minimumMonthlyPaymentToman = 1_000_000L,
+                extraMonthlyPaymentToman = 50_000_000L,
+                startDateJalali = "1405/05/01"
+            )
+        )
+        assertEquals(1, singleMonthPayoff.accelerated.monthsToPayoff)
+        assertEquals(100_000L, singleMonthPayoff.accelerated.totalInterestPaidToman)
+        assertEquals(10_100_000L, singleMonthPayoff.accelerated.totalAmountPaidToman)
+        assertEquals(0L, singleMonthPayoff.accelerated.schedule.single().endingBalanceToman)
+
+        // 5. Validation checks
+        assertTrue(!com.example.domain.SingleDebtExtraPaymentEngine.validateInput(0L, 18.0, 1_000_000L, 500_000L).isValid)
+        assertTrue(!com.example.domain.SingleDebtExtraPaymentEngine.validateInput(10_000_000L, -5.0, 1_000_000L, 500_000L).isValid)
+        assertTrue(!com.example.domain.SingleDebtExtraPaymentEngine.validateInput(10_000_000L, 18.0, 0L, 500_000L).isValid)
+        assertTrue(!com.example.domain.SingleDebtExtraPaymentEngine.validateInput(10_000_000L, 18.0, 1_000_000L, -100L).isValid)
+        assertTrue(com.example.domain.SingleDebtExtraPaymentEngine.validateInput(10_000_000L, 18.0, 1_000_000L, 500_000L).isValid)
+    }
+
+    @Test
+    fun verifyDailyFinancialNewsFeedGoogleSearchParserAndCache() {
+        val ctx = com.example.domain.DailyFinancialNewsUserContext(
+            hasActiveDebts = true,
+            hasSavingsGoal = true,
+            hasMonthlyBudget = true,
+            currencyLabelFa = "تومان"
+        )
+        val prompt = com.example.domain.DailyFinancialNewsFeedEngine.buildGoogleSearchPrompt(
+            topic = com.example.domain.DailyFinancialNewsTopic.INFLATION_MARKET,
+            todayJalali = "1405/09/15",
+            userContext = ctx
+        )
+        assertTrue(prompt.contains("Google Search"))
+        assertTrue(prompt.contains("1405/09/15"))
+        assertTrue(prompt.contains("debt and installment management"))
+
+        // 1. JSON parsing with optional markdown fences + Google Search grounding source matching
+        val groundedJson = """
+            ```json
+            {
+              "items": [
+                {
+                  "titleFa": "روند تازه تورم ماهانه و اثر آن بر سبد خانوار",
+                  "summaryFa": "گزارش‌های اقتصادی امروز نشان می‌دهد هزینه‌های خوراکی در ماه جاری رشد ملایمی داشته‌اند.",
+                  "personalFinanceTakeawayFa": "سقف دسته خوراک بودجه این ماه را ۵ درصد با احتیاط بیشتر مدیریت کنید.",
+                  "categoryTagFa": "تورم و اقتصاد",
+                  "itemType": "NEWS",
+                  "sourceName": "reuters.com"
+                },
+                {
+                  "titleFa": "قانون ۲۴ ساعت صبر قبل از خریدهای غیراضطراری",
+                  "summaryFa": "به تعویق انداختن خریدهای هیجانی به مدت یک شبانه‌روز می‌تواند مخارج متغیر را تا ۱۵ درصد کاهش دهد.",
+                  "personalFinanceTakeawayFa": "مبلغ صرفه‌جویی‌شده را مستقیم به هدف پس‌انداز ماهانه منتقل کنید.",
+                  "categoryTagFa": "نکته پس‌انداز",
+                  "itemType": "TIP",
+                  "sourceName": "investopedia.com"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val rawSources = listOf(
+            com.example.domain.GroundedSearchSource(
+                title = "Reuters Economy Update",
+                domain = "reuters.com",
+                url = "https://www.reuters.com/markets/economy-daily"
+            ),
+            com.example.domain.GroundedSearchSource(
+                title = "Investopedia Budgeting",
+                domain = "investopedia.com",
+                url = "https://www.investopedia.com/personal-finance/budgeting-tips"
+            ),
+            // Malicious javascript: URL MUST be stripped by sanitizeHttpUrl
+            com.example.domain.GroundedSearchSource(
+                title = "Unsafe",
+                domain = "evil.example",
+                url = "javascript:alert(1)"
+            )
+        )
+
+        val feed = com.example.domain.DailyFinancialNewsFeedEngine.parseGroundedResponse(
+            rawText = groundedJson,
+            topic = com.example.domain.DailyFinancialNewsTopic.INFLATION_MARKET,
+            todayJalali = "1405/09/15",
+            fetchedTimeDisplay = "09:30",
+            groundingSources = rawSources,
+            searchQueries = listOf("latest inflation personal finance news today"),
+            modelUsed = "gemini-4-hydrogen"
+        )
+
+        assertEquals(2, feed.items.size)
+        assertEquals(2, feed.sources.size) // javascript: source filtered out!
+        assertEquals(com.example.domain.FinancialNewsItemType.NEWS, feed.items[0].itemType)
+        assertEquals("https://www.reuters.com/markets/economy-daily", feed.items[0].sourceUrl)
+        assertEquals(com.example.domain.FinancialNewsItemType.TIP, feed.items[1].itemType)
+        assertEquals("https://www.investopedia.com/personal-finance/budgeting-tips", feed.items[1].sourceUrl)
+        assertEquals(1, feed.searchQueries.size)
+
+        // 2. Same-day JSON cache round-trip serialization/deserialization
+        val cachedJson = com.example.domain.DailyFinancialNewsFeedEngine.serializeFeedToCacheJson(feed)
+        val restored = com.example.domain.DailyFinancialNewsFeedEngine.deserializeFeedFromCacheJson(cachedJson)
+        assertTrue(restored != null)
+        assertEquals(feed.topic, restored!!.topic)
+        assertEquals(feed.fetchedDateJalali, restored.fetchedDateJalali)
+        assertEquals(feed.items.size, restored.items.size)
+        assertEquals(feed.items[0].titleFa, restored.items[0].titleFa)
+        assertEquals(feed.sources.size, restored.sources.size)
+        assertTrue(restored.fromDailyCache)
+
+        // 3. URL sanitization edge cases
+        assertEquals("https://example.com/news", com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("https://example.com/news"))
+        assertEquals(null, com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("javascript:void(0)"))
+        assertEquals(null, com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("file:///etc/passwd"))
+        assertEquals(null, com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("not a url"))
+    }
 }
 
 

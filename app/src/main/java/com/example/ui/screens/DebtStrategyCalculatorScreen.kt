@@ -382,6 +382,17 @@ fun DebtStrategyCalculatorScreen(
                     }
 
                     // 4. Multi-Debt List Header + Sort by Interest Rate / Balance Chips
+                    item(
+                        key = "debt_strategy_single_debt_extra_payment_tool",
+                        contentType = "single_debt_extra_payment_tool"
+                    ) {
+                        com.example.ui.components.SingleDebtExtraPaymentToolCard(
+                            preloadedDebts = debts,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked
+                        )
+                    }
+
                     item(key = "debt_strategy_sort_header") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(

@@ -169,6 +169,7 @@ fun IntelligenceScreen(
     onOpenCurrencyConverter: (() -> Unit)? = null,
     onOpenDebtPriorityConfig: (() -> Unit)? = null,
     onOpenInflationCalculator: (() -> Unit)? = null,
+    onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val unit = uiState.preferences.currencyUnit
@@ -203,6 +204,18 @@ fun IntelligenceScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // =========================================================================
+        // 0. PERIODIC FINANCIAL HEALTH CHECK & SPENDING DEVIATION ADVISOR
+        // =========================================================================
+        item(key = "intel_financial_health_check_card", contentType = "intel_hero_card") {
+            com.example.ui.components.FinancialHealthCheckCard(
+                uiState = uiState,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onShowToast = onShowToast
+            )
+        }
+
         // =========================================================================
         // 1. MONTHLY BUDGET PLANNER & SAFE NEW INSTALLMENT CAPACITY
         // =========================================================================
@@ -1232,6 +1245,19 @@ fun IntelligenceScreen(
                     }
                 }
             }
+        }
+
+        // =========================================================================
+        // 4.4. SINGLE-DEBT EXTRA MONTHLY PAYMENT TIME & INTEREST SAVINGS TOOL
+        // =========================================================================
+        item(key = "intel_single_debt_extra_payment_tool_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.SingleDebtExtraPaymentToolCard(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
         }
 
         // =========================================================================

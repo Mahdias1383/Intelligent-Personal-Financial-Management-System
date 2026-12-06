@@ -700,6 +700,29 @@ fun DashboardScreen(
         }
 
         // =========================================================================
+        // 0.85. DAILY FINANCIAL NEWS & TIPS FEED (POWERED BY GOOGLE SEARCH GROUNDING)
+        // =========================================================================
+        item(key = "dashboard_daily_financial_news_feed") {
+            val newsUserContext = remember(
+                uiState.totalDebtRemainingToman,
+                uiState.preferences.monthlySavingsTargetToman,
+                uiState.savingsGoals.size,
+                uiState.budgetCategories.size,
+                unit
+            ) {
+                com.example.domain.DailyFinancialNewsUserContext(
+                    hasActiveDebts = uiState.totalDebtRemainingToman > 0L,
+                    hasSavingsGoal = uiState.preferences.monthlySavingsTargetToman > 0L || uiState.savingsGoals.isNotEmpty(),
+                    hasMonthlyBudget = uiState.budgetCategories.isNotEmpty(),
+                    currencyLabelFa = unit.labelFa
+                )
+            }
+            com.example.ui.components.DailyFinancialNewsFeedCard(
+                userContext = newsUserContext
+            )
+        }
+
+        // =========================================================================
         // DYNAMIC REORDERABLE DASHBOARD MODULES (USER-PRIORITIZED ORDER)
         // =========================================================================
         itemsIndexed(
@@ -2225,6 +2248,27 @@ fun DashboardScreen(
                                         }
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                com.example.ui.components.ProactiveBudgetCoachCard(
+                                    budgetCategories = uiState.budgetCategories,
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties,
+                                    recurringBills = uiState.recurringBills,
+                                    events = uiState.events,
+                                    subRecords = uiState.subRecords,
+                                    savingsGoals = uiState.savingsGoals,
+                                    monthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                                    monthlySavingsTargetToman = uiState.preferences.monthlySavingsTargetToman,
+                                    monthlySavingsSavedToman = uiState.preferences.monthlySavingsSavedToman,
+                                    fallbackCurrentMonthDebtDueToman = uiState.dtiHealthReport?.currentMonthDebtDueToman ?: 0L,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    initiallyExpanded = false,
+                                    onOpenBudgetTracker = onOpenBudgetTracker
+                                )
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
