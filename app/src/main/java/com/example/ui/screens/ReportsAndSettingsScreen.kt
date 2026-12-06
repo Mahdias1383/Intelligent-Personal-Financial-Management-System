@@ -166,6 +166,13 @@ fun ReportsAndSettingsScreen(
     onShareMonthlyFinancialPdf: (MonthlyFinancialPdfReportPayload) -> Unit = {},
     onOpenMonthlyFinancialPdfLocally: (MonthlyFinancialPdfReportPayload) -> Unit = {},
     onOpenTransactionTagsStudio: () -> Unit = {},
+    localEncryptedBackupState: com.example.core.LocalEncryptedBackupUiState = com.example.core.LocalEncryptedBackupUiState(),
+    onRefreshLocalEncryptedBackups: () -> Unit = {},
+    onSelectLocalBackupFolderUri: (String?, String?) -> Unit = { _, _ -> },
+    onExportEncryptedLocalBackup: (String) -> Unit = {},
+    onImportEncryptedLocalBackupEntry: (com.example.core.LocalBackupFileEntry, String) -> Unit = { _, _ -> },
+    onImportEncryptedLocalBackupUri: (String, String, String) -> Unit = { _, _, _ -> },
+    onDeleteLocalEncryptedBackup: (com.example.core.LocalBackupFileEntry) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -2759,6 +2766,19 @@ fun ReportsAndSettingsScreen(
         // SECTION 2: OFFLINE DATA MANAGEMENT, RESET & JSON BACKUP
         // =========================================================================
         if (activeSectionIndex == 2) {
+            item(key = "data_encrypted_local_backup_vault_card", contentType = "data_card") {
+                com.example.ui.components.EncryptedLocalBackupVaultCard(
+                    uiState = uiState,
+                    backupState = localEncryptedBackupState,
+                    onRefreshBackups = onRefreshLocalEncryptedBackups,
+                    onSelectBackupFolderUri = onSelectLocalBackupFolderUri,
+                    onExportEncryptedBackup = onExportEncryptedLocalBackup,
+                    onImportFromLocalEntry = onImportEncryptedLocalBackupEntry,
+                    onImportFromDocumentUri = onImportEncryptedLocalBackupUri,
+                    onDeleteBackupEntry = onDeleteLocalEncryptedBackup
+                )
+            }
+
             item(key = "data_historical_csv_audit_card", contentType = "data_card") {
                 com.example.ui.components.HistoricalTransactionCsvAuditCard(
                     uiState = uiState,

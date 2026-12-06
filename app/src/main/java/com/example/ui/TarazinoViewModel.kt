@@ -165,7 +165,11 @@ data class TarazinoUiState(
 class TarazinoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = TarazinoDatabase.getInstance(application)
-    private val repository = TarazinoRepository(application, database.tarazinoDao())
+    private val repository = TarazinoRepository(
+        context = application,
+        dao = database.tarazinoDao(),
+        database = database
+    )
 
     private val _activeTab = MutableStateFlow(TarazinoNavTab.DASHBOARD)
     private val _treeDrill = MutableStateFlow(TreeDrillState())
@@ -1916,6 +1920,212 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             } else {
                 showToast("خطا در ساختار فایل JSON واردشده.")
             }
+        }
+    }
+
+    // =========================================================================
+    // ENCRYPTED LOCAL FOLDER BACKUP & RESTORE (AES-256-GCM + SAF / PRIVATE VAULT)
+    // =========================================================================
+
+    private val _localEncryptedBackupUiState = MutableStateFlow(
+        com.example.core.LocalEncryptedBackupUiState(
+            selectedFolderTreeUri = repository.getSavedLocalBackupFolderTreeUri(),
+            selectedFolderDisplayName = repository.getSavedLocalBackupFolderDisplayName(),
+            isUsingCustomFolder = repository.getSavedLocalBackupFolderTreeUri() != null,
+            lastBackupJalali = repository.getLastEncryptedBackupJalali(),
+            lastBackupFileName = repository.getLastEncryptedBackupFileName()
+        )
+    )
+    val localEncryptedBackupUiState: StateFlow<com.example.core.LocalEncryptedBackupUiState> =
+        _localEncryptedBackupUiState.asStateFlow()
+
+    fun refreshLocalEncryptedBackups() {
+        viewModelScope.launch {
+            val treeUri = repository.getSavedLocalBackupFolderTreeUri()
+            val folderName = repository.getSavedLocalBackupFolderDisplayName()
+            val files = repository.listLocalEncryptedBackups()
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                selectedFolderTreeUri = treeUri,
+                selectedFolderDisplayName = folderName,
+                isUsingCustomFolder = treeUri != null,
+                savedBackupFiles = files,
+                lastBackupJalali = repository.getLastEncryptedBackupJalali(),
+                lastBackupFileName = repository.getLastEncryptedBackupFileName()
+            )
+        }
+    }
+
+    fun selectLocalBackupFolderTreeUri(treeUriString: String?, customDisplayName: String? = null) {
+        viewModelScope.launch {
+            repository.saveLocalBackupFolderTreeUri(treeUriString, customDisplayName)
+            val files = repository.listLocalEncryptedBackups()
+            val resolvedName = repository.getSavedLocalBackupFolderDisplayName()
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                selectedFolderTreeUri = repository.getSavedLocalBackupFolderTreeUri(),
+                selectedFolderDisplayName = resolvedName,
+                isUsingCustomFolder = repository.getSavedLocalBackupFolderTreeUri() != null,
+                savedBackupFiles = files,
+                lastSuccessMessageFa = "پوشه محلی پشتیبان‌گیری تنظیم شد: $resolvedName",
+                lastErrorMessageFa = null
+            )
+            showToast("پوشه ذخیره پشتیبان رمزنگاری‌شده بروزرسانی شد.")
+        }
+    }
+
+    fun exportEncryptedBackupToLocalFolder(passphrase: String) {
+        viewModelScope.launch {
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                isBusy = true,
+                busyActionLabelFa = "در حال رمزنگاری AES-256 و ذخیره در پوشه محلی...",
+                lastErrorMessageFa = null,
+                lastSuccessMessageFa = null
+            )
+            try {
+                val (entry, counts) = repository.exportEncryptedBackupToLocalFolder(passphrase)
+                val files = repository.listLocalEncryptedBackups()
+                val totalFa = PersianCurrencyEngine.toPersianDigits(counts.totalRecords.toString())
+                val successMsg = "فایل رمزنگاری‌شده «${entry.fileName}» با $totalFa رکورد از تمام ۸ جدول پایگاه داده ذخیره شد."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    savedBackupFiles = files,
+                    lastBackupJalali = repository.getLastEncryptedBackupJalali(),
+                    lastBackupFileName = entry.fileName,
+                    lastCounts = counts,
+                    lastSuccessMessageFa = successMsg,
+                    lastErrorMessageFa = null
+                )
+                showToast("پشتیبان رمزنگاری‌شده با موفقیت در پوشه محلی ذخیره شد.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.example.core.EncryptedBackupException) {
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = e.messageFa,
+                    lastSuccessMessageFa = null
+                )
+                showToast(e.messageFa)
+            } catch (e: Exception) {
+                Log.e("TarazinoViewModel", "Encrypted local backup export failed", e)
+                val msg = "خطا در ذخیره فایل پشتیبان رمزنگاری‌شده در پوشه محلی."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = msg,
+                    lastSuccessMessageFa = null
+                )
+                showToast(msg)
+            }
+        }
+    }
+
+    fun importEncryptedBackupFromLocalEntry(
+        entry: com.example.core.LocalBackupFileEntry,
+        passphrase: String
+    ) {
+        viewModelScope.launch {
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                isBusy = true,
+                busyActionLabelFa = "در حال رمزگشایی و بازیابی اتمی پایگاه داده...",
+                lastErrorMessageFa = null,
+                lastSuccessMessageFa = null
+            )
+            try {
+                val counts = repository.importEncryptedBackupFromLocalEntry(entry, passphrase)
+                _treeDrill.value = TreeDrillState()
+                val totalFa = PersianCurrencyEngine.toPersianDigits(counts.totalRecords.toString())
+                val successMsg = "بازیابی کامل از «${entry.fileName}» انجام شد ($totalFa رکورد در ۸ جدول پایگاه داده)."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastCounts = counts,
+                    lastSuccessMessageFa = successMsg,
+                    lastErrorMessageFa = null
+                )
+                showToast("پایگاه داده آفلاین با موفقیت از فایل رمزنگاری‌شده بازیابی شد.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.example.core.EncryptedBackupException) {
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = e.messageFa,
+                    lastSuccessMessageFa = null
+                )
+                showToast(e.messageFa)
+            } catch (e: Exception) {
+                Log.e("TarazinoViewModel", "Encrypted local backup import failed", e)
+                val msg = "خطا در رمزگشایی یا بازیابی فایل پشتیبان."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = msg,
+                    lastSuccessMessageFa = null
+                )
+                showToast(msg)
+            }
+        }
+    }
+
+    fun importEncryptedBackupFromDocumentUri(
+        documentUriString: String,
+        displayName: String,
+        passphrase: String
+    ) {
+        viewModelScope.launch {
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                isBusy = true,
+                busyActionLabelFa = "در حال بررسی اصالت و بازیابی فایل انتخاب‌شده...",
+                lastErrorMessageFa = null,
+                lastSuccessMessageFa = null
+            )
+            try {
+                val counts = repository.importEncryptedBackupFromDocumentUri(documentUriString, passphrase)
+                _treeDrill.value = TreeDrillState()
+                val totalFa = PersianCurrencyEngine.toPersianDigits(counts.totalRecords.toString())
+                val successMsg = "فایل «$displayName» با موفقیت رمزگشایی و بازیابی شد ($totalFa رکورد)."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastCounts = counts,
+                    lastSuccessMessageFa = successMsg,
+                    lastErrorMessageFa = null
+                )
+                showToast("پایگاه داده با موفقیت از فایل انتخاب‌شده بازیابی شد.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.example.core.EncryptedBackupException) {
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = e.messageFa,
+                    lastSuccessMessageFa = null
+                )
+                showToast(e.messageFa)
+            } catch (e: Exception) {
+                Log.e("TarazinoViewModel", "Encrypted document URI import failed", e)
+                val msg = "خطا در خواندن یا رمزگشایی فایل انتخاب‌شده."
+                _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                    isBusy = false,
+                    busyActionLabelFa = "",
+                    lastErrorMessageFa = msg,
+                    lastSuccessMessageFa = null
+                )
+                showToast(msg)
+            }
+        }
+    }
+
+    fun deleteLocalEncryptedBackup(entry: com.example.core.LocalBackupFileEntry) {
+        viewModelScope.launch {
+            val deleted = repository.deleteLocalEncryptedBackup(entry)
+            val files = repository.listLocalEncryptedBackups()
+            _localEncryptedBackupUiState.value = _localEncryptedBackupUiState.value.copy(
+                savedBackupFiles = files,
+                lastSuccessMessageFa = if (deleted) "فایل پشتیبان «${entry.fileName}» حذف شد." else null,
+                lastErrorMessageFa = if (!deleted) "حذف فایل پشتیبان ناموفق بود." else null
+            )
         }
     }
 

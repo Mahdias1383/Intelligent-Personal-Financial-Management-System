@@ -19,11 +19,21 @@ import com.example.domain.TransactionCustomTagState
 import com.example.domain.TransactionLabelTag
 import com.example.widget.TarazinoQuickAddExpenseButtonWidgetProvider
 import com.example.widget.TarazinoQuickLogWidgetProvider
+import android.net.Uri
+import androidx.room.withTransaction
+import com.example.core.BackupRestoreRecordCounts
+import com.example.core.EncryptedBackupErrorReason
+import com.example.core.EncryptedBackupException
+import com.example.core.EncryptedLocalBackupCrypto
+import com.example.core.LocalBackupFileEntry
+import com.example.core.LocalEncryptedBackupStorageManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -78,11 +88,13 @@ data class UserPreferencesState(
 class TarazinoRepository(
     context: Context,
     private val dao: TarazinoDao,
-    private val isSampleDataEnabled: Boolean = BuildConfig.ENABLE_SAMPLE_DATA && BuildConfig.DEBUG
+    private val isSampleDataEnabled: Boolean = BuildConfig.ENABLE_SAMPLE_DATA && BuildConfig.DEBUG,
+    private val database: TarazinoDatabase? = null
 ) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("tarazino_prefs_v1", Context.MODE_PRIVATE)
     private val secretVault = com.example.core.LocalSecretVault(appContext)
+    private val encryptedBackupStorage = LocalEncryptedBackupStorageManager(appContext)
     @Volatile
     private var cachedRecurringRawAndItems: Pair<String?, List<com.example.domain.RecurringCashflowItem>>? = null
 
@@ -1252,18 +1264,36 @@ class TarazinoRepository(
     }
 
     /**
-     * Serializes the entire offline database + preferences into a structured JSON backup string.
+     * Serializes the entire offline Room database (all 8 tables) + non-secret financial preferences
+     * into a structured JSON v2.0.0 backup string. Security credentials/PIN hashes are never exported.
      */
     suspend fun exportFullBackupJson(): String {
+        val (json, _) = exportFullBackupJsonWithCounts()
+        return json
+    }
+
+    suspend fun exportFullBackupJsonWithCounts(): Pair<String, BackupRestoreRecordCounts> {
         val counterparties = dao.getAllCounterpartiesOnce()
         val obligations = dao.getAllObligationsOnce()
         val installments = dao.getAllInstallmentsOnce()
         val subRecords = dao.getAllSubRecordsOnce()
+        val events = dao.getAllEventsOnce()
+        val budgetCategories = dao.getAllBudgetCategoriesOnce()
+        val savingsGoals = dao.getAllSavingsGoalsOnce()
+        val recurringBills = dao.getAllRecurringBillsOnce()
+        val currentPrefs = _preferencesState.value
+
         val root = JSONObject()
         root.put("app", "Tarazino")
-        root.put("version", "1.0.0")
+        root.put("version", "2.0.0")
+        root.put("schemaVersion", 5)
         root.put("exportedAtJalali", JalaliCalendarEngine.todayJalali())
-        root.put("monthlyIncomeToman", _preferencesState.value.monthlyIncomeToman)
+        root.put("monthlyIncomeToman", currentPrefs.monthlyIncomeToman)
+        root.put("livingExpensePercent", currentPrefs.livingExpensePercent)
+        root.put("monthlySavingsGoalTitle", currentPrefs.monthlySavingsGoalTitle)
+        root.put("monthlySavingsTargetToman", currentPrefs.monthlySavingsTargetToman)
+        root.put("monthlySavingsSavedToman", currentPrefs.monthlySavingsSavedToman)
+        root.put("currencyUnit", currentPrefs.currencyUnit.name)
 
         val cpArr = JSONArray()
         counterparties.forEach { cp ->
@@ -1347,108 +1377,465 @@ class TarazinoRepository(
             )
         }
         root.put("subRecords", subArr)
-        return root.toString(2)
+
+        val eventsArr = JSONArray()
+        events.forEach { ev ->
+            eventsArr.put(
+                JSONObject().apply {
+                    put("id", ev.id)
+                    put("title", ev.title)
+                    put("eventType", ev.eventType)
+                    put("dateJalali", ev.dateJalali)
+                    put("amountToman", ev.amountToman)
+                    put("isCompleted", ev.isCompleted)
+                    if (ev.obligationId != null) put("obligationId", ev.obligationId) else put("obligationId", JSONObject.NULL)
+                    if (ev.installmentId != null) put("installmentId", ev.installmentId) else put("installmentId", JSONObject.NULL)
+                    put("counterpartyName", ev.counterpartyName)
+                    put("notes", ev.notes)
+                    put("createdAtJalali", ev.createdAtJalali)
+                }
+            )
+        }
+        root.put("events", eventsArr)
+
+        val budgetArr = JSONArray()
+        budgetCategories.forEach { bc ->
+            budgetArr.put(
+                JSONObject().apply {
+                    put("id", bc.id)
+                    put("name", bc.name)
+                    put("iconKey", bc.iconKey)
+                    put("colorHex", bc.colorHex)
+                    put("yearMonthJalali", bc.yearMonthJalali)
+                    put("monthlyLimitToman", bc.monthlyLimitToman)
+                    put("actualSpentToman", bc.actualSpentToman)
+                    put("notes", bc.notes)
+                    put("createdAtJalali", bc.createdAtJalali)
+                }
+            )
+        }
+        root.put("budgetCategories", budgetArr)
+
+        val goalsArr = JSONArray()
+        savingsGoals.forEach { sg ->
+            goalsArr.put(
+                JSONObject().apply {
+                    put("id", sg.id)
+                    put("title", sg.title)
+                    put("category", sg.category)
+                    put("colorHex", sg.colorHex)
+                    put("targetAmountToman", sg.targetAmountToman)
+                    put("savedAmountToman", sg.savedAmountToman)
+                    put("monthlyContributionTargetToman", sg.monthlyContributionTargetToman)
+                    put("targetDateJalali", sg.targetDateJalali)
+                    if (sg.linkedBudgetCategoryId != null) {
+                        put("linkedBudgetCategoryId", sg.linkedBudgetCategoryId)
+                    } else {
+                        put("linkedBudgetCategoryId", JSONObject.NULL)
+                    }
+                    put("notes", sg.notes)
+                    put("createdAtJalali", sg.createdAtJalali)
+                }
+            )
+        }
+        root.put("savingsGoals", goalsArr)
+
+        val billsArr = JSONArray()
+        recurringBills.forEach { bill ->
+            billsArr.put(
+                JSONObject().apply {
+                    put("id", bill.id)
+                    put("title", bill.title)
+                    put("category", bill.category)
+                    put("amountToman", bill.amountToman)
+                    put("billingCycle", bill.billingCycle)
+                    put("dueDayOfMonth", bill.dueDayOfMonth)
+                    put("isActive", bill.isActive)
+                    put("autoDeductFromBudget", bill.autoDeductFromBudget)
+                    put("lastPaidYearMonthJalali", bill.lastPaidYearMonthJalali)
+                    put("notes", bill.notes)
+                    put("createdAtJalali", bill.createdAtJalali)
+                }
+            )
+        }
+        root.put("recurringBills", billsArr)
+
+        val counts = BackupRestoreRecordCounts(
+            counterparties = counterparties.size,
+            obligations = obligations.size,
+            installments = installments.size,
+            subRecords = subRecords.size,
+            events = events.size,
+            budgetCategories = budgetCategories.size,
+            savingsGoals = savingsGoals.size,
+            recurringBills = recurringBills.size
+        )
+        return root.toString(2) to counts
     }
 
     /**
-     * Restores the entire offline database from a JSON backup string.
+     * Restores the entire offline Room database (all 8 tables) from a JSON backup string.
+     * Parses and validates every record BEFORE touching Room, then executes inside a single
+     * atomic Room transaction when available. Backward-compatible with v1.0.0 backups.
      */
     suspend fun importFullBackupJson(jsonStr: String): Boolean {
+        return importFullBackupJsonDetailed(jsonStr) != null
+    }
+
+    suspend fun importFullBackupJsonDetailed(jsonStr: String): BackupRestoreRecordCounts? {
         return try {
             val root = JSONObject(jsonStr)
-            val cpArr = root.optJSONArray("counterparties") ?: return false
+            val appName = root.optString("app", "")
+            val cpArr = root.optJSONArray("counterparties") ?: return null
+            if (appName.isNotBlank() && appName != "Tarazino") return null
+
             val obArr = root.optJSONArray("obligations") ?: JSONArray()
             val instArr = root.optJSONArray("installments") ?: JSONArray()
             val subArr = root.optJSONArray("subRecords") ?: JSONArray()
+            val eventsArr = root.optJSONArray("events") ?: JSONArray()
+            val budgetArr = root.optJSONArray("budgetCategories") ?: JSONArray()
+            val goalsArr = root.optJSONArray("savingsGoals") ?: JSONArray()
+            val billsArr = root.optJSONArray("recurringBills") ?: JSONArray()
 
-            clearAllDataToZero()
-
-            for (i in 0 until cpArr.length()) {
-                val obj = cpArr.getJSONObject(i)
-                dao.insertCounterparty(
-                    CounterpartyEntity(
-                        id = obj.optLong("id", 0L),
-                        name = obj.optString("name", "طرف‌حساب"),
-                        category = obj.optString("category", EntityCategory.BANK.name),
-                        avatarColorHex = obj.optLong("avatarColorHex", 0xFF10B981),
-                        cardNumber = obj.optString("cardNumber", ""),
-                        shebaNumber = obj.optString("shebaNumber", ""),
-                        phoneNumber = obj.optString("phoneNumber", ""),
-                        trustPriority = obj.optString("trustPriority", TrustPriority.NORMAL.name),
-                        description = obj.optString("description", ""),
-                        createdAtJalali = obj.optString("createdAtJalali", "1405/08/01")
+            // Stage 1: Parse and sanitize all 8 tables completely in memory before modifying Room
+            val parsedCounterparties = buildList {
+                for (i in 0 until cpArr.length()) {
+                    val obj = cpArr.getJSONObject(i)
+                    add(
+                        CounterpartyEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            name = obj.optString("name", "طرف‌حساب").take(140),
+                            category = obj.optString("category", EntityCategory.BANK.name),
+                            avatarColorHex = obj.optLong("avatarColorHex", 0xFF35B8AB),
+                            cardNumber = obj.optString("cardNumber", "").take(32),
+                            shebaNumber = obj.optString("shebaNumber", "").take(40),
+                            phoneNumber = obj.optString("phoneNumber", "").take(24),
+                            trustPriority = obj.optString("trustPriority", TrustPriority.NORMAL.name),
+                            description = obj.optString("description", "").take(500),
+                            createdAtJalali = obj.optString("createdAtJalali", "1405/08/01").take(16)
+                        )
                     )
-                )
+                }
             }
 
-            for (i in 0 until obArr.length()) {
-                val obj = obArr.getJSONObject(i)
-                dao.insertObligation(
-                    ObligationEntity(
-                        id = obj.optLong("id", 0L),
-                        counterpartyId = obj.optLong("counterpartyId", 1L),
-                        title = obj.optString("title", "تعهد مالی"),
-                        category = obj.optString("category", ObligationCategory.INSTALLMENT_LOAN.name),
-                        scheduleMode = obj.optString("scheduleMode", ScheduleMode.AUTO_SCHEDULE.name),
-                        principalAmountToman = obj.optLong("principalAmountToman", 0L),
-                        profitOrFeeToman = obj.optLong("profitOrFeeToman", 0L),
-                        downPaymentToman = obj.optLong("downPaymentToman", 0L),
-                        installmentCount = obj.optInt("installmentCount", 1),
-                        paymentInterval = obj.optString("paymentInterval", PaymentInterval.MONTHLY.name),
-                        firstDueDateJalali = obj.optString("firstDueDateJalali", "1405/08/01"),
-                        trustPriority = obj.optString("trustPriority", TrustPriority.NORMAL.name),
-                        trackingOrCheckCode = obj.optString("trackingOrCheckCode", ""),
-                        notes = obj.optString("notes", ""),
-                        createdAtJalali = obj.optString("createdAtJalali", "1405/08/01")
+            val parsedObligations = buildList {
+                for (i in 0 until obArr.length()) {
+                    val obj = obArr.getJSONObject(i)
+                    add(
+                        ObligationEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            counterpartyId = obj.optLong("counterpartyId", 1L).coerceAtLeast(0L),
+                            title = obj.optString("title", "تعهد مالی").take(160),
+                            category = obj.optString("category", ObligationCategory.INSTALLMENT_LOAN.name),
+                            scheduleMode = obj.optString("scheduleMode", ScheduleMode.AUTO_SCHEDULE.name),
+                            principalAmountToman = obj.optLong("principalAmountToman", 0L).coerceAtLeast(0L),
+                            profitOrFeeToman = obj.optLong("profitOrFeeToman", 0L).coerceAtLeast(0L),
+                            downPaymentToman = obj.optLong("downPaymentToman", 0L).coerceAtLeast(0L),
+                            installmentCount = obj.optInt("installmentCount", 1).coerceIn(1, 600),
+                            paymentInterval = obj.optString("paymentInterval", PaymentInterval.MONTHLY.name),
+                            firstDueDateJalali = obj.optString("firstDueDateJalali", "1405/08/01").take(16),
+                            trustPriority = obj.optString("trustPriority", TrustPriority.NORMAL.name),
+                            trackingOrCheckCode = obj.optString("trackingOrCheckCode", "").take(64),
+                            notes = obj.optString("notes", "").take(1000),
+                            createdAtJalali = obj.optString("createdAtJalali", "1405/08/01").take(16)
+                        )
                     )
-                )
+                }
             }
 
-            for (i in 0 until instArr.length()) {
-                val obj = instArr.getJSONObject(i)
-                dao.insertInstallment(
-                    InstallmentEntity(
-                        id = obj.optLong("id", 0L),
-                        obligationId = obj.optLong("obligationId", 1L),
-                        installmentNumber = obj.optInt("installmentNumber", i + 1),
-                        title = obj.optString("title", "قسط"),
-                        dueDateJalali = obj.optString("dueDateJalali", "1405/08/01"),
-                        amountToman = obj.optLong("amountToman", 0L),
-                        paidAmountToman = obj.optLong("paidAmountToman", 0L),
-                        lateFeeToman = obj.optLong("lateFeeToman", 0L),
-                        discountToman = obj.optLong("discountToman", 0L),
-                        status = obj.optString("status", InstallmentStatus.PENDING.name),
-                        paidDateJalali = obj.optString("paidDateJalali", ""),
-                        trackingCode = obj.optString("trackingCode", ""),
-                        snoozedUntilJalali = obj.optString("snoozedUntilJalali", ""),
-                        note = obj.optString("note", "")
+            val parsedInstallments = buildList {
+                for (i in 0 until instArr.length()) {
+                    val obj = instArr.getJSONObject(i)
+                    add(
+                        InstallmentEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            obligationId = obj.optLong("obligationId", 1L).coerceAtLeast(0L),
+                            installmentNumber = obj.optInt("installmentNumber", i + 1).coerceAtLeast(1),
+                            title = obj.optString("title", "قسط").take(160),
+                            dueDateJalali = obj.optString("dueDateJalali", "1405/08/01").take(16),
+                            amountToman = obj.optLong("amountToman", 0L).coerceAtLeast(0L),
+                            paidAmountToman = obj.optLong("paidAmountToman", 0L).coerceAtLeast(0L),
+                            lateFeeToman = obj.optLong("lateFeeToman", 0L).coerceAtLeast(0L),
+                            discountToman = obj.optLong("discountToman", 0L).coerceAtLeast(0L),
+                            status = obj.optString("status", InstallmentStatus.PENDING.name),
+                            paidDateJalali = obj.optString("paidDateJalali", "").take(16),
+                            trackingCode = obj.optString("trackingCode", "").take(64),
+                            snoozedUntilJalali = obj.optString("snoozedUntilJalali", "").take(16),
+                            note = obj.optString("note", "").take(1000)
+                        )
                     )
-                )
+                }
             }
 
-            for (i in 0 until subArr.length()) {
-                val obj = subArr.getJSONObject(i)
-                dao.insertSubRecord(
-                    LedgerSubRecordEntity(
-                        id = obj.optLong("id", 0L),
-                        obligationId = obj.optLong("obligationId", 1L),
-                        title = obj.optString("title", "تراکنش"),
-                        dateJalali = obj.optString("dateJalali", "1405/08/01"),
-                        amountToman = obj.optLong("amountToman", 0L),
-                        recordType = obj.optString("recordType", SubRecordType.CHARGE.name),
-                        receiptCode = obj.optString("receiptCode", ""),
-                        note = obj.optString("note", "")
+            val parsedSubRecords = buildList {
+                for (i in 0 until subArr.length()) {
+                    val obj = subArr.getJSONObject(i)
+                    add(
+                        LedgerSubRecordEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            obligationId = obj.optLong("obligationId", 1L).coerceAtLeast(0L),
+                            title = obj.optString("title", "تراکنش").take(160),
+                            dateJalali = obj.optString("dateJalali", "1405/08/01").take(16),
+                            amountToman = obj.optLong("amountToman", 0L).coerceAtLeast(0L),
+                            recordType = obj.optString("recordType", SubRecordType.CHARGE.name),
+                            receiptCode = obj.optString("receiptCode", "").take(64),
+                            note = obj.optString("note", "").take(1000)
+                        )
                     )
-                )
+                }
             }
 
+            val parsedEvents = buildList {
+                for (i in 0 until eventsArr.length()) {
+                    val obj = eventsArr.getJSONObject(i)
+                    add(
+                        EventEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            title = obj.optString("title", "رویداد مالی").take(160),
+                            eventType = obj.optString("eventType", EventType.LOAN_DUE_DATE.name),
+                            dateJalali = obj.optString("dateJalali", "1405/08/01").take(16),
+                            amountToman = obj.optLong("amountToman", 0L).coerceAtLeast(0L),
+                            isCompleted = obj.optBoolean("isCompleted", false),
+                            obligationId = if (obj.isNull("obligationId")) null else obj.optLong("obligationId", 0L).takeIf { it > 0L },
+                            installmentId = if (obj.isNull("installmentId")) null else obj.optLong("installmentId", 0L).takeIf { it > 0L },
+                            counterpartyName = obj.optString("counterpartyName", "").take(140),
+                            notes = obj.optString("notes", "").take(1000),
+                            createdAtJalali = obj.optString("createdAtJalali", "").take(16)
+                        )
+                    )
+                }
+            }
+
+            val parsedBudgets = buildList {
+                for (i in 0 until budgetArr.length()) {
+                    val obj = budgetArr.getJSONObject(i)
+                    add(
+                        BudgetCategoryEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            name = obj.optString("name", "دسته بودجه").take(120),
+                            iconKey = obj.optString("iconKey", BudgetCategoryIconKey.OTHER.name),
+                            colorHex = obj.optLong("colorHex", BudgetCategoryIconKey.OTHER.colorHex),
+                            yearMonthJalali = obj.optString("yearMonthJalali", "1405/08").take(10),
+                            monthlyLimitToman = obj.optLong("monthlyLimitToman", 0L).coerceAtLeast(0L),
+                            actualSpentToman = obj.optLong("actualSpentToman", 0L).coerceAtLeast(0L),
+                            notes = obj.optString("notes", "").take(500),
+                            createdAtJalali = obj.optString("createdAtJalali", "").take(16)
+                        )
+                    )
+                }
+            }
+
+            val parsedGoals = buildList {
+                for (i in 0 until goalsArr.length()) {
+                    val obj = goalsArr.getJSONObject(i)
+                    add(
+                        SavingsGoalEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            title = obj.optString("title", "هدف پس‌انداز").take(140),
+                            category = obj.optString("category", SavingsGoalCategory.CUSTOM.name),
+                            colorHex = obj.optLong("colorHex", SavingsGoalCategory.CUSTOM.colorHex),
+                            targetAmountToman = obj.optLong("targetAmountToman", 0L).coerceAtLeast(0L),
+                            savedAmountToman = obj.optLong("savedAmountToman", 0L).coerceAtLeast(0L),
+                            monthlyContributionTargetToman = obj.optLong("monthlyContributionTargetToman", 0L).coerceAtLeast(0L),
+                            targetDateJalali = obj.optString("targetDateJalali", "").take(16),
+                            linkedBudgetCategoryId = if (obj.isNull("linkedBudgetCategoryId")) null else obj.optLong("linkedBudgetCategoryId", 0L).takeIf { it > 0L },
+                            notes = obj.optString("notes", "").take(500),
+                            createdAtJalali = obj.optString("createdAtJalali", "").take(16)
+                        )
+                    )
+                }
+            }
+
+            val parsedBills = buildList {
+                for (i in 0 until billsArr.length()) {
+                    val obj = billsArr.getJSONObject(i)
+                    add(
+                        RecurringBillEntity(
+                            id = obj.optLong("id", 0L).coerceAtLeast(0L),
+                            title = obj.optString("title", "قبض ثابت").take(140),
+                            category = obj.optString("category", RecurringBillCategory.OTHER_BILL.name),
+                            amountToman = obj.optLong("amountToman", 0L).coerceAtLeast(0L),
+                            billingCycle = obj.optString("billingCycle", RecurringBillingCycle.MONTHLY.name),
+                            dueDayOfMonth = obj.optInt("dueDayOfMonth", 1).coerceIn(1, 31),
+                            isActive = obj.optBoolean("isActive", true),
+                            autoDeductFromBudget = obj.optBoolean("autoDeductFromBudget", true),
+                            lastPaidYearMonthJalali = obj.optString("lastPaidYearMonthJalali", "").take(10),
+                            notes = obj.optString("notes", "").take(500),
+                            createdAtJalali = obj.optString("createdAtJalali", "").take(16)
+                        )
+                    )
+                }
+            }
+
+            // Stage 2: Atomic Room transaction restore (all-or-nothing rollback on failure)
+            val applyRoomRestore: suspend () -> Unit = {
+                dao.clearAllRecurringBills()
+                dao.clearAllSavingsGoals()
+                dao.clearAllBudgetCategories()
+                dao.clearAllEvents()
+                dao.clearAllInstallments()
+                dao.clearAllSubRecords()
+                dao.clearAllObligations()
+                dao.clearAllCounterparties()
+
+                parsedCounterparties.forEach { dao.insertCounterparty(it) }
+                parsedObligations.forEach { dao.insertObligation(it) }
+                if (parsedInstallments.isNotEmpty()) dao.insertInstallments(parsedInstallments)
+                if (parsedSubRecords.isNotEmpty()) dao.insertSubRecords(parsedSubRecords)
+                if (parsedEvents.isNotEmpty()) dao.insertEvents(parsedEvents)
+                if (parsedBudgets.isNotEmpty()) dao.insertBudgetCategories(parsedBudgets)
+                if (parsedGoals.isNotEmpty()) dao.insertSavingsGoals(parsedGoals)
+                if (parsedBills.isNotEmpty()) dao.insertRecurringBills(parsedBills)
+            }
+
+            if (database != null) {
+                database.withTransaction { applyRoomRestore() }
+            } else {
+                applyRoomRestore()
+            }
+
+            // Stage 3: Restore non-secret financial preferences
             val income = root.optLong("monthlyIncomeToman", -1L)
-            if (income > 0L) {
-                updatePreferences { it.copy(monthlyIncomeToman = income) }
+            val livingPct = root.optInt("livingExpensePercent", -1)
+            val savingsTitle = root.optString("monthlySavingsGoalTitle", "")
+            val savingsTarget = root.optLong("monthlySavingsTargetToman", -1L)
+            val savingsSaved = root.optLong("monthlySavingsSavedToman", -1L)
+            val unitName = root.optString("currencyUnit", "")
+            val parsedUnit = runCatching { CurrencyUnit.valueOf(unitName) }.getOrNull()
+
+            updatePreferences { prev ->
+                prev.copy(
+                    monthlyIncomeToman = if (income >= 0L) income else prev.monthlyIncomeToman,
+                    livingExpensePercent = if (livingPct in 0..100) livingPct else prev.livingExpensePercent,
+                    monthlySavingsGoalTitle = savingsTitle.ifBlank { prev.monthlySavingsGoalTitle },
+                    monthlySavingsTargetToman = if (savingsTarget >= 0L) savingsTarget else prev.monthlySavingsTargetToman,
+                    monthlySavingsSavedToman = if (savingsSaved >= 0L) savingsSaved else prev.monthlySavingsSavedToman,
+                    currencyUnit = parsedUnit ?: prev.currencyUnit
+                )
             }
-            true
+
+            runCatching { TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext) }
+            runCatching { TarazinoQuickAddExpenseButtonWidgetProvider.requestRefreshAll(appContext) }
+
+            BackupRestoreRecordCounts(
+                counterparties = parsedCounterparties.size,
+                obligations = parsedObligations.size,
+                installments = parsedInstallments.size,
+                subRecords = parsedSubRecords.size,
+                events = parsedEvents.size,
+                budgetCategories = parsedBudgets.size,
+                savingsGoals = parsedGoals.size,
+                recurringBills = parsedBills.size
+            )
         } catch (_: Exception) {
-            false
+            null
         }
+    }
+
+    // =========================================================================
+    // ENCRYPTED LOCAL FOLDER BACKUP & RESTORE (AES-256-GCM + SAF / PRIVATE VAULT)
+    // =========================================================================
+
+    fun getSavedLocalBackupFolderTreeUri(): String? {
+        return prefs.getString("local_encrypted_backup_tree_uri", null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun getSavedLocalBackupFolderDisplayName(): String {
+        val treeUri = getSavedLocalBackupFolderTreeUri()
+        val stored = prefs.getString("local_encrypted_backup_folder_name", null)
+        return if (!treeUri.isNullOrBlank() && !stored.isNullOrBlank()) {
+            stored
+        } else {
+            encryptedBackupStorage.resolveFolderDisplayName(treeUri)
+        }
+    }
+
+    fun getLastEncryptedBackupJalali(): String {
+        return prefs.getString("local_encrypted_backup_last_jalali", "") ?: ""
+    }
+
+    fun getLastEncryptedBackupFileName(): String {
+        return prefs.getString("local_encrypted_backup_last_file", "") ?: ""
+    }
+
+    fun saveLocalBackupFolderTreeUri(treeUriString: String?, customDisplayName: String? = null) {
+        if (!treeUriString.isNullOrBlank()) {
+            encryptedBackupStorage.persistTreePermissionIfPossible(Uri.parse(treeUriString))
+        }
+        val resolvedName = customDisplayName?.takeIf { it.isNotBlank() }
+            ?: encryptedBackupStorage.resolveFolderDisplayName(treeUriString)
+        prefs.edit()
+            .putString("local_encrypted_backup_tree_uri", treeUriString ?: "")
+            .putString("local_encrypted_backup_folder_name", resolvedName)
+            .apply()
+    }
+
+    suspend fun listLocalEncryptedBackups(): List<LocalBackupFileEntry> = withContext(Dispatchers.IO) {
+        encryptedBackupStorage.listBackups(getSavedLocalBackupFolderTreeUri())
+    }
+
+    suspend fun exportEncryptedBackupToLocalFolder(
+        passphrase: String
+    ): Pair<LocalBackupFileEntry, BackupRestoreRecordCounts> = withContext(Dispatchers.IO) {
+        val passChars = passphrase.toCharArray()
+        try {
+            val (jsonPayload, counts) = exportFullBackupJsonWithCounts()
+            val encryptedBytes = EncryptedLocalBackupCrypto.encryptUtf8(
+                plaintextUtf8 = jsonPayload,
+                passphrase = passChars
+            )
+            val entry = encryptedBackupStorage.writeEncryptedBackup(
+                encryptedBytes = encryptedBytes,
+                treeUriString = getSavedLocalBackupFolderTreeUri()
+            )
+            val todayJalali = JalaliCalendarEngine.todayJalali()
+            prefs.edit()
+                .putString("local_encrypted_backup_last_jalali", todayJalali)
+                .putString("local_encrypted_backup_last_file", entry.fileName)
+                .apply()
+            entry to counts
+        } finally {
+            passChars.fill('\u0000')
+        }
+    }
+
+    suspend fun importEncryptedBackupFromLocalEntry(
+        entry: LocalBackupFileEntry,
+        passphrase: String
+    ): BackupRestoreRecordCounts = withContext(Dispatchers.IO) {
+        val passChars = passphrase.toCharArray()
+        try {
+            val encryptedBytes = encryptedBackupStorage.readBackupBytes(entry)
+            val decryptedJson = EncryptedLocalBackupCrypto.decryptUtf8(encryptedBytes, passChars)
+            importFullBackupJsonDetailed(decryptedJson)
+                ?: throw EncryptedBackupException(
+                    EncryptedBackupErrorReason.DATABASE_VALIDATION_ERROR,
+                    "ساختار داده‌های داخل فایل پشتیبان معتبر نیست و هیچ تغییری در پایگاه داده اعمال نشد."
+                )
+        } finally {
+            passChars.fill('\u0000')
+        }
+    }
+
+    suspend fun importEncryptedBackupFromDocumentUri(
+        documentUriString: String,
+        passphrase: String
+    ): BackupRestoreRecordCounts = withContext(Dispatchers.IO) {
+        val passChars = passphrase.toCharArray()
+        try {
+            val encryptedBytes = encryptedBackupStorage.readBytesFromDocumentUri(Uri.parse(documentUriString))
+            val decryptedJson = EncryptedLocalBackupCrypto.decryptUtf8(encryptedBytes, passChars)
+            importFullBackupJsonDetailed(decryptedJson)
+                ?: throw EncryptedBackupException(
+                    EncryptedBackupErrorReason.DATABASE_VALIDATION_ERROR,
+                    "ساختار داده‌های داخل فایل پشتیبان معتبر نیست و هیچ تغییری در پایگاه داده اعمال نشد."
+                )
+        } finally {
+            passChars.fill('\u0000')
+        }
+    }
+
+    suspend fun deleteLocalEncryptedBackup(entry: LocalBackupFileEntry): Boolean = withContext(Dispatchers.IO) {
+        encryptedBackupStorage.deleteBackup(entry)
     }
 }

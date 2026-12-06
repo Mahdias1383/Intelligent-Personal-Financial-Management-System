@@ -3359,7 +3359,143 @@ class ExampleUnitTest {
         assertTrue(!emptyReport.hasAnyRecordedData)
         assertEquals(com.example.domain.AnnualGrowthVerdict.NO_DATA, emptyReport.verdict)
     }
+
+    @Test
+    fun verifyEncryptedLocalBackupCryptoAes256GcmAndTamperDetection() {
+        val samplePayload = """
+            {"app":"ترازینو","schemaVersion":"2.0.0","counterparties":[{"id":1,"name":"بانک مهر ایران"}],"obligations":[{"id":10,"title":"وام خرید مسکن","principalAmountToman":250000000}],"savingsGoals":[{"id":3,"title":"صندوق اضطراری","savedAmountToman":45000000}]}
+        """.trimIndent()
+        val strongPassphrase = "Tarazino#Vault2026!".toCharArray()
+
+        // 1. Passphrase strength evaluation
+        assertEquals(
+            com.example.core.PassphraseStrengthLevel.TOO_SHORT,
+            com.example.core.EncryptedLocalBackupCrypto.evaluatePassphraseStrength("12345")
+        )
+        assertEquals(
+            com.example.core.PassphraseStrengthLevel.FAIR,
+            com.example.core.EncryptedLocalBackupCrypto.evaluatePassphraseStrength("abcdefgh")
+        )
+        assertEquals(
+            com.example.core.PassphraseStrengthLevel.VERY_STRONG,
+            com.example.core.EncryptedLocalBackupCrypto.evaluatePassphraseStrength("Tarazino#Vault2026!")
+        )
+
+        // 2. Encrypt & decrypt round-trip preserves exact Persian UTF-8 JSON
+        val encrypted1 = com.example.core.EncryptedLocalBackupCrypto.encryptUtf8(
+            plaintextUtf8 = samplePayload,
+            passphrase = strongPassphrase.clone()
+        )
+        val encrypted2 = com.example.core.EncryptedLocalBackupCrypto.encryptUtf8(
+            plaintextUtf8 = samplePayload,
+            passphrase = strongPassphrase.clone()
+        )
+
+        // Unique random 16-byte salt + 12-byte IV guarantees distinct ciphertexts every export
+        assertTrue(!encrypted1.contentEquals(encrypted2))
+
+        // Envelope header inspection
+        val envelopeInfo = com.example.core.EncryptedLocalBackupCrypto.inspectEnvelope(encrypted1)
+        assertTrue(envelopeInfo != null)
+        assertEquals(com.example.core.EncryptedLocalBackupCrypto.FORMAT_VERSION, envelopeInfo!!.formatVersion)
+        assertEquals(com.example.core.EncryptedLocalBackupCrypto.DEFAULT_PBKDF2_ITERATIONS, envelopeInfo.pbkdf2Iterations)
+        assertEquals(
+            encrypted1.size - com.example.core.EncryptedLocalBackupCrypto.HEADER_SIZE_BYTES,
+            envelopeInfo.ciphertextBytes
+        )
+
+        val decrypted = com.example.core.EncryptedLocalBackupCrypto.decryptUtf8(
+            encryptedBytes = encrypted1,
+            passphrase = strongPassphrase.clone()
+        )
+        assertEquals(samplePayload, decrypted)
+
+        // 3. Wrong passphrase must fail GCM authentication
+        var wrongPassReason: com.example.core.EncryptedBackupErrorReason? = null
+        try {
+            com.example.core.EncryptedLocalBackupCrypto.decryptUtf8(
+                encryptedBytes = encrypted1,
+                passphrase = "WrongPassphrase#2026!".toCharArray()
+            )
+        } catch (e: com.example.core.EncryptedBackupException) {
+            wrongPassReason = e.reason
+        }
+        assertEquals(
+            com.example.core.EncryptedBackupErrorReason.WRONG_PASSPHRASE_OR_TAMPERED,
+            wrongPassReason
+        )
+
+        // 4. Tampering with a ciphertext byte must be detected by AES-GCM tag
+        val tamperedCiphertext = encrypted1.copyOf()
+        tamperedCiphertext[tamperedCiphertext.lastIndex] =
+            (tamperedCiphertext[tamperedCiphertext.lastIndex].toInt() xor 0xFF).toByte()
+        var tamperedCipherReason: com.example.core.EncryptedBackupErrorReason? = null
+        try {
+            com.example.core.EncryptedLocalBackupCrypto.decryptUtf8(
+                encryptedBytes = tamperedCiphertext,
+                passphrase = strongPassphrase.clone()
+            )
+        } catch (e: com.example.core.EncryptedBackupException) {
+            tamperedCipherReason = e.reason
+        }
+        assertEquals(
+            com.example.core.EncryptedBackupErrorReason.WRONG_PASSPHRASE_OR_TAMPERED,
+            tamperedCipherReason
+        )
+
+        // 5. Tampering with authenticated header (salt byte bound as GCM AAD) must fail
+        val tamperedHeader = encrypted1.copyOf()
+        tamperedHeader[10] = (tamperedHeader[10].toInt() xor 0x01).toByte()
+        var tamperedHeaderReason: com.example.core.EncryptedBackupErrorReason? = null
+        try {
+            com.example.core.EncryptedLocalBackupCrypto.decryptUtf8(
+                encryptedBytes = tamperedHeader,
+                passphrase = strongPassphrase.clone()
+            )
+        } catch (e: com.example.core.EncryptedBackupException) {
+            tamperedHeaderReason = e.reason
+        }
+        assertEquals(
+            com.example.core.EncryptedBackupErrorReason.WRONG_PASSPHRASE_OR_TAMPERED,
+            tamperedHeaderReason
+        )
+
+        // 6. Invalid magic bytes / truncated file rejected cleanly
+        assertEquals(
+            null,
+            com.example.core.EncryptedLocalBackupCrypto.inspectEnvelope("NOT_A_TZBK_FILE".toByteArray())
+        )
+        var invalidFormatReason: com.example.core.EncryptedBackupErrorReason? = null
+        try {
+            com.example.core.EncryptedLocalBackupCrypto.decryptUtf8(
+                encryptedBytes = "NOT_A_TZBK_FILE".toByteArray(),
+                passphrase = strongPassphrase.clone()
+            )
+        } catch (e: com.example.core.EncryptedBackupException) {
+            invalidFormatReason = e.reason
+        }
+        assertEquals(
+            com.example.core.EncryptedBackupErrorReason.INVALID_FORMAT,
+            invalidFormatReason
+        )
+
+        // 7. Weak / short passphrase rejected on export
+        var weakPassReason: com.example.core.EncryptedBackupErrorReason? = null
+        try {
+            com.example.core.EncryptedLocalBackupCrypto.encryptUtf8(
+                plaintextUtf8 = samplePayload,
+                passphrase = "12345".toCharArray()
+            )
+        } catch (e: com.example.core.EncryptedBackupException) {
+            weakPassReason = e.reason
+        }
+        assertEquals(
+            com.example.core.EncryptedBackupErrorReason.WEAK_PASSPHRASE,
+            weakPassReason
+        )
+    }
 }
+
 
 
 

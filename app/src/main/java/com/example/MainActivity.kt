@@ -259,6 +259,7 @@ fun TarazinoAppRoot(
         "${JalaliCalendarEngine.getMonthName(parsed.month)} ${PersianCurrencyEngine.toPersianDigits(parsed.year.toString())}"
     }
     val voiceExpenseUiState by viewModel.voiceExpenseUiState.collectAsStateWithLifecycle()
+    val localEncryptedBackupState by viewModel.localEncryptedBackupUiState.collectAsStateWithLifecycle()
     var showGlobalVoiceExpenseDialog by remember { mutableStateOf(false) }
 
     val activeTourStep = if (uiState.isTourActive) {
@@ -1154,6 +1155,25 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenMonthlyFinancialPdfLocally = { payload ->
                                         viewModel.openMonthlyFinancialPdfLocally(context, payload)
+                                    },
+                                    localEncryptedBackupState = localEncryptedBackupState,
+                                    onRefreshLocalEncryptedBackups = {
+                                        viewModel.refreshLocalEncryptedBackups()
+                                    },
+                                    onSelectLocalBackupFolderUri = { uri, name ->
+                                        viewModel.selectLocalBackupFolderTreeUri(uri, name)
+                                    },
+                                    onExportEncryptedLocalBackup = { passphrase ->
+                                        viewModel.exportEncryptedBackupToLocalFolder(passphrase)
+                                    },
+                                    onImportEncryptedLocalBackupEntry = { entry, passphrase ->
+                                        viewModel.importEncryptedBackupFromLocalEntry(entry, passphrase)
+                                    },
+                                    onImportEncryptedLocalBackupUri = { uri, displayName, passphrase ->
+                                        viewModel.importEncryptedBackupFromDocumentUri(uri, displayName, passphrase)
+                                    },
+                                    onDeleteLocalEncryptedBackup = { entry ->
+                                        viewModel.deleteLocalEncryptedBackup(entry)
                                     }
                                 )
                             }
