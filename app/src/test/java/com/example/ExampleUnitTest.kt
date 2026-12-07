@@ -4405,6 +4405,74 @@ class ExampleUnitTest {
         assertTrue(targetedReq.tags.contains(com.example.notification.UpcomingLoanPaymentWorkScheduler.TAG_SCHEDULED_LOAN_REMINDER))
         assertTrue(targetedReq.workSpec.constraints.requiresBatteryNotLow())
     }
+
+    @Test
+    fun verifyStandaloneLoanEmiCalculatorEngine() {
+        // 1. Standard reducing-balance loan: 100,000,000 Toman at 12% APR for 12 months
+        // Analytical EMI = 100_000_000 * 0.01 * (1.01^12) / (1.01^12 - 1) = 8,884,878.87 -> 8,884,879 Toman
+        val standard = com.example.domain.LoanEmiCalculatorEngine.calculate(
+            principalToman = 100_000_000L,
+            annualInterestRatePercent = 12.0,
+            durationMonths = 12,
+            startDateJalali = "1405/06/01"
+        )
+        assertTrue(standard.isValid)
+        assertEquals(8_884_879L, standard.monthlyEmiToman)
+        assertEquals(12, standard.schedule.size)
+        assertEquals(1, standard.yearlySummaries.size)
+        // Exact principal conservation across all 12 installments with 0 remaining balance at payoff
+        assertEquals(100_000_000L, standard.schedule.sumOf { it.principalComponentToman })
+        assertEquals(0L, standard.schedule.last().closingBalanceToman)
+        assertEquals(standard.principalToman + standard.totalInterestToman, standard.totalPayableToman)
+        assertTrue(standard.totalInterestToman in 6_618_000L..6_619_000L)
+        assertEquals("1406/06/01", standard.payoffDateJalali)
+
+        // 2. Zero-interest (Qarz-al-Hasanah) loan: 24,000,000 Toman at 0% APR for 12 months
+        val zeroInterest = com.example.domain.LoanEmiCalculatorEngine.calculate(
+            principalToman = 24_000_000L,
+            annualInterestRatePercent = 0.0,
+            durationMonths = 12,
+            startDateJalali = "1405/06/01"
+        )
+        assertEquals(2_000_000L, zeroInterest.monthlyEmiToman)
+        assertEquals(0L, zeroInterest.totalInterestToman)
+        assertEquals(24_000_000L, zeroInterest.totalPayableToman)
+        assertEquals(100.0, zeroInterest.principalSharePercent, 0.001)
+        assertEquals(0.0, zeroInterest.interestSharePercent, 0.001)
+        assertEquals(24_000_000L, zeroInterest.schedule.sumOf { it.principalComponentToman })
+
+        // 3. Multi-year loan: 100,000,000 Toman at 24% APR for 3 years (36 months)
+        val monthsFromYears = com.example.domain.LoanEmiCalculatorEngine.toMonths(
+            3,
+            com.example.domain.EmiDurationUnit.YEARS
+        )
+        assertEquals(36, monthsFromYears)
+        val multiYear = com.example.domain.LoanEmiCalculatorEngine.calculate(
+            principalToman = 100_000_000L,
+            annualInterestRatePercent = 24.0,
+            durationMonths = monthsFromYears,
+            startDateJalali = "1405/06/01"
+        )
+        assertEquals(36, multiYear.schedule.size)
+        assertEquals(3, multiYear.yearlySummaries.size)
+        assertEquals(100_000_000L, multiYear.schedule.sumOf { it.principalComponentToman })
+        assertEquals(0L, multiYear.yearlySummaries.last().endingBalanceToman)
+        // Interest share decreases year over year while principal repayment increases year over year
+        assertTrue(multiYear.yearlySummaries[0].interestPaidToman > multiYear.yearlySummaries[1].interestPaidToman)
+        assertTrue(multiYear.yearlySummaries[1].interestPaidToman > multiYear.yearlySummaries[2].interestPaidToman)
+        assertTrue(multiYear.yearlySummaries[0].principalPaidToman < multiYear.yearlySummaries[2].principalPaidToman)
+
+        // 4. Zero principal edge case returns clean safe zero result
+        val empty = com.example.domain.LoanEmiCalculatorEngine.calculate(
+            principalToman = 0L,
+            annualInterestRatePercent = 18.0,
+            durationMonths = 24,
+            startDateJalali = "1405/06/01"
+        )
+        assertTrue(!empty.isValid)
+        assertEquals(0L, empty.monthlyEmiToman)
+        assertTrue(empty.schedule.isEmpty())
+    }
 }
 
 

@@ -1248,6 +1248,16 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 4.35. STANDALONE EMI (EQUATED MONTHLY INSTALLMENT) LOAN CALCULATOR
+        // =========================================================================
+        item(key = "intel_standalone_emi_calculator_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.LoanEmiCalculatorCard(
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
         // 4.4. SINGLE-DEBT EXTRA MONTHLY PAYMENT TIME & INTEREST SAVINGS TOOL
         // =========================================================================
         item(key = "intel_single_debt_extra_payment_tool_card", contentType = "intel_simulator_card") {

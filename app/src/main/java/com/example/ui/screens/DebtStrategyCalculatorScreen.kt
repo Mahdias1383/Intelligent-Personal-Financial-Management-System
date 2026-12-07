@@ -381,6 +381,17 @@ fun DebtStrategyCalculatorScreen(
                         }
                     }
 
+                    // 3.9. Standalone EMI (Equated Monthly Installment) Calculator Component
+                    item(
+                        key = "debt_strategy_standalone_emi_calculator",
+                        contentType = "standalone_emi_calculator"
+                    ) {
+                        com.example.ui.components.LoanEmiCalculatorCard(
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked
+                        )
+                    }
+
                     // 4. Multi-Debt List Header + Sort by Interest Rate / Balance Chips
                     item(
                         key = "debt_strategy_single_debt_extra_payment_tool",
