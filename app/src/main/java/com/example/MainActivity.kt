@@ -167,8 +167,24 @@ class MainActivity : ComponentActivity() {
                     MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
                     com.example.notification.FinancialHealthCheckNotificationManager.ensureChannelAndSchedulePeriodicWork(applicationContext)
+                    com.example.notification.UpcomingLoanPaymentWorkScheduler.syncScheduleWithWorkManager(applicationContext)
                     RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(applicationContext)
                     CloudBackupWorkScheduler.syncPeriodicScheduleFromPreferences(applicationContext)
+                }
+            }
+
+            // Reconcile per-installment WorkManager notification queue whenever stored loan/installment schedule changes
+            val loanScheduleSyncSignature = remember(uiState.installments) {
+                uiState.installments
+                    .asSequence()
+                    .filter { it.status != com.example.data.InstallmentStatus.PAID.name }
+                    .map { "${it.id}:${it.dueDateJalali}:${it.snoozedUntilJalali}:${it.status}:${it.paidAmountToman}" }
+                    .joinToString("|")
+            }
+            LaunchedEffect(loanScheduleSyncSignature) {
+                kotlinx.coroutines.delay(600L)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.notification.UpcomingLoanPaymentWorkScheduler.syncScheduleWithWorkManager(applicationContext)
                 }
             }
 
@@ -229,6 +245,11 @@ fun TarazinoAppRoot(
             MonthlyBudgetSpendingAlertNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             MonthlySavingsPaceNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
             com.example.notification.FinancialHealthCheckNotificationManager.ensureChannelAndSchedulePeriodicWork(context)
+            com.example.notification.UpcomingLoanPaymentWorkScheduler.schedulePeriodicSweep(context)
+            com.example.notification.UpcomingLoanPaymentWorkScheduler.triggerImmediateScheduleSync(
+                context = context,
+                forceNotifyNext = false
+            )
             RecurringPatternAutomationManager.ensureChannelAndSchedulePeriodicScan(context)
         }
     }

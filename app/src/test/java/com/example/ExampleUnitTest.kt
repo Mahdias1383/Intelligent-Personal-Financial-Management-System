@@ -4235,6 +4235,176 @@ class ExampleUnitTest {
         assertTrue(dataset.avalancheInterestReductionPercent >= dataset.snowballInterestReductionPercent)
         assertTrue(dataset.avalancheVsSnowballInterestGapToman > 0L)
     }
+
+    @Test
+    fun verifyUpcomingLoanInstallmentWorkManagerScheduleEngine() {
+        val today = "1405/06/10"
+        val tz = java.util.TimeZone.getTimeZone("Asia/Tehran")
+        // Compute epoch millis for today at 08:00 local time
+        val (gy, gm, gd) = com.example.core.JalaliCalendarEngine.jalaliToGregorian(1405, 6, 10)
+        val nowMillis = java.util.Calendar.getInstance(tz).apply {
+            clear()
+            set(java.util.Calendar.YEAR, gy)
+            set(java.util.Calendar.MONTH, gm - 1)
+            set(java.util.Calendar.DAY_OF_MONTH, gd)
+            set(java.util.Calendar.HOUR_OF_DAY, 8)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(id = 1L, name = "بانک ملی"),
+            com.example.data.CounterpartyEntity(id = 2L, name = "فروشگاه اقساطی"),
+            com.example.data.CounterpartyEntity(id = 3L, name = "دوست (طلب)")
+        )
+        val obligations = listOf(
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                title = "وام مسکن",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 100_000_000L,
+                installmentCount = 12,
+                firstDueDateJalali = "1405/01/01"
+            ),
+            com.example.data.ObligationEntity(
+                id = 11L,
+                counterpartyId = 2L,
+                title = "قسط لپ‌تاپ",
+                category = com.example.data.ObligationCategory.BNPL_PURCHASE.name,
+                principalAmountToman = 30_000_000L,
+                installmentCount = 6,
+                firstDueDateJalali = "1405/03/01"
+            ),
+            com.example.data.ObligationEntity(
+                id = 12L,
+                counterpartyId = 3L,
+                title = "طلب قرض‌الحسنه",
+                category = com.example.data.ObligationCategory.PERSONAL_RECEIVABLE.name,
+                principalAmountToman = 5_000_000L,
+                installmentCount = 1,
+                firstDueDateJalali = "1405/05/01"
+            )
+        )
+
+        val installments = listOf(
+            // 1. Overdue loan installment (-2 days)
+            com.example.data.InstallmentEntity(
+                id = 101L, obligationId = 10L, installmentNumber = 1,
+                title = "قسط ۱ وام مسکن",
+                dueDateJalali = "1405/06/08", amountToman = 4_500_000L,
+                status = com.example.data.InstallmentStatus.OVERDUE.name
+            ),
+            // 2. Due today installment (0 days)
+            com.example.data.InstallmentEntity(
+                id = 102L, obligationId = 11L, installmentNumber = 2,
+                title = "قسط ۲ لپ‌تاپ",
+                dueDateJalali = "1405/06/10", amountToman = 2_000_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            // 3. Due soon (+2 days, within leadDays=3)
+            com.example.data.InstallmentEntity(
+                id = 103L, obligationId = 10L, installmentNumber = 2,
+                title = "قسط ۲ وام مسکن",
+                dueDateJalali = "1405/06/12", amountToman = 4_500_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            // 4. Future scheduled (+10 days -> trigger at +7 days = 1405/06/17 at 09:00)
+            com.example.data.InstallmentEntity(
+                id = 104L, obligationId = 10L, installmentNumber = 3,
+                title = "قسط ۳ وام مسکن",
+                dueDateJalali = "1405/06/20", amountToman = 4_500_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            // 5. Snoozed installment: originally overdue (1405/06/09), snoozed to 1405/06/18 -> SCHEDULED_FUTURE
+            com.example.data.InstallmentEntity(
+                id = 105L, obligationId = 11L, installmentNumber = 3,
+                title = "قسط ۳ لپ‌تاپ",
+                dueDateJalali = "1405/06/09", amountToman = 1_800_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name,
+                snoozedUntilJalali = "1405/06/18"
+            ),
+            // 6. Paid installment -> must be excluded
+            com.example.data.InstallmentEntity(
+                id = 106L, obligationId = 10L, installmentNumber = 0,
+                title = "قسط پرداخت‌شده",
+                dueDateJalali = "1405/06/10", amountToman = 4_500_000L,
+                paidAmountToman = 4_500_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            // 7. Receivable obligation installment -> must be excluded
+            com.example.data.InstallmentEntity(
+                id = 107L, obligationId = 12L, installmentNumber = 1,
+                title = "طلب قرض‌الحسنه",
+                dueDateJalali = "1405/06/11", amountToman = 5_000_000L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+
+        val plan = com.example.domain.LoanInstallmentScheduleReminderEngine.buildSchedulePlan(
+            installments = installments,
+            obligations = obligations,
+            counterparties = counterparties,
+            todayJalali = today,
+            leadDays = 3,
+            reminderHour24 = 9,
+            horizonDays = 45,
+            nowEpochMillis = nowMillis,
+            timeZone = tz
+        )
+
+        // Paid (106) and Receivable (107) excluded -> 5 active loan/installment items
+        assertEquals(5, plan.allPlannedItems.size)
+        assertTrue(plan.allPlannedItems.none { it.installmentId == 106L || it.installmentId == 107L })
+
+        // Immediate items: Overdue (101), Due Today (102), Due Soon (103)
+        assertEquals(3, plan.immediateItems.size)
+        assertEquals(com.example.domain.LoanReminderUrgency.OVERDUE, plan.immediateItems[0].urgency)
+        assertEquals(101L, plan.immediateItems[0].installmentId)
+        assertEquals(0L, plan.immediateItems[0].initialDelayMillis)
+        assertEquals(com.example.domain.LoanReminderUrgency.DUE_TODAY, plan.immediateItems[1].urgency)
+        assertEquals(102L, plan.immediateItems[1].installmentId)
+        assertEquals(com.example.domain.LoanReminderUrgency.DUE_SOON, plan.immediateItems[2].urgency)
+        assertEquals(103L, plan.immediateItems[2].installmentId)
+
+        // Future scheduled items: Snoozed (105, due 1405/06/18 -> trigger 1405/06/15) & Future (104, due 1405/06/20 -> trigger 1405/06/17)
+        assertEquals(2, plan.futureScheduledItems.size)
+        val snoozedItem = plan.futureScheduledItems[0]
+        assertEquals(105L, snoozedItem.installmentId)
+        assertEquals("1405/06/18", snoozedItem.dueDateJalali)
+        assertEquals("1405/06/15", snoozedItem.reminderTriggerDateJalali)
+        assertEquals(com.example.domain.LoanReminderUrgency.SCHEDULED_FUTURE, snoozedItem.urgency)
+        assertTrue(snoozedItem.initialDelayMillis > 0L)
+
+        val futureItem = plan.futureScheduledItems[1]
+        assertEquals(104L, futureItem.installmentId)
+        assertEquals("1405/06/17", futureItem.reminderTriggerDateJalali)
+        // 7 days and 1 hour from 1405/06/10 08:00 to 1405/06/17 09:00 = (7*24 + 1) hours
+        val expectedMillis = (7L * 24L + 1L) * 3_600_000L
+        assertEquals(expectedMillis, futureItem.initialDelayMillis)
+        assertEquals("loan_rem_104_1405/06/20_1405/06/10", futureItem.dedupKey)
+        assertEquals(17_300_000L, plan.totalUpcomingAmountToman)
+
+        // Verify WorkManager periodic & per-installment targeted request specifications
+        val periodicReq = com.example.notification.UpcomingLoanPaymentWorkScheduler.buildPeriodicSweepWorkRequest()
+        assertTrue(periodicReq.workSpec.constraints.requiresBatteryNotLow())
+        assertTrue(periodicReq.workSpec.constraints.requiresStorageNotLow())
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, periodicReq.workSpec.backoffPolicy)
+        assertTrue(periodicReq.tags.contains(com.example.notification.UpcomingLoanPaymentWorkScheduler.TAG_PERIODIC_LOAN_SWEEP))
+
+        val targetedReq = com.example.notification.UpcomingLoanPaymentWorkScheduler.buildTargetedInstallmentWorkRequest(futureItem)
+        assertEquals(expectedMillis, targetedReq.workSpec.initialDelay)
+        assertEquals(
+            104L,
+            targetedReq.workSpec.input.getLong(
+                com.example.notification.UpcomingLoanPaymentWorkScheduler.KEY_TARGET_INSTALLMENT_ID,
+                -1L
+            )
+        )
+        assertTrue(targetedReq.tags.contains(com.example.notification.UpcomingLoanPaymentWorkScheduler.TAG_SCHEDULED_LOAN_REMINDER))
+        assertTrue(targetedReq.workSpec.constraints.requiresBatteryNotLow())
+    }
 }
 
 

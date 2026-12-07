@@ -94,6 +94,10 @@
                 android:resource="@xml/tarazino_quick_add_button_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".notification.LoanPaymentNotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

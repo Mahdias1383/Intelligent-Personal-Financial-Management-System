@@ -1775,6 +1775,18 @@ fun ReportsAndSettingsScreen(
                 }
             }
 
+            // WorkManager Loan & Installment Scheduled Local Push Notification Engine Card
+            item(key = "settings_loan_workmanager_scheduler_card", contentType = "settings_card") {
+                com.example.ui.components.LoanInstallmentWorkManagerCard(
+                    installments = uiState.installments,
+                    obligations = uiState.obligations,
+                    counterparties = uiState.counterparties,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onShowToast = onShowToast
+                )
+            }
+
             // Shamsi Installment Due-Date Background Worker & Local Notification Card
             item(key = "settings_shamsi_notifications_card", contentType = "settings_card") {
                 var bgReminderEnabled by remember {
