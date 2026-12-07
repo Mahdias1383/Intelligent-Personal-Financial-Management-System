@@ -4166,6 +4166,75 @@ class ExampleUnitTest {
         assertEquals(null, com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("file:///etc/passwd"))
         assertEquals(null, com.example.domain.DailyFinancialNewsFeedEngine.sanitizeHttpUrl("not a url"))
     }
+
+    @Test
+    fun verifyDebtSnowballVsAvalancheChartDatasetEngine() {
+        val sampleDebts = listOf(
+            com.example.domain.CalculatorDebtItem(
+                id = "d_high_apr",
+                name = "کارت اعتباری ۳۰٪",
+                balanceToman = 60_000_000L,
+                annualInterestRatePercent = 30.0,
+                minimumPaymentToman = 2_500_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d_small_low_apr",
+                name = "وام کوچک ۶٪",
+                balanceToman = 12_000_000L,
+                annualInterestRatePercent = 6.0,
+                minimumPaymentToman = 1_000_000L
+            ),
+            com.example.domain.CalculatorDebtItem(
+                id = "d_mid",
+                name = "تسهیلات ۱۸٪",
+                balanceToman = 30_000_000L,
+                annualInterestRatePercent = 18.0,
+                minimumPaymentToman = 1_500_000L
+            )
+        )
+        val report = com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+            debts = sampleDebts,
+            extraMonthlyPaymentToman = 3_000_000L,
+            startDateJalali = "1405/06/01"
+        )
+
+        val dataset = com.example.domain.DebtStrategyChartDataEngine.buildDataset(report)
+
+        // 1. Aligned timeline covers 0..maxMonths inclusively
+        assertEquals(dataset.maxMonths + 1, dataset.alignedSeries.size)
+        assertEquals(102_000_000L, dataset.maxBalanceToman)
+
+        // Month 0 starts at full balance & 0 cumulative interest
+        val startPt = com.example.domain.DebtStrategyChartDataEngine.sampleAtMonth(dataset, 0)
+        assertEquals(102_000_000L, startPt.avalancheBalanceToman)
+        assertEquals(102_000_000L, startPt.snowballBalanceToman)
+        assertEquals(102_000_000L, startPt.minimumOnlyBalanceToman)
+        assertEquals(0L, startPt.avalancheCumulativeInterestToman)
+
+        // Final month finishes with 0 remaining balance on accelerated methods and full cumulative interest
+        val endPt = com.example.domain.DebtStrategyChartDataEngine.sampleAtMonth(dataset, dataset.maxMonths)
+        assertEquals(0L, endPt.avalancheBalanceToman)
+        assertEquals(0L, endPt.snowballBalanceToman)
+        assertEquals(report.avalanche.totalInterestPaidToman, endPt.avalancheCumulativeInterestToman)
+        assertEquals(report.snowball.totalInterestPaidToman, endPt.snowballCumulativeInterestToman)
+        assertTrue(endPt.avalancheCumulativeInterestToman < endPt.snowballCumulativeInterestToman)
+        assertTrue(endPt.avalancheInterestAdvantageOverSnowballAtMonthToman > 0L)
+
+        // 2. Grouped BarChart metrics contain Minimum-Only, Snowball, and Avalanche with valid normalized [0..1] bars
+        assertEquals(3, dataset.impactBars.size)
+        val minBar = dataset.impactBars.first { it.id == "minimum_only" }
+        val sbBar = dataset.impactBars.first { it.id == "snowball" }
+        val avBar = dataset.impactBars.first { it.id == "avalanche" }
+
+        assertEquals(1f, minBar.interestBarFraction, 0.001f)
+        assertEquals(1f, minBar.monthsBarFraction, 0.001f)
+        assertTrue(avBar.interestBarFraction < sbBar.interestBarFraction)
+        assertTrue(sbBar.interestBarFraction < minBar.interestBarFraction)
+        assertTrue(avBar.monthsToDebtFree < minBar.monthsToDebtFree)
+        assertTrue(sbBar.monthsToDebtFree < minBar.monthsToDebtFree)
+        assertTrue(dataset.avalancheInterestReductionPercent >= dataset.snowballInterestReductionPercent)
+        assertTrue(dataset.avalancheVsSnowballInterestGapToman > 0L)
+    }
 }
 
 

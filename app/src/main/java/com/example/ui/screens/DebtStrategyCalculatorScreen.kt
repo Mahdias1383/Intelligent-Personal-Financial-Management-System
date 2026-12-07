@@ -331,9 +331,9 @@ fun DebtStrategyCalculatorScreen(
                             )
                         }
 
-                        // 3. Interactive Dual-Strategy Payoff Curve & Interest Savings Chart
+                        // 3. Interactive Multi-Chart Snowball vs. Avalanche Studio (Area, Cumulative Interest, Grouped Bars)
                         item(key = "debt_strategy_visual_chart") {
-                            DebtPayoffComparisonChartCard(
+                            com.example.ui.components.DebtSnowballVsAvalancheChartCard(
                                 report = report,
                                 activeStrategy = activeStrategy,
                                 currencyUnit = currencyUnit,

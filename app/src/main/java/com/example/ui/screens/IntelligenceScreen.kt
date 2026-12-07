@@ -1261,6 +1261,39 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 4.45. INTERACTIVE DEBT SNOWBALL VS. AVALANCHE MULTI-CHART VISUALIZATION
+        // =========================================================================
+        item(key = "intel_snowball_vs_avalanche_multi_chart_card", contentType = "intel_simulator_card") {
+            val vizDebts = remember(uiState.obligations, uiState.installments, uiState.counterparties) {
+                val imported = com.example.domain.DebtStrategyCalculatorEngine.importFromPortfolio(
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    counterparties = uiState.counterparties
+                )
+                if (imported.isNotEmpty()) imported else com.example.domain.DebtStrategyCalculatorEngine.createSampleScenarioDebts()
+            }
+            var interactiveExtraBudget by remember(uiState.extraPayoffBudgetToman) {
+                mutableLongStateOf(uiState.extraPayoffBudgetToman.coerceAtLeast(1_500_000L))
+            }
+            val interactiveReport = remember(vizDebts, interactiveExtraBudget, uiState.debtPriorityConfig) {
+                com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+                    debts = vizDebts,
+                    extraMonthlyPaymentToman = interactiveExtraBudget,
+                    priorityConfig = uiState.debtPriorityConfig
+                )
+            }
+            com.example.ui.components.DebtSnowballVsAvalancheChartCard(
+                report = interactiveReport,
+                activeStrategy = interactiveReport.recommendedStrategy,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                extraBudgetToman = interactiveExtraBudget,
+                onChangeExtraBudget = { interactiveExtraBudget = it },
+                onOpenFullCalculator = onOpenDebtStrategyCalculator
+            )
+        }
+
+        // =========================================================================
         // 4.5. DEBT SNOWBALL PAYOFF ORDER & ROLLOVER CASCADE VISUALIZATION TOOL
         // =========================================================================
         item(key = "intel_debt_snowball_payoff_order_viz_card", contentType = "intel_simulator_card") {
