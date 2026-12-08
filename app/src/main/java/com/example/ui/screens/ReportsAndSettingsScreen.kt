@@ -335,6 +335,15 @@ fun ReportsAndSettingsScreen(
                 }
             }
 
+            item(key = "reports_full_json_csv_backup_export_card", contentType = "report_card") {
+                com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
+                    com.example.ui.components.FinancialDataJsonCsvBackupCard(
+                        uiState = uiState,
+                        onShowToast = onShowToast
+                    )
+                }
+            }
+
             item(key = "reports_historical_transaction_csv_audit_card", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 1) {
                     com.example.ui.components.HistoricalTransactionCsvAuditCard(
@@ -2788,6 +2797,13 @@ fun ReportsAndSettingsScreen(
                     onImportFromLocalEntry = onImportEncryptedLocalBackupEntry,
                     onImportFromDocumentUri = onImportEncryptedLocalBackupUri,
                     onDeleteBackupEntry = onDeleteLocalEncryptedBackup
+                )
+            }
+
+            item(key = "data_full_json_csv_backup_export_card", contentType = "data_card") {
+                com.example.ui.components.FinancialDataJsonCsvBackupCard(
+                    uiState = uiState,
+                    onShowToast = onShowToast
                 )
             }
 

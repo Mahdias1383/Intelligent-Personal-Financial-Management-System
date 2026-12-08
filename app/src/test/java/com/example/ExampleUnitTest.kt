@@ -4736,6 +4736,152 @@ class ExampleUnitTest {
         assertEquals("USD", deserDebts[0].currencyCode)
         assertEquals(500.0, deserDebts[0].foreignAmount, 0.001)
     }
+
+    @Test
+    fun verifyFullFinancialDataJsonAndCsvBackupExportEngine() {
+        val snapshot = com.example.export.FinancialBackupSnapshot(
+            counterparties = listOf(
+                com.example.data.CounterpartyEntity(id = 1L, name = "بانک \"ملی\", مرکزی")
+            ),
+            obligations = listOf(
+                com.example.data.ObligationEntity(
+                    id = 10L,
+                    counterpartyId = 1L,
+                    title = "وام مسکن",
+                    category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                    principalAmountToman = 100_000_000L,
+                    installmentCount = 2,
+                    firstDueDateJalali = "1405/06/01"
+                )
+            ),
+            installments = listOf(
+                com.example.data.InstallmentEntity(
+                    id = 101L,
+                    obligationId = 10L,
+                    installmentNumber = 1,
+                    title = "قسط ۱",
+                    dueDateJalali = "1405/06/01",
+                    amountToman = 50_000_000L,
+                    paidAmountToman = 50_000_000L,
+                    status = com.example.data.InstallmentStatus.PAID.name
+                ),
+                com.example.data.InstallmentEntity(
+                    id = 102L,
+                    obligationId = 10L,
+                    installmentNumber = 2,
+                    title = "قسط ۲",
+                    dueDateJalali = "1405/07/01",
+                    amountToman = 50_000_000L,
+                    paidAmountToman = 0L,
+                    status = com.example.data.InstallmentStatus.PENDING.name,
+                    note = "=SUM(A1:A2) test"
+                )
+            ),
+            subRecords = listOf(
+                com.example.data.LedgerSubRecordEntity(
+                    id = 201L,
+                    obligationId = 10L,
+                    title = "واریز جزئی",
+                    dateJalali = "1405/06/02",
+                    amountToman = 5_000_000L,
+                    recordType = com.example.data.SubRecordType.PAYMENT.name
+                )
+            ),
+            budgetCategories = listOf(
+                com.example.data.BudgetCategoryEntity(
+                    id = 301L,
+                    name = "خوراک",
+                    yearMonthJalali = "1405/06",
+                    monthlyLimitToman = 12_000_000L,
+                    actualSpentToman = 6_000_000L
+                )
+            ),
+            savingsGoals = listOf(
+                com.example.data.SavingsGoalEntity(
+                    id = 401L,
+                    title = "صندوق اضطراری",
+                    targetAmountToman = 50_000_000L,
+                    savedAmountToman = 20_000_000L,
+                    targetDateJalali = "1406/01/01"
+                )
+            ),
+            debtPayoffGoals = listOf(
+                com.example.data.DebtPayoffGoalEntity(
+                    id = 501L,
+                    obligationId = 10L,
+                    targetPayoffDateJalali = "1405/09/01",
+                    monthlyCommitmentToman = 18_000_000L
+                )
+            ),
+            recurringBills = listOf(
+                com.example.data.RecurringBillEntity(
+                    id = 601L,
+                    title = "اجاره خانه",
+                    amountToman = 15_000_000L,
+                    dueDayOfMonth = 1
+                )
+            ),
+            events = listOf(
+                com.example.data.EventEntity(
+                    id = 701L,
+                    title = "سررسید قسط ۲",
+                    dateJalali = "1405/07/01",
+                    amountToman = 50_000_000L
+                )
+            ),
+            exportedAtJalali = "1405/06/15"
+        )
+
+        // 1. Stats match exact sum across all 9 datasets (1+1+2+1+1+1+1+1+1 = 10)
+        val stats = com.example.export.FullFinancialDataBackupExportEngine.computeStats(snapshot)
+        assertEquals(10, stats.totalRecordsCount)
+        assertEquals(2, stats.paymentScheduleRowsCount)
+
+        // 2. JSON artifact contains valid escaped strings and all 9 top-level collections
+        val jsonArtifact = com.example.export.FullFinancialDataBackupExportEngine.buildArtifact(
+            snapshot,
+            com.example.export.BackupExportFormat.JSON
+        )
+        assertEquals("tarazino_financial_backup_1405-06-15.json", jsonArtifact.fileName)
+        assertEquals("application/json", jsonArtifact.mimeType)
+        assertEquals(10, jsonArtifact.recordCount)
+        assertTrue(jsonArtifact.content.startsWith("{"))
+        assertTrue(jsonArtifact.content.trimEnd().endsWith("}"))
+        assertTrue(jsonArtifact.content.contains("\"schemaVersion\": 6"))
+        assertTrue(jsonArtifact.content.contains("\"paymentSchedules\": ["))
+        assertTrue(jsonArtifact.content.contains("\"debtPayoffGoals\": ["))
+        assertTrue(jsonArtifact.content.contains("\"recurringBills\": ["))
+        assertTrue(jsonArtifact.content.contains("\"totalRemainingScheduledDebtToman\": 50000000"))
+        // Double quotes inside counterparty name are properly JSON-escaped
+        assertTrue(jsonArtifact.content.contains("بانک \\\"ملی\\\", مرکزی"))
+
+        // 3. Unified CSV artifact starts with UTF-8 BOM, includes all 10 records + header = 11 lines, and neutralizes formula injection
+        val csvAll = com.example.export.FullFinancialDataBackupExportEngine.buildArtifact(
+            snapshot,
+            com.example.export.BackupExportFormat.CSV_ALL_DATA
+        )
+        assertTrue(csvAll.content.startsWith("\uFEFF"))
+        assertEquals("text/csv", csvAll.mimeType)
+        val allLines = csvAll.content.removePrefix("\uFEFF").trimEnd().lines()
+        assertEquals(11, allLines.size)
+        assertTrue(csvAll.content.contains("PAYMENT_SCHEDULE"))
+        assertTrue(csvAll.content.contains("DEBT_PAYOFF_GOAL"))
+        // Leading '=' in note is neutralized with leading apostrophe
+        assertTrue(csvAll.content.contains("'=SUM(A1:A2) test"))
+
+        // 4. Dedicated Payment Schedules CSV contains exact header + 2 sorted installment rows
+        val csvSchedules = com.example.export.FullFinancialDataBackupExportEngine.buildArtifact(
+            snapshot,
+            com.example.export.BackupExportFormat.CSV_PAYMENT_SCHEDULES
+        )
+        assertEquals("tarazino_payment_schedules_1405-06-15.csv", csvSchedules.fileName)
+        assertEquals(2, csvSchedules.recordCount)
+        val schedLines = csvSchedules.content.removePrefix("\uFEFF").trimEnd().lines()
+        assertEquals(3, schedLines.size)
+        assertTrue(schedLines[0].startsWith("InstallmentId,ObligationId,ObligationTitle"))
+        assertTrue(schedLines[1].contains("1405/06/01"))
+        assertTrue(schedLines[2].contains("1405/07/01"))
+    }
 }
 
 
