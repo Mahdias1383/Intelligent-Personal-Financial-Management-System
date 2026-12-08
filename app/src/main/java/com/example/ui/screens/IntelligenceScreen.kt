@@ -169,6 +169,8 @@ fun IntelligenceScreen(
     onOpenCurrencyConverter: (() -> Unit)? = null,
     onOpenDebtPriorityConfig: (() -> Unit)? = null,
     onOpenInflationCalculator: (() -> Unit)? = null,
+    onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
+    onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
     onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
@@ -1334,6 +1336,24 @@ fun IntelligenceScreen(
                 onOpenPriorityConfig = onOpenDebtPriorityConfig,
                 currencyUnit = unit,
                 privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
+        // 4.55. DEBT PAYOFF GOALS (اهداف زمان‌بندی‌شده تسویه بدهی با نوار پیشرفت)
+        // =========================================================================
+        item(key = "intel_debt_payoff_goal_tracker_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.DebtPayoffGoalTrackerCard(
+                goals = uiState.debtPayoffGoals,
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                subRecords = uiState.subRecords,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
+                onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal,
+                onLogQuickPayment = onLogPartialPaymentForDebt
             )
         }
 

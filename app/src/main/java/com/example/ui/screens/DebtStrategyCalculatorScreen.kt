@@ -124,7 +124,10 @@ fun DebtStrategyCalculatorScreen(
     portfolioSubRecords: List<com.example.data.LedgerSubRecordEntity> = emptyList(),
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     debtPriorityConfig: com.example.domain.DebtPriorityConfig = com.example.domain.DebtPriorityConfig(),
-    onOpenDebtPriorityConfig: (() -> Unit)? = null
+    onOpenDebtPriorityConfig: (() -> Unit)? = null,
+    debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
+    onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
+    onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -359,6 +362,27 @@ fun DebtStrategyCalculatorScreen(
                                 currencyUnit = currencyUnit,
                                 privacyMasked = privacyMasked
                             )
+                        }
+
+                        // 3.55. Debt Payoff Goal Tracker (Target Dates & Progress Bars)
+                        if (portfolioObligations.any { !it.categoryEnum.isReceivable }) {
+                            item(key = "debt_strategy_payoff_goal_tracker") {
+                                com.example.ui.components.DebtPayoffGoalTrackerCard(
+                                    goals = debtPayoffGoals,
+                                    obligations = portfolioObligations,
+                                    installments = portfolioInstallments,
+                                    counterparties = portfolioCounterparties,
+                                    subRecords = portfolioSubRecords,
+                                    currencyUnit = currencyUnit,
+                                    privacyMasked = privacyMasked,
+                                    onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
+                                    onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal,
+                                    onLogQuickPayment = { obId, amount, dateJalali, note ->
+                                        hasCustomEdits = false
+                                        onLogPartialPaymentForDebt(obId, amount, dateJalali, note)
+                                    }
+                                )
+                            }
                         }
 
                         // 3.6. Live Debt Payoff Progress Tracker & Manual Partial Payment Logger

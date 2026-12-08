@@ -222,7 +222,29 @@ interface TarazinoDao {
     @Query("DELETE FROM recurring_bills WHERE id = :id")
     suspend fun deleteRecurringBillById(id: Long)
 
+    // Debt Payoff Goals (Target Payoff Dates for Specific Debts)
+    @Query("SELECT * FROM debt_payoff_goals ORDER BY targetPayoffDateJalali ASC, id ASC")
+    fun observeAllDebtPayoffGoals(): Flow<List<DebtPayoffGoalEntity>>
+
+    @Query("SELECT * FROM debt_payoff_goals ORDER BY targetPayoffDateJalali ASC, id ASC")
+    suspend fun getAllDebtPayoffGoalsOnce(): List<DebtPayoffGoalEntity>
+
+    @Query("SELECT * FROM debt_payoff_goals WHERE obligationId = :obligationId LIMIT 1")
+    suspend fun getDebtPayoffGoalByObligationId(obligationId: Long): DebtPayoffGoalEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDebtPayoffGoal(goal: DebtPayoffGoalEntity): Long
+
+    @Query("DELETE FROM debt_payoff_goals WHERE id = :id")
+    suspend fun deleteDebtPayoffGoalById(id: Long)
+
+    @Query("DELETE FROM debt_payoff_goals WHERE obligationId = :obligationId")
+    suspend fun deleteDebtPayoffGoalByObligationId(obligationId: Long)
+
     // Full Reset
+    @Query("DELETE FROM debt_payoff_goals")
+    suspend fun clearAllDebtPayoffGoals()
+
     @Query("DELETE FROM recurring_bills")
     suspend fun clearAllRecurringBills()
 

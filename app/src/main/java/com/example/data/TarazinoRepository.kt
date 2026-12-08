@@ -111,6 +111,7 @@ class TarazinoRepository(
     val budgetCategoriesFlow: Flow<List<BudgetCategoryEntity>> = dao.observeAllBudgetCategories()
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
     val recurringBillsFlow: Flow<List<RecurringBillEntity>> = dao.observeAllRecurringBills()
+    val debtPayoffGoalsFlow: Flow<List<DebtPayoffGoalEntity>> = dao.observeAllDebtPayoffGoals()
 
     private val _manualFxRatesState = MutableStateFlow(
         OfflineCurrencyDebtConverterEngine.deserializeRatesFromJson(
@@ -514,6 +515,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllDebtPayoffGoals()
         dao.clearAllRecurringBills()
         dao.clearAllSavingsGoals()
         dao.clearAllBudgetCategories()
@@ -1145,6 +1147,36 @@ class TarazinoRepository(
 
     suspend fun deleteSavingsGoalById(goalId: Long) {
         dao.deleteSavingsGoalById(goalId)
+    }
+
+    // Debt Payoff Goals CRUD (Target Payoff Dates for Specific Debts)
+    suspend fun upsertDebtPayoffGoal(
+        obligationId: Long,
+        targetPayoffDateJalali: String,
+        monthlyCommitmentToman: Long = 0L,
+        note: String = ""
+    ): Long {
+        val today = JalaliCalendarEngine.todayJalali()
+        val normalizedTarget = JalaliCalendarEngine.normalizeJalaliDate(targetPayoffDateJalali)
+        val existing = dao.getDebtPayoffGoalByObligationId(obligationId)
+        val entity = DebtPayoffGoalEntity(
+            id = existing?.id ?: 0L,
+            obligationId = obligationId,
+            targetPayoffDateJalali = normalizedTarget,
+            monthlyCommitmentToman = monthlyCommitmentToman.coerceAtLeast(0L),
+            note = note.trim(),
+            createdAtJalali = existing?.createdAtJalali?.ifBlank { today } ?: today,
+            updatedAtJalali = today
+        )
+        return dao.upsertDebtPayoffGoal(entity)
+    }
+
+    suspend fun deleteDebtPayoffGoalById(goalId: Long) {
+        dao.deleteDebtPayoffGoalById(goalId)
+    }
+
+    suspend fun deleteDebtPayoffGoalByObligationId(obligationId: Long) {
+        dao.deleteDebtPayoffGoalByObligationId(obligationId)
     }
 
     // Recurring Monthly Bills CRUD (Rent, Subscriptions, Fixed Utilities)

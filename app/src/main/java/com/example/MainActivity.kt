@@ -947,6 +947,12 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenInflationCalculator = {
                                         viewModel.openInflationCalculatorScreen()
+                                    },
+                                    onSaveDebtPayoffGoal = { obId, targetDate, commitment, note ->
+                                        viewModel.upsertDebtPayoffGoal(obId, targetDate, commitment, note)
+                                    },
+                                    onDeleteDebtPayoffGoal = { obId ->
+                                        viewModel.deleteDebtPayoffGoal(obId)
                                     }
                                 )
 
@@ -1091,6 +1097,12 @@ fun TarazinoAppRoot(
                                     },
                                     onOpenInflationCalculator = {
                                         viewModel.openInflationCalculatorScreen()
+                                    },
+                                    onSaveDebtPayoffGoal = { obId, targetDate, commitment, note ->
+                                        viewModel.upsertDebtPayoffGoal(obId, targetDate, commitment, note)
+                                    },
+                                    onDeleteDebtPayoffGoal = { obId ->
+                                        viewModel.deleteDebtPayoffGoal(obId)
                                     },
                                     onShowToast = { msg -> viewModel.showToast(msg) }
                                 )
@@ -1359,6 +1371,13 @@ fun TarazinoAppRoot(
                     debtPriorityConfig = uiState.debtPriorityConfig,
                     onOpenDebtPriorityConfig = {
                         viewModel.openDebtPriorityConfigScreen()
+                    },
+                    debtPayoffGoals = uiState.debtPayoffGoals,
+                    onSaveDebtPayoffGoal = { obId, targetDate, commitment, note ->
+                        viewModel.upsertDebtPayoffGoal(obId, targetDate, commitment, note)
+                    },
+                    onDeleteDebtPayoffGoal = { obId ->
+                        viewModel.deleteDebtPayoffGoal(obId)
                     }
                 )
             }

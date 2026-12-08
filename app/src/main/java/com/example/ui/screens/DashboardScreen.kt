@@ -210,6 +210,8 @@ fun DashboardScreen(
     onOpenDebtPriorityConfig: () -> Unit = {},
     onOpenTransactionTagsStudio: () -> Unit = {},
     onOpenInflationCalculator: () -> Unit = {},
+    onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
+    onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -572,7 +574,10 @@ fun DashboardScreen(
                         subRecords = uiState.subRecords,
                         onLogPartialPaymentForDebt = onLogPartialPaymentForDebt,
                         debtPriorityConfig = uiState.debtPriorityConfig,
-                        onOpenDebtPriorityConfig = onOpenDebtPriorityConfig
+                        onOpenDebtPriorityConfig = onOpenDebtPriorityConfig,
+                        debtPayoffGoals = uiState.debtPayoffGoals,
+                        onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
+                        onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal
                     )
                 }
             }

@@ -119,6 +119,7 @@ data class TarazinoUiState(
     val monthlyMilestoneExpenses: List<MonthlyMilestoneExpenseAggregate> = emptyList(),
     val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val recurringPatternReport: com.example.domain.RecurringPatternDetectionReport =
         com.example.domain.RecurringPatternDetectionReport(),
@@ -619,9 +620,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     private val eventsAndPatternsFlow = combine(
         eventsAndTrendsFlow,
-        recurringPatternReportFlow
-    ) { eventsGroup, patternReport ->
-        eventsGroup to patternReport
+        recurringPatternReportFlow,
+        repository.debtPayoffGoalsFlow
+    ) { eventsGroup, patternReport, debtPayoffGoals ->
+        Triple(eventsGroup, patternReport, debtPayoffGoals)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -634,6 +636,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val core = analytics.core
         val eventsGroup = eventsAndPatterns.first
         val patternReport = eventsAndPatterns.second
+        val debtPayoffGoals = eventsAndPatterns.third
         TarazinoUiState(
             isLoading = false,
             activeTab = over.activeTab,
@@ -648,6 +651,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             monthlyMilestoneExpenses = eventsGroup.monthlyMilestoneExpenses,
             budgetCategories = eventsGroup.budgetCategories,
             savingsGoals = eventsGroup.savingsGoals,
+            debtPayoffGoals = debtPayoffGoals,
             recurringBills = eventsGroup.recurringBills,
             recurringPatternReport = patternReport,
             smartAlertQueue = analytics.alerts,
@@ -2528,6 +2532,31 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.setSavingsGoalSavedAmount(goalId, newSavedToman.coerceAtLeast(0L))
             showToast("موجودی هدف پس‌انداز به‌روزرسانی شد.")
+        }
+    }
+
+    fun upsertDebtPayoffGoal(
+        obligationId: Long,
+        targetPayoffDateJalali: String,
+        monthlyCommitmentToman: Long = 0L,
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.upsertDebtPayoffGoal(
+                obligationId = obligationId,
+                targetPayoffDateJalali = targetPayoffDateJalali,
+                monthlyCommitmentToman = monthlyCommitmentToman,
+                note = note
+            )
+            val dateFa = JalaliCalendarEngine.formatJalaliShortText(targetPayoffDateJalali)
+            showToast("هدف تسویه بدهی برای تاریخ $dateFa با موفقیت ثبت شد.")
+        }
+    }
+
+    fun deleteDebtPayoffGoal(obligationId: Long) {
+        viewModelScope.launch {
+            repository.deleteDebtPayoffGoalByObligationId(obligationId)
+            showToast("هدف زمان‌بندی تسویه از این بدهی حذف شد.")
         }
     }
 

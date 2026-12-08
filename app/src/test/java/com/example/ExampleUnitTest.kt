@@ -4473,6 +4473,169 @@ class ExampleUnitTest {
         assertEquals(0L, empty.monthlyEmiToman)
         assertTrue(empty.schedule.isEmpty())
     }
+
+    @Test
+    fun verifyDebtPayoffGoalTrackingEngine() {
+        val today = "1405/06/01"
+        val counterparties = listOf(
+            com.example.data.CounterpartyEntity(id = 1L, name = "بانک سامان"),
+            com.example.data.CounterpartyEntity(id = 2L, name = "فروشگاه تکنو")
+        )
+        val obligations = listOf(
+            // Debt 1: 40M total, 30M paid (75%) -> target in 120 days -> AHEAD_OF_SCHEDULE
+            com.example.data.ObligationEntity(
+                id = 10L,
+                counterpartyId = 1L,
+                title = "وام فوری",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 40_000_000L,
+                installmentCount = 4,
+                firstDueDateJalali = "1405/01/01"
+            ),
+            // Debt 2: 20M total, 0M paid (0%) -> target in the past (1405/05/15) -> PAST_TARGET_DATE
+            com.example.data.ObligationEntity(
+                id = 11L,
+                counterpartyId = 2L,
+                title = "قسط گوشی",
+                category = com.example.data.ObligationCategory.BNPL_PURCHASE.name,
+                principalAmountToman = 20_000_000L,
+                installmentCount = 2,
+                firstDueDateJalali = "1405/02/01"
+            ),
+            // Debt 3: 10M total, 10M paid (100%) -> CLEARED
+            com.example.data.ObligationEntity(
+                id = 12L,
+                counterpartyId = 2L,
+                title = "بدهی تصفیه‌شده",
+                category = com.example.data.ObligationCategory.PERSONAL_DEBT.name,
+                principalAmountToman = 10_000_000L,
+                installmentCount = 1,
+                firstDueDateJalali = "1405/03/01"
+            ),
+            // Debt 4: Active debt without a goal -> appears in availableDebtsWithoutGoal
+            com.example.data.ObligationEntity(
+                id = 13L,
+                counterpartyId = 1L,
+                title = "وام بدون هدف",
+                category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+                principalAmountToman = 15_000_000L,
+                installmentCount = 3,
+                firstDueDateJalali = "1405/05/01"
+            )
+        )
+        val installments = listOf(
+            // Debt 10: 3 paid (30M), 1 unpaid (10M due 1405/12/01)
+            com.example.data.InstallmentEntity(
+                id = 1L, obligationId = 10L, installmentNumber = 1, title = "قسط ۱",
+                dueDateJalali = "1405/01/01", amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 2L, obligationId = 10L, installmentNumber = 2, title = "قسط ۲",
+                dueDateJalali = "1405/02/01", amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 3L, obligationId = 10L, installmentNumber = 3, title = "قسط ۳",
+                dueDateJalali = "1405/03/01", amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 4L, obligationId = 10L, installmentNumber = 4, title = "قسط ۴",
+                dueDateJalali = "1405/12/01", amountToman = 10_000_000L, paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            // Debt 11: 2 unpaid installments (20M remaining)
+            com.example.data.InstallmentEntity(
+                id = 5L, obligationId = 11L, installmentNumber = 1, title = "قسط ۱",
+                dueDateJalali = "1405/05/01", amountToman = 10_000_000L, paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.OVERDUE.name
+            ),
+            com.example.data.InstallmentEntity(
+                id = 6L, obligationId = 11L, installmentNumber = 2, title = "قسط ۲",
+                dueDateJalali = "1405/06/01", amountToman = 10_000_000L, paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            ),
+            // Debt 12: 1 paid installment (10M paid, 0 remaining)
+            com.example.data.InstallmentEntity(
+                id = 7L, obligationId = 12L, installmentNumber = 1, title = "قسط ۱",
+                dueDateJalali = "1405/03/01", amountToman = 10_000_000L, paidAmountToman = 10_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name
+            ),
+            // Debt 13: 1 unpaid (15M remaining, no goal assigned yet)
+            com.example.data.InstallmentEntity(
+                id = 8L, obligationId = 13L, installmentNumber = 1, title = "قسط ۱",
+                dueDateJalali = "1405/09/01", amountToman = 15_000_000L, paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+
+        val goals = listOf(
+            com.example.data.DebtPayoffGoalEntity(
+                id = 100L,
+                obligationId = 10L,
+                targetPayoffDateJalali = "1405/10/01",
+                createdAtJalali = "1405/01/01"
+            ),
+            com.example.data.DebtPayoffGoalEntity(
+                id = 101L,
+                obligationId = 11L,
+                targetPayoffDateJalali = "1405/05/15",
+                createdAtJalali = "1405/02/01"
+            ),
+            com.example.data.DebtPayoffGoalEntity(
+                id = 102L,
+                obligationId = 12L,
+                targetPayoffDateJalali = "1405/08/01",
+                createdAtJalali = "1405/03/01"
+            )
+        )
+
+        val summary = com.example.domain.DebtPayoffGoalEngine.buildSummary(
+            goals = goals,
+            obligations = obligations,
+            installments = installments,
+            counterparties = counterparties,
+            subRecords = emptyList(),
+            todayJalali = today
+        )
+
+        assertEquals(3, summary.goals.size)
+        // Sorted by urgency: PAST_TARGET_DATE (11) -> AHEAD_OF_SCHEDULE (10) -> CLEARED (12)
+        val overdueGoal = summary.goals[0]
+        assertEquals(11L, overdueGoal.obligationId)
+        assertEquals(com.example.domain.DebtPayoffGoalPaceStatus.PAST_TARGET_DATE, overdueGoal.paceStatus)
+        assertEquals(0, overdueGoal.progressPercent)
+        assertEquals(20_000_000L, overdueGoal.requiredMonthlyPayoffToman)
+        assertTrue(overdueGoal.daysRemaining < 0)
+
+        val aheadGoal = summary.goals[1]
+        assertEquals(10L, aheadGoal.obligationId)
+        assertEquals(com.example.domain.DebtPayoffGoalPaceStatus.AHEAD_OF_SCHEDULE, aheadGoal.paceStatus)
+        assertEquals(75, aheadGoal.progressPercent)
+        assertEquals(0.75f, aheadGoal.progressFraction, 0.001f)
+        assertTrue(aheadGoal.daysSavedVsSchedule >= 55) // 1405/10/01 vs natural 1405/12/01 (~60 days saved)
+        assertTrue(aheadGoal.requiredMonthlyPayoffToman in 2_400_000L..2_600_000L)
+
+        val clearedGoal = summary.goals[2]
+        assertEquals(12L, clearedGoal.obligationId)
+        assertEquals(com.example.domain.DebtPayoffGoalPaceStatus.CLEARED, clearedGoal.paceStatus)
+        assertEquals(100, clearedGoal.progressPercent)
+        assertEquals(0L, clearedGoal.requiredMonthlyPayoffToman)
+
+        // Portfolio rollup: 70M total targeted, 40M paid -> 57%
+        assertEquals(70_000_000L, summary.totalTargetedDebtToman)
+        assertEquals(40_000_000L, summary.totalPaidTowardGoalsToman)
+        assertEquals(30_000_000L, summary.totalRemainingTowardGoalsToman)
+        assertEquals(57, summary.overallProgressPercent)
+        assertEquals(1, summary.clearedGoalsCount)
+        assertEquals(1, summary.onTrackOrAheadCount)
+        assertEquals(1, summary.needsAttentionCount)
+
+        // Unassigned active debt candidate
+        assertEquals(1, summary.availableDebtsWithoutGoal.size)
+        assertEquals(13L, summary.availableDebtsWithoutGoal.first().obligationId)
+    }
 }
 
 

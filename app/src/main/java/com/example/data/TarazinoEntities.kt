@@ -366,3 +366,25 @@ data class RecurringBillEntity(
         }
 }
 
+/**
+ * Room entity persisted in `debt_payoff_goals` allowing users to set a custom target payoff date
+ * and optional monthly payoff commitment for clearing any specific debt obligation.
+ */
+@Entity(
+    tableName = "debt_payoff_goals",
+    indices = [
+        Index(value = ["obligationId"], unique = true),
+        Index(value = ["targetPayoffDateJalali"])
+    ]
+)
+data class DebtPayoffGoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val obligationId: Long,
+    val targetPayoffDateJalali: String,
+    val monthlyCommitmentToman: Long = 0L,
+    val note: String = "",
+    val createdAtJalali: String = "",
+    val updatedAtJalali: String = ""
+)
+
+

@@ -115,6 +115,9 @@ fun DashboardStrategyTabContent(
     onLogPartialPaymentForDebt: (obligationId: Long, amountToman: Long, paymentDateJalali: String, note: String) -> Unit = { _, _, _, _ -> },
     debtPriorityConfig: DebtPriorityConfig = DebtPriorityConfig(),
     onOpenDebtPriorityConfig: (() -> Unit)? = null,
+    debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
+    onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
+    onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -236,6 +239,20 @@ fun DashboardStrategyTabContent(
                 }
             }
         }
+
+        // 1.20. Debt Payoff Goal Tracker (Target Payoff Dates + Progress Bars)
+        DebtPayoffGoalTrackerCard(
+            goals = debtPayoffGoals,
+            obligations = obligations,
+            installments = installments,
+            counterparties = counterparties,
+            subRecords = subRecords,
+            currencyUnit = currencyUnit,
+            privacyMasked = privacyMasked,
+            onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
+            onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal,
+            onLogQuickPayment = onLogPartialPaymentForDebt
+        )
 
         // 1.25. Interactive Debt Payoff Progress Tracker & Manual Partial Payment Logger
         DebtPayoffProgressTrackerSection(
