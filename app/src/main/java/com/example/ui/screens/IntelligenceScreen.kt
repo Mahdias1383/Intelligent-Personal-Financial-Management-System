@@ -173,6 +173,14 @@ fun IntelligenceScreen(
     onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
     onUpdateManualFxRate: (com.example.domain.ForeignDebtCurrency, Long) -> Unit = { _, _ -> },
     onResetManualFxRate: (com.example.domain.ForeignDebtCurrency) -> Unit = {},
+    onSaveNetWorthSnapshot: (
+        yearMonthJalali: String,
+        cashAndBankToman: Long,
+        investmentsAndGoldToman: Long,
+        propertyAndOtherAssetsToman: Long,
+        extraLiabilitiesToman: Long,
+        note: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
@@ -1249,6 +1257,22 @@ fun IntelligenceScreen(
                     }
                 }
             }
+        }
+
+        // =========================================================================
+        // 4.28. DYNAMIC NET WORTH TRACKER CHART (ASSETS VS LIABILITIES OVER TIME)
+        // =========================================================================
+        item(key = "intel_net_worth_tracker_chart_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.NetWorthTrackerChartCard(
+                snapshots = uiState.netWorthSnapshots,
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                subRecords = uiState.subRecords,
+                savingsGoals = uiState.savingsGoals,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onSaveSnapshot = onSaveNetWorthSnapshot
+            )
         }
 
         // =========================================================================

@@ -959,6 +959,9 @@ fun TarazinoAppRoot(
                                     },
                                     onResetManualFxRate = { curr ->
                                         viewModel.resetManualExchangeRate(curr)
+                                    },
+                                    onSaveNetWorthSnapshot = { ym, cash, inv, prop, extraLiab, note ->
+                                        viewModel.upsertNetWorthSnapshot(ym, cash, inv, prop, extraLiab, note)
                                     }
                                 )
 
@@ -1115,6 +1118,9 @@ fun TarazinoAppRoot(
                                     },
                                     onResetManualFxRate = { curr ->
                                         viewModel.resetManualExchangeRate(curr)
+                                    },
+                                    onSaveNetWorthSnapshot = { ym, cash, inv, prop, extraLiab, note ->
+                                        viewModel.upsertNetWorthSnapshot(ym, cash, inv, prop, extraLiab, note)
                                     },
                                     onShowToast = { msg -> viewModel.showToast(msg) }
                                 )

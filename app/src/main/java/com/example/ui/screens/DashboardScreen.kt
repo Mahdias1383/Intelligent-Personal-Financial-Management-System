@@ -214,6 +214,14 @@ fun DashboardScreen(
     onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
     onUpdateManualFxRate: (com.example.domain.ForeignDebtCurrency, Long) -> Unit = { _, _ -> },
     onResetManualFxRate: (com.example.domain.ForeignDebtCurrency) -> Unit = {},
+    onSaveNetWorthSnapshot: (
+        yearMonthJalali: String,
+        cashAndBankToman: Long,
+        investmentsAndGoldToman: Long,
+        propertyAndOtherAssetsToman: Long,
+        extraLiabilitiesToman: Long,
+        note: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -463,6 +471,18 @@ fun DashboardScreen(
                     )
                 }
             }
+            item(key = "dashboard_annual_net_worth_tracker_chart") {
+                com.example.ui.components.NetWorthTrackerChartCard(
+                    snapshots = uiState.netWorthSnapshots,
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    subRecords = uiState.subRecords,
+                    savingsGoals = uiState.savingsGoals,
+                    currencyUnit = unit,
+                    privacyMasked = masked,
+                    onSaveSnapshot = onSaveNetWorthSnapshot
+                )
+            }
         } else if (selectedSubTab == DashboardSubTab.CALENDAR) {
             item(key = "dashboard_savings_goal_calendar_heatmap") {
                 Box(
@@ -658,6 +678,22 @@ fun DashboardScreen(
                     onReviewAndAddClick = onOpenBudgetTracker
                 )
             }
+        }
+
+        // =========================================================================
+        // 0.70. DYNAMIC NET WORTH TRACKER CHART (ASSETS VS LIABILITIES FROM ROOM)
+        // =========================================================================
+        item(key = "dashboard_overview_net_worth_tracker_chart") {
+            com.example.ui.components.NetWorthTrackerChartCard(
+                snapshots = uiState.netWorthSnapshots,
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                subRecords = uiState.subRecords,
+                savingsGoals = uiState.savingsGoals,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onSaveSnapshot = onSaveNetWorthSnapshot
+            )
         }
 
         // =========================================================================

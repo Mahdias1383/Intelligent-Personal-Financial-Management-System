@@ -120,6 +120,7 @@ data class TarazinoUiState(
     val budgetCategories: List<BudgetCategoryEntity> = emptyList(),
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
+    val netWorthSnapshots: List<com.example.data.NetWorthSnapshotEntity> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val recurringPatternReport: com.example.domain.RecurringPatternDetectionReport =
         com.example.domain.RecurringPatternDetectionReport(),
@@ -621,9 +622,10 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
     private val eventsAndPatternsFlow = combine(
         eventsAndTrendsFlow,
         recurringPatternReportFlow,
-        repository.debtPayoffGoalsFlow
-    ) { eventsGroup, patternReport, debtPayoffGoals ->
-        Triple(eventsGroup, patternReport, debtPayoffGoals)
+        repository.debtPayoffGoalsFlow,
+        repository.netWorthSnapshotsFlow
+    ) { eventsGroup, patternReport, debtPayoffGoals, netWorthSnapshots ->
+        Triple(eventsGroup, patternReport, debtPayoffGoals to netWorthSnapshots)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -636,7 +638,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val core = analytics.core
         val eventsGroup = eventsAndPatterns.first
         val patternReport = eventsAndPatterns.second
-        val debtPayoffGoals = eventsAndPatterns.third
+        val (debtPayoffGoals, netWorthSnapshots) = eventsAndPatterns.third
         TarazinoUiState(
             isLoading = false,
             activeTab = over.activeTab,
@@ -652,6 +654,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             budgetCategories = eventsGroup.budgetCategories,
             savingsGoals = eventsGroup.savingsGoals,
             debtPayoffGoals = debtPayoffGoals,
+            netWorthSnapshots = netWorthSnapshots,
             recurringBills = eventsGroup.recurringBills,
             recurringPatternReport = patternReport,
             smartAlertQueue = analytics.alerts,
@@ -2557,6 +2560,29 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.deleteDebtPayoffGoalByObligationId(obligationId)
             showToast("هدف زمان‌بندی تسویه از این بدهی حذف شد.")
+        }
+    }
+
+    fun upsertNetWorthSnapshot(
+        yearMonthJalali: String,
+        cashAndBankToman: Long,
+        investmentsAndGoldToman: Long,
+        propertyAndOtherAssetsToman: Long,
+        extraLiabilitiesToman: Long = 0L,
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.upsertNetWorthSnapshot(
+                yearMonthJalali = yearMonthJalali,
+                cashAndBankToman = cashAndBankToman,
+                investmentsAndGoldToman = investmentsAndGoldToman,
+                propertyAndOtherAssetsToman = propertyAndOtherAssetsToman,
+                extraLiabilitiesToman = extraLiabilitiesToman,
+                note = note
+            )
+            val parsed = JalaliCalendarEngine.parseJalali("${yearMonthJalali.trim().take(7)}/01")
+            val monthLabel = JalaliCalendarEngine.formatJalaliMonthYear(parsed.year, parsed.month)
+            showToast("تراز دارایی و بدهی $monthLabel در پایگاه داده Room ذخیره شد.")
         }
     }
 

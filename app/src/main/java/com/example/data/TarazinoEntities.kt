@@ -387,4 +387,30 @@ data class DebtPayoffGoalEntity(
     val updatedAtJalali: String = ""
 )
 
+/**
+ * Room entity persisted in `net_worth_snapshots` storing monthly historical asset and extra
+ * liability snapshots so the Net Worth tracker can chart Assets vs. Liabilities over time
+ * alongside live Room obligations, installments, receivables, and savings goals.
+ */
+@Entity(
+    tableName = "net_worth_snapshots",
+    indices = [
+        Index(value = ["yearMonthJalali"], unique = true)
+    ]
+)
+data class NetWorthSnapshotEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val yearMonthJalali: String,
+    val cashAndBankToman: Long = 0L,
+    val investmentsAndGoldToman: Long = 0L,
+    val propertyAndOtherAssetsToman: Long = 0L,
+    val extraLiabilitiesToman: Long = 0L,
+    val note: String = "",
+    val recordedAtJalali: String = ""
+) {
+    val manualAssetsTotalToman: Long
+        get() = (cashAndBankToman + investmentsAndGoldToman + propertyAndOtherAssetsToman).coerceAtLeast(0L)
+}
+
+
 

@@ -112,6 +112,7 @@ class TarazinoRepository(
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = dao.observeAllSavingsGoals()
     val recurringBillsFlow: Flow<List<RecurringBillEntity>> = dao.observeAllRecurringBills()
     val debtPayoffGoalsFlow: Flow<List<DebtPayoffGoalEntity>> = dao.observeAllDebtPayoffGoals()
+    val netWorthSnapshotsFlow: Flow<List<NetWorthSnapshotEntity>> = dao.observeAllNetWorthSnapshots()
 
     private val _manualFxRatesState = MutableStateFlow(
         OfflineCurrencyDebtConverterEngine.deserializeRatesFromJson(
@@ -515,6 +516,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllNetWorthSnapshots()
         dao.clearAllDebtPayoffGoals()
         dao.clearAllRecurringBills()
         dao.clearAllSavingsGoals()
@@ -1177,6 +1179,36 @@ class TarazinoRepository(
 
     suspend fun deleteDebtPayoffGoalByObligationId(obligationId: Long) {
         dao.deleteDebtPayoffGoalByObligationId(obligationId)
+    }
+
+    // Historical Net Worth Snapshots CRUD (Assets vs. Liabilities Over Time)
+    suspend fun upsertNetWorthSnapshot(
+        yearMonthJalali: String,
+        cashAndBankToman: Long,
+        investmentsAndGoldToman: Long,
+        propertyAndOtherAssetsToman: Long,
+        extraLiabilitiesToman: Long = 0L,
+        note: String = ""
+    ): Long {
+        val today = JalaliCalendarEngine.todayJalali()
+        val parsedYm = JalaliCalendarEngine.parseJalali("${yearMonthJalali.trim().take(7)}/01")
+        val canonicalYm = JalaliCalendarEngine.formatMonthPrefix(parsedYm.year, parsedYm.month)
+        val existing = dao.getNetWorthSnapshotByYearMonth(canonicalYm)
+        val entity = NetWorthSnapshotEntity(
+            id = existing?.id ?: 0L,
+            yearMonthJalali = canonicalYm,
+            cashAndBankToman = cashAndBankToman.coerceAtLeast(0L),
+            investmentsAndGoldToman = investmentsAndGoldToman.coerceAtLeast(0L),
+            propertyAndOtherAssetsToman = propertyAndOtherAssetsToman.coerceAtLeast(0L),
+            extraLiabilitiesToman = extraLiabilitiesToman.coerceAtLeast(0L),
+            note = note.trim(),
+            recordedAtJalali = today
+        )
+        return dao.upsertNetWorthSnapshot(entity)
+    }
+
+    suspend fun deleteNetWorthSnapshotById(snapshotId: Long) {
+        dao.deleteNetWorthSnapshotById(snapshotId)
     }
 
     // Recurring Monthly Bills CRUD (Rent, Subscriptions, Fixed Utilities)

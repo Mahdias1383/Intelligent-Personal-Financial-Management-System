@@ -4882,7 +4882,138 @@ class ExampleUnitTest {
         assertTrue(schedLines[1].contains("1405/06/01"))
         assertTrue(schedLines[2].contains("1405/07/01"))
     }
+
+    @Test
+    fun verifyNetWorthHistoricalTrackerEngine() {
+        val snapshots = listOf(
+            com.example.data.NetWorthSnapshotEntity(
+                id = 1L,
+                yearMonthJalali = "1405/02",
+                cashAndBankToman = 10_000_000L,
+                investmentsAndGoldToman = 5_000_000L,
+                propertyAndOtherAssetsToman = 0L,
+                extraLiabilitiesToman = 2_000_000L
+            ),
+            com.example.data.NetWorthSnapshotEntity(
+                id = 2L,
+                yearMonthJalali = "1405/05",
+                cashAndBankToman = 40_000_000L,
+                investmentsAndGoldToman = 30_000_000L,
+                propertyAndOtherAssetsToman = 20_000_000L,
+                extraLiabilitiesToman = 1_000_000L
+            )
+        )
+
+        val debtOb = com.example.data.ObligationEntity(
+            id = 50L,
+            counterpartyId = 1L,
+            title = "وام مسکن نمونه",
+            category = com.example.data.ObligationCategory.INSTALLMENT_LOAN.name,
+            scheduleMode = com.example.data.ScheduleMode.AUTO_SCHEDULE.name,
+            principalAmountToman = 60_000_000L,
+            firstDueDateJalali = "1405/01/15",
+            createdAtJalali = "1405/01/01"
+        )
+        val receivableOb = com.example.data.ObligationEntity(
+            id = 51L,
+            counterpartyId = 2L,
+            title = "طلب قرض‌الحسنه",
+            category = com.example.data.ObligationCategory.PERSONAL_RECEIVABLE.name,
+            scheduleMode = com.example.data.ScheduleMode.RUNNING_LEDGER.name,
+            principalAmountToman = 12_000_000L,
+            firstDueDateJalali = "1405/02/10",
+            createdAtJalali = "1405/02/01"
+        )
+
+        val installments = listOf(
+            com.example.data.InstallmentEntity(
+                id = 501L,
+                obligationId = 50L,
+                installmentNumber = 1,
+                title = "قسط ۱",
+                dueDateJalali = "1405/02/15",
+                amountToman = 20_000_000L,
+                paidAmountToman = 20_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name,
+                paidDateJalali = "1405/02/20"
+            ),
+            com.example.data.InstallmentEntity(
+                id = 502L,
+                obligationId = 50L,
+                installmentNumber = 2,
+                title = "قسط ۲",
+                dueDateJalali = "1405/04/15",
+                amountToman = 20_000_000L,
+                paidAmountToman = 20_000_000L,
+                status = com.example.data.InstallmentStatus.PAID.name,
+                paidDateJalali = "1405/04/18"
+            ),
+            com.example.data.InstallmentEntity(
+                id = 503L,
+                obligationId = 50L,
+                installmentNumber = 3,
+                title = "قسط ۳",
+                dueDateJalali = "1405/07/15",
+                amountToman = 20_000_000L,
+                paidAmountToman = 0L,
+                status = com.example.data.InstallmentStatus.PENDING.name
+            )
+        )
+
+        val savingsGoals = listOf(
+            com.example.data.SavingsGoalEntity(
+                id = 90L,
+                title = "صندوق اضطراری",
+                targetAmountToman = 30_000_000L,
+                savedAmountToman = 10_000_000L,
+                createdAtJalali = "1405/01/01"
+            )
+        )
+
+        val report = com.example.domain.NetWorthTrackerEngine.buildHistoricalReport(
+            snapshots = snapshots,
+            obligations = listOf(debtOb, receivableOb),
+            installments = installments,
+            subRecords = emptyList(),
+            savingsGoals = savingsGoals,
+            range = com.example.domain.NetWorthTimeRange.SIX_MONTHS,
+            todayJalali = "1405/06/15"
+        )
+
+        // 1. 6-month Jalali window ends at 1405/06
+        assertEquals(6, report.points.size)
+        assertEquals("1405/01", report.points.first().yearMonthJalali)
+        assertEquals("1405/06", report.points.last().yearMonthJalali)
+        assertEquals(2, report.explicitSnapshotsCount)
+
+        // 2. Month 1 (1405/01): no snapshot yet, full 60M loan unpaid => negative Net Worth
+        val m1 = report.points[0]
+        assertEquals(60_000_000L, m1.totalLiabilitiesToman)
+        assertTrue(m1.netWorthToman < 0L)
+        assertTrue(report.chartMinValueToman < 0L)
+
+        // 3. Month 2 (1405/02): 15M manual assets + 12M receivable + savings vs 40M remaining loan + 2M extra = 42M liabilities
+        val m2 = report.points[1]
+        assertTrue(m2.hasExplicitSnapshot)
+        assertEquals(15_000_000L, m2.manualAssetsToman)
+        assertEquals(12_000_000L, m2.receivablesAssetToman)
+        assertEquals(42_000_000L, m2.totalLiabilitiesToman)
+
+        // 4. Month 6 (1405/06): 90M snapshot carried forward from 1405/05 + 10M savings + 12M receivable = 112M assets vs 21M liabilities => +91M Net Worth
+        val m6 = report.points.last()
+        assertTrue(!m6.hasExplicitSnapshot)
+        assertEquals(90_000_000L, m6.manualAssetsToman)
+        assertEquals(10_000_000L, m6.savingsGoalsAssetToman)
+        assertEquals(12_000_000L, m6.receivablesAssetToman)
+        assertEquals(112_000_000L, m6.totalAssetsToman)
+        assertEquals(21_000_000L, m6.totalLiabilitiesToman)
+        assertEquals(91_000_000L, m6.netWorthToman)
+        assertEquals(91_000_000L, report.latestNetWorthToman)
+        assertTrue(report.periodNetWorthChangeToman > 0L)
+        assertEquals(19, report.debtToAssetRatioPercent)
+    }
 }
+
 
 
 

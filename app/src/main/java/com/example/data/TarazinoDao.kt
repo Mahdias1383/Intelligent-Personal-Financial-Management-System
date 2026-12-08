@@ -241,7 +241,26 @@ interface TarazinoDao {
     @Query("DELETE FROM debt_payoff_goals WHERE obligationId = :obligationId")
     suspend fun deleteDebtPayoffGoalByObligationId(obligationId: Long)
 
+    // Historical Net Worth Snapshots (Assets vs. Liabilities Over Time)
+    @Query("SELECT * FROM net_worth_snapshots ORDER BY yearMonthJalali ASC, id ASC")
+    fun observeAllNetWorthSnapshots(): Flow<List<NetWorthSnapshotEntity>>
+
+    @Query("SELECT * FROM net_worth_snapshots ORDER BY yearMonthJalali ASC, id ASC")
+    suspend fun getAllNetWorthSnapshotsOnce(): List<NetWorthSnapshotEntity>
+
+    @Query("SELECT * FROM net_worth_snapshots WHERE yearMonthJalali = :yearMonthJalali LIMIT 1")
+    suspend fun getNetWorthSnapshotByYearMonth(yearMonthJalali: String): NetWorthSnapshotEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNetWorthSnapshot(snapshot: NetWorthSnapshotEntity): Long
+
+    @Query("DELETE FROM net_worth_snapshots WHERE id = :id")
+    suspend fun deleteNetWorthSnapshotById(id: Long)
+
     // Full Reset
+    @Query("DELETE FROM net_worth_snapshots")
+    suspend fun clearAllNetWorthSnapshots()
+
     @Query("DELETE FROM debt_payoff_goals")
     suspend fun clearAllDebtPayoffGoals()
 
