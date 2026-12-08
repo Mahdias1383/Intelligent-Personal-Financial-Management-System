@@ -4636,6 +4636,106 @@ class ExampleUnitTest {
         assertEquals(1, summary.availableDebtsWithoutGoal.size)
         assertEquals(13L, summary.availableDebtsWithoutGoal.first().obligationId)
     }
+
+    @Test
+    fun verifySimpleOfflineCurrencyConverterEngine() {
+        val manualRates = mapOf(
+            com.example.domain.ForeignDebtCurrency.USD to 80_000L,
+            com.example.domain.ForeignDebtCurrency.EUR to 100_000L
+        )
+        val customCurrencies = listOf(
+            com.example.domain.CustomOfflineCurrency(
+                code = "CHF",
+                nameFa = "فرانک سوئیس",
+                symbol = "Fr",
+                rateToToman = 90_000.0
+            )
+        )
+
+        val catalog = com.example.domain.SimpleOfflineCurrencyConverterEngine.buildCurrencyCatalog(
+            manualRates = manualRates,
+            customCurrencies = customCurrencies
+        )
+        assertTrue(catalog.any { it.isBaseToman && it.code == "TOMAN" })
+        assertTrue(catalog.any { it.isCustom && it.code == "CHF" && it.rateToToman == 90_000.0 })
+
+        // 1. USD -> TOMAN (100 USD * 80,000 = 8,000,000 Toman)
+        val usdToToman = com.example.domain.SimpleOfflineCurrencyConverterEngine.convert(
+            amount = 100.0,
+            fromCode = "USD",
+            toCode = "TOMAN",
+            catalog = catalog
+        )
+        assertEquals(8_000_000.0, usdToToman.convertedAmount, 0.01)
+        assertEquals(8_000_000L, usdToToman.equivalentToman)
+
+        // 2. TOMAN -> USD (8,000,000 / 80,000 = 100 USD)
+        val tomanToUsd = com.example.domain.SimpleOfflineCurrencyConverterEngine.convert(
+            amount = 8_000_000.0,
+            fromCode = "TOMAN",
+            toCode = "USD",
+            catalog = catalog
+        )
+        assertEquals(100.0, tomanToUsd.convertedAmount, 0.001)
+
+        // 3. Cross-currency conversion: 200 EUR -> USD (200 * 100,000 / 80,000 = 250 USD)
+        val eurToUsd = com.example.domain.SimpleOfflineCurrencyConverterEngine.convert(
+            amount = 200.0,
+            fromCode = "EUR",
+            toCode = "USD",
+            catalog = catalog
+        )
+        assertEquals(250.0, eurToUsd.convertedAmount, 0.001)
+        assertEquals(1.25, eurToUsd.effectiveUnitRate, 0.001)
+
+        // 4. Custom currency conversion: 100 CHF -> EUR (100 * 90,000 / 100,000 = 90 EUR)
+        val chfToEur = com.example.domain.SimpleOfflineCurrencyConverterEngine.convert(
+            amount = 100.0,
+            fromCode = "CHF",
+            toCode = "EUR",
+            catalog = catalog
+        )
+        assertEquals(90.0, chfToEur.convertedAmount, 0.001)
+
+        // 5. Multi-currency debt valuation with custom rate FX variance
+        val debts = listOf(
+            com.example.domain.OfflineMultiCurrencyDebtItem(
+                id = 1L,
+                title = "قرض دلاری",
+                currencyCode = "USD",
+                foreignAmount = 500.0,
+                entryRateToToman = 70_000.0 // Entry: 35M, Current @80k: 40M -> +5M FX variance
+            ),
+            com.example.domain.OfflineMultiCurrencyDebtItem(
+                id = 2L,
+                title = "بدهی فرانک",
+                currencyCode = "CHF",
+                foreignAmount = 100.0,
+                entryRateToToman = 90_000.0 // Entry: 9M, Current: 9M -> 0 variance
+            )
+        )
+        val summary = com.example.domain.SimpleOfflineCurrencyConverterEngine.evaluateMultiCurrencyDebts(
+            debts = debts,
+            catalog = catalog,
+            domesticRemainingDebtToman = 10_000_000L
+        )
+        assertEquals(49_000_000L, summary.totalForeignDebtToman)
+        assertEquals(5_000_000L, summary.totalFxVarianceToman)
+        assertEquals(59_000_000L, summary.combinedTotalDebtToman)
+
+        // 6. Round-trip serialization for custom currencies & multi-currency debts
+        val serCurr = com.example.domain.SimpleOfflineCurrencyConverterEngine.serializeCustomCurrencies(customCurrencies)
+        val deserCurr = com.example.domain.SimpleOfflineCurrencyConverterEngine.deserializeCustomCurrencies(serCurr)
+        assertEquals(1, deserCurr.size)
+        assertEquals("CHF", deserCurr.first().code)
+        assertEquals(90_000.0, deserCurr.first().rateToToman, 0.001)
+
+        val serDebts = com.example.domain.SimpleOfflineCurrencyConverterEngine.serializeDebts(debts)
+        val deserDebts = com.example.domain.SimpleOfflineCurrencyConverterEngine.deserializeDebts(serDebts)
+        assertEquals(2, deserDebts.size)
+        assertEquals("USD", deserDebts[0].currencyCode)
+        assertEquals(500.0, deserDebts[0].foreignAmount, 0.001)
+    }
 }
 
 

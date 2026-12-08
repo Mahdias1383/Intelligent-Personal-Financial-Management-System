@@ -118,6 +118,11 @@ fun DashboardStrategyTabContent(
     debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
     onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
     onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
+    manualFxRates: Map<com.example.domain.ForeignDebtCurrency, Long> =
+        com.example.domain.OfflineCurrencyDebtConverterEngine.defaultManualRatesMap(),
+    domesticRemainingDebtToman: Long = 0L,
+    onUpdateManualFxRate: (com.example.domain.ForeignDebtCurrency, Long) -> Unit = { _, _ -> },
+    onResetManualFxRate: (com.example.domain.ForeignDebtCurrency) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTarazinoColors.current
@@ -252,6 +257,16 @@ fun DashboardStrategyTabContent(
             onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
             onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal,
             onLogQuickPayment = onLogPartialPaymentForDebt
+        )
+
+        // 1.22. Simple Offline Currency Converter & Custom Exchange Rates for Multi-Currency Debts
+        SimpleOfflineCurrencyConverterCard(
+            manualRates = manualFxRates,
+            currencyUnit = currencyUnit,
+            privacyMasked = privacyMasked,
+            domesticRemainingDebtToman = domesticRemainingDebtToman,
+            onUpdateBuiltInRate = onUpdateManualFxRate,
+            onResetBuiltInRate = onResetManualFxRate
         )
 
         // 1.25. Interactive Debt Payoff Progress Tracker & Manual Partial Payment Logger

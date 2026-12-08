@@ -953,6 +953,12 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteDebtPayoffGoal = { obId ->
                                         viewModel.deleteDebtPayoffGoal(obId)
+                                    },
+                                    onUpdateManualFxRate = { curr, rate ->
+                                        viewModel.updateManualExchangeRate(curr, rate)
+                                    },
+                                    onResetManualFxRate = { curr ->
+                                        viewModel.resetManualExchangeRate(curr)
                                     }
                                 )
 
@@ -1103,6 +1109,12 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteDebtPayoffGoal = { obId ->
                                         viewModel.deleteDebtPayoffGoal(obId)
+                                    },
+                                    onUpdateManualFxRate = { curr, rate ->
+                                        viewModel.updateManualExchangeRate(curr, rate)
+                                    },
+                                    onResetManualFxRate = { curr ->
+                                        viewModel.resetManualExchangeRate(curr)
                                     },
                                     onShowToast = { msg -> viewModel.showToast(msg) }
                                 )

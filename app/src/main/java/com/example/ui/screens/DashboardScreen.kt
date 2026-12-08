@@ -212,6 +212,8 @@ fun DashboardScreen(
     onOpenInflationCalculator: () -> Unit = {},
     onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
     onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
+    onUpdateManualFxRate: (com.example.domain.ForeignDebtCurrency, Long) -> Unit = { _, _ -> },
+    onResetManualFxRate: (com.example.domain.ForeignDebtCurrency) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -577,7 +579,11 @@ fun DashboardScreen(
                         onOpenDebtPriorityConfig = onOpenDebtPriorityConfig,
                         debtPayoffGoals = uiState.debtPayoffGoals,
                         onSaveDebtPayoffGoal = onSaveDebtPayoffGoal,
-                        onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal
+                        onDeleteDebtPayoffGoal = onDeleteDebtPayoffGoal,
+                        manualFxRates = uiState.manualFxRates,
+                        domesticRemainingDebtToman = uiState.totalDebtRemainingToman,
+                        onUpdateManualFxRate = onUpdateManualFxRate,
+                        onResetManualFxRate = onResetManualFxRate
                     )
                 }
             }

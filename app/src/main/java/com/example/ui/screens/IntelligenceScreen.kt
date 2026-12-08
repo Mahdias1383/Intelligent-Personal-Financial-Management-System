@@ -171,6 +171,8 @@ fun IntelligenceScreen(
     onOpenInflationCalculator: (() -> Unit)? = null,
     onSaveDebtPayoffGoal: (obligationId: Long, targetDateJalali: String, monthlyCommitmentToman: Long, note: String) -> Unit = { _, _, _, _ -> },
     onDeleteDebtPayoffGoal: (obligationId: Long) -> Unit = {},
+    onUpdateManualFxRate: (com.example.domain.ForeignDebtCurrency, Long) -> Unit = { _, _ -> },
+    onResetManualFxRate: (com.example.domain.ForeignDebtCurrency) -> Unit = {},
     onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
@@ -1247,6 +1249,21 @@ fun IntelligenceScreen(
                     }
                 }
             }
+        }
+
+        // =========================================================================
+        // 4.30. SIMPLE OFFLINE CURRENCY CONVERTER & CUSTOM EXCHANGE RATES
+        // =========================================================================
+        item(key = "intel_simple_offline_currency_converter_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.SimpleOfflineCurrencyConverterCard(
+                manualRates = uiState.manualFxRates,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                domesticRemainingDebtToman = uiState.totalDebtRemainingToman,
+                onUpdateBuiltInRate = onUpdateManualFxRate,
+                onResetBuiltInRate = onResetManualFxRate,
+                onShowToast = onShowToast
+            )
         }
 
         // =========================================================================
