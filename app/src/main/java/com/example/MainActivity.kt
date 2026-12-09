@@ -1,11 +1,11 @@
 package com.example
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -149,7 +149,7 @@ private data class NavBarDestination(
     val unselectedIcon: ImageVector
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase AI calls.
@@ -1187,6 +1187,9 @@ fun TarazinoAppRoot(
                                     onSetFontScale = { viewModel.setFontScale(it) },
                                     onConfigureSecurityPin = { pin, len, bio, q, ans ->
                                         viewModel.configureSecurityPin(pin, len, bio, q, ans)
+                                    },
+                                    onSetBiometricLockEnabledImmediate = { enabled ->
+                                        viewModel.setBiometricLockEnabledImmediate(enabled)
                                     },
                                     onRemoveSecurityPin = { viewModel.removeSecurityPin() },
                                     onLockAppNow = { viewModel.lockAppImmediately() },

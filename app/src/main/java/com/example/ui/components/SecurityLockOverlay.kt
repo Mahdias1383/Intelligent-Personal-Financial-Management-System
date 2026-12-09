@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -64,8 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.core.BiometricAuthResult
 import com.example.core.BiometricPromptAuthenticator
+import com.example.core.BiometricPromptSession
 import com.example.core.PersianCurrencyEngine
 import com.example.core.PinLockoutState
 import com.example.core.SecurityVaultEngine
@@ -91,15 +94,29 @@ fun SecurityLockOverlay(
     BackHandler(enabled = true) {}
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showRecoveryModal by remember { mutableStateOf(false) }
     var recoveryInput by remember { mutableStateOf("") }
-    var activeCancellationSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+    var activeBiometricSession by remember { mutableStateOf<BiometricPromptSession?>(null) }
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    val biometricHardwareStatus = remember(context) {
-        BiometricPromptAuthenticator.queryHardwareStatus(context)
+    var biometricCapability by remember(context) {
+        mutableStateOf(BiometricPromptAuthenticator.queryCapabilityInfo(context))
+    }
+    val biometricHardwareStatus = biometricCapability.status
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                biometricCapability = BiometricPromptAuthenticator.queryCapabilityInfo(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val lockoutState = remember(failedAttempts, lockoutUntilEpochMs) {
@@ -123,19 +140,19 @@ fun SecurityLockOverlay(
 
     DisposableEffect(Unit) {
         onDispose {
-            activeCancellationSignal?.cancel()
-            activeCancellationSignal = null
+            activeBiometricSession?.cancel()
+            activeBiometricSession = null
         }
     }
 
     fun triggerNativeBiometricPrompt() {
         errorMessage = null
-        activeCancellationSignal?.cancel()
-        activeCancellationSignal = BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
+        activeBiometricSession?.cancel()
+        activeBiometricSession = BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
             context = context,
             allowDeviceCredentialFallback = !hasPinConfigured,
             onResult = { result ->
-                activeCancellationSignal = null
+                activeBiometricSession = null
                 when (result) {
                     is BiometricAuthResult.Success -> {
                         onBiometricUnlock()
@@ -151,8 +168,8 @@ fun SecurityLockOverlay(
         )
     }
 
-    LaunchedEffect(biometricEnabled, hasPinConfigured) {
-        if (biometricEnabled && (biometricHardwareStatus.isReadyToAuthenticate || !hasPinConfigured)) {
+    LaunchedEffect(biometricEnabled, hasPinConfigured, biometricHardwareStatus) {
+        if (biometricEnabled && (biometricHardwareStatus.isReadyToAuthenticate || (!hasPinConfigured && biometricCapability.hasDeviceCredential))) {
             triggerNativeBiometricPrompt()
         }
     }
@@ -536,7 +553,11 @@ fun SecurityLockOverlay(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 TarazinoStatusPill(
-                    text = biometricHardwareStatus.statusBadgeFa,
+                    text = if (biometricCapability.hasStrongBiometric) {
+                        "${biometricCapability.supportedModalitiesLabelFa} • کلید سخت‌افزاری Keystore"
+                    } else {
+                        "${biometricHardwareStatus.statusBadgeFa} • ${biometricCapability.supportedModalitiesLabelFa}"
+                    },
                     accentColor = if (biometricHardwareStatus.isReadyToAuthenticate) ext.positive else MaterialTheme.colorScheme.secondary
                 )
             }

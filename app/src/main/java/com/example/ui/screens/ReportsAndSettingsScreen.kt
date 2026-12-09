@@ -151,6 +151,7 @@ fun ReportsAndSettingsScreen(
     onSetCurrencyUnit: (CurrencyUnit) -> Unit,
     onSetFontScale: (FontScalePreset) -> Unit,
     onConfigureSecurityPin: (String, Int, Boolean, String, String) -> Unit,
+    onSetBiometricLockEnabledImmediate: (Boolean) -> Unit = {},
     onRemoveSecurityPin: () -> Unit,
     onLockAppNow: () -> Unit,
     onUpdateAutoLockMinutes: (Int) -> Unit = {},
@@ -1319,7 +1320,9 @@ fun ReportsAndSettingsScreen(
                 var confirmPinInput by remember { mutableStateOf("") }
                 var showPinDigits by remember { mutableStateOf(false) }
                 var selectedPinLength by remember { mutableIntStateOf(uiState.preferences.pinLength) }
-                var bioEnabled by remember { mutableStateOf(uiState.preferences.biometricEnabled) }
+                var bioEnabled by remember(uiState.preferences.biometricEnabled) {
+                    mutableStateOf(uiState.preferences.biometricEnabled)
+                }
                 var recQuestion by remember { mutableStateOf(uiState.preferences.recoveryQuestion) }
                 var recAnswer by remember { mutableStateOf("") }
                 var showRemoveLockVerifyDialog by remember { mutableStateOf(false) }
@@ -1328,9 +1331,22 @@ fun ReportsAndSettingsScreen(
 
                 val isPinActive = uiState.preferences.pinHash.isNotBlank()
                 val isLockActive = isPinActive || uiState.preferences.biometricEnabled
-                val biometricStatus = remember(context) {
-                    BiometricPromptAuthenticator.queryHardwareStatus(context)
+                val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+                var biometricCapability by remember(context) {
+                    mutableStateOf(BiometricPromptAuthenticator.queryCapabilityInfo(context))
                 }
+                androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            biometricCapability = BiometricPromptAuthenticator.queryCapabilityInfo(context)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+                val biometricStatus = biometricCapability.status
 
                 TarazinoGlassCard(
                     accentBorderColor = if (isLockActive) ext.positive else null
@@ -1512,7 +1528,14 @@ fun ReportsAndSettingsScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${biometricStatus.statusBadgeFa} • ${biometricStatus.detailDescriptionFa}",
+                                            text = buildString {
+                                                append(biometricStatus.statusBadgeFa)
+                                                append(" • ")
+                                                append(biometricCapability.supportedModalitiesLabelFa)
+                                                if (biometricCapability.hasStrongBiometric) {
+                                                    append(" (محافظت کلید سخت‌افزاری Keystore)")
+                                                }
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (biometricStatus.isReadyToAuthenticate) {
                                                 ext.positive
@@ -1524,24 +1547,99 @@ fun ReportsAndSettingsScreen(
                                     Switch(
                                         checked = bioEnabled,
                                         onCheckedChange = { checked ->
-                                            if (checked && !biometricStatus.isReadyToAuthenticate) {
-                                                onShowToast(biometricStatus.detailDescriptionFa)
+                                            if (checked) {
+                                                if (!biometricStatus.isReadyToAuthenticate) {
+                                                    onShowToast(biometricStatus.detailDescriptionFa)
+                                                } else {
+                                                    BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
+                                                        context = context,
+                                                        titleFa = "فعال‌سازی قفل بیومتریک ترازینو",
+                                                        subtitleFa = "برای تایید و فعال‌سازی، اثر انگشت یا چهره را تایید کنید",
+                                                        requireExplicitConfirmation = true,
+                                                        onResult = { res ->
+                                                            when (res) {
+                                                                is BiometricAuthResult.Success -> {
+                                                                    bioEnabled = true
+                                                                    onSetBiometricLockEnabledImmediate(true)
+                                                                }
+                                                                is BiometricAuthResult.Unavailable -> onShowToast(res.reasonFa)
+                                                                is BiometricAuthResult.CancelledOrFailed -> onShowToast(res.errorMessageFa)
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                             } else {
-                                                bioEnabled = checked
+                                                if (uiState.preferences.biometricEnabled && biometricStatus.isReadyToAuthenticate) {
+                                                    BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
+                                                        context = context,
+                                                        titleFa = "غیرفعال‌سازی ورود بیومتریک",
+                                                        subtitleFa = "برای تغییر تنظیمات امنیتی هویت خود را تایید کنید",
+                                                        requireExplicitConfirmation = true,
+                                                        onResult = { res ->
+                                                            when (res) {
+                                                                is BiometricAuthResult.Success -> {
+                                                                    bioEnabled = false
+                                                                    onSetBiometricLockEnabledImmediate(false)
+                                                                }
+                                                                is BiometricAuthResult.Unavailable -> onShowToast(res.reasonFa)
+                                                                is BiometricAuthResult.CancelledOrFailed -> onShowToast(res.errorMessageFa)
+                                                            }
+                                                        }
+                                                    )
+                                                } else {
+                                                    bioEnabled = false
+                                                    onSetBiometricLockEnabledImmediate(false)
+                                                }
                                             }
                                         },
                                         modifier = Modifier.testTag("security_biometric_enable_switch")
                                     )
                                 }
 
+                                if (biometricCapability.canOfferBiometricEnroll) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    BiometricPromptAuthenticator.createBiometricEnrollmentIntent(context)
+                                                )
+                                            }.onFailure {
+                                                onShowToast("لطفاً از بخش تنظیمات امنیتی اندروید، اثر انگشت یا چهره را ثبت کنید.")
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(11.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("enroll_biometric_settings_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Fingerprint,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        TarazinoAutoSizeText(
+                                            text = "ثبت اثر انگشت یا تشخیص چهره در تنظیمات اندروید",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            minFontSize = 9.sp
+                                        )
+                                    }
+                                }
+
                                 OutlinedButton(
                                     onClick = {
                                         BiometricPromptAuthenticator.authenticateWithBiometricPrompt(
                                             context = context,
+                                            titleFa = "آزمایش حسگر بیومتریک ترازینو",
+                                            subtitleFa = "تایید اثر انگشت یا تشخیص چهره",
                                             onResult = { res ->
                                                 when (res) {
                                                     is BiometricAuthResult.Success -> {
                                                         bioEnabled = true
+                                                        onSetBiometricLockEnabledImmediate(true)
                                                         onShowToast(res.methodDescriptionFa)
                                                     }
                                                     is BiometricAuthResult.Unavailable -> {
@@ -1567,7 +1665,7 @@ fun ReportsAndSettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     TarazinoAutoSizeText(
-                                        text = "آزمایش و تایید مستقیم حسگر بیومتریک دستگاه",
+                                        text = "آزمایش و فعال‌سازی مستقیم حسگر بیومتریک (BiometricPrompt)",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,

@@ -1669,6 +1669,31 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         showToast("قفل امنیتی پین با رمزنگاری استاندارد PBKDF2 فعال و ذخیره شد.")
     }
 
+    fun setBiometricLockEnabledImmediate(enabled: Boolean) {
+        val capability = com.example.core.BiometricPromptAuthenticator.queryCapabilityInfo(getApplication())
+        if (enabled && !capability.status.isReadyToAuthenticate) {
+            showToast(capability.status.detailDescriptionFa)
+            return
+        }
+        repository.updatePreferences {
+            it.copy(
+                biometricEnabled = enabled,
+                pinFailedAttempts = 0,
+                pinLockoutUntilEpochMs = 0L
+            )
+        }
+        if (!enabled && repository.preferencesState.value.pinHash.isBlank()) {
+            _isVaultLocked.value = false
+        }
+        showToast(
+            if (enabled) {
+                "قفل بیومتریک (${capability.supportedModalitiesLabelFa}) برای محافظت از داده‌های مالی فعال شد."
+            } else {
+                "ورود بیومتریک غیرفعال شد."
+            }
+        )
+    }
+
     fun verifyCurrentPinForSensitiveAction(inputPin: String): Boolean {
         val prefs = repository.preferencesState.value
         val now = System.currentTimeMillis()
