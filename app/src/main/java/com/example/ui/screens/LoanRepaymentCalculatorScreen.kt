@@ -78,6 +78,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Savings
+import androidx.core.content.FileProvider
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
@@ -88,12 +90,18 @@ import com.example.domain.LoanRepaymentSummary
 import com.example.domain.LoanScheduleRow
 import com.example.ui.animation.LocalAnimationController
 import com.example.ui.animation.standardAnimateItem
+import com.example.ui.components.AmortizationCurveChartCard
+import com.example.ui.components.AmortizationScheduleControlsBar
+import com.example.ui.components.AmortizationViewMode
+import com.example.ui.components.DetailedAmortizationMonthRow
+import com.example.ui.components.DetailedAmortizationYearRow
 import com.example.ui.components.JalaliDatePickerModal
 import com.example.ui.components.TarazinoGlassCard
 import com.example.ui.components.TarazinoSectionHeader
 import com.example.ui.components.rememberSpringFloatAnimatable
 import com.example.ui.components.tarazinoAmbientBackdrop
 import com.example.ui.theme.LocalTarazinoColors
+import java.io.File
 import java.util.Locale
 
 /**
@@ -122,9 +130,12 @@ fun LoanRepaymentCalculatorScreen(
     var durationInput by remember { mutableStateOf("24") }
     var durationUnit by remember { mutableStateOf(LoanDurationUnit.MONTHS) }
     var calculationMode by remember { mutableStateOf(LoanInterestCalculationMode.REDUCING_BALANCE_ANNUITY) }
+    var extraMonthlyPaymentInput by remember { mutableStateOf("0") }
     var startDateJalali by remember { mutableStateOf(JalaliCalendarEngine.todayJalali()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showFullSchedule by remember { mutableStateOf(false) }
+    var viewMode by remember { mutableStateOf(AmortizationViewMode.MONTHLY) }
+    var selectedJalaliYear by remember { mutableStateOf<Int?>(null) }
 
     val parsedPrincipalToman = remember(principalInput) {
         val digits = PersianCurrencyEngine.toEnglishDigits(principalInput).filter { it.isDigit() }
@@ -141,6 +152,10 @@ fun LoanRepaymentCalculatorScreen(
         val digits = PersianCurrencyEngine.toEnglishDigits(durationInput).filter { it.isDigit() }
         digits.toIntOrNull() ?: 0
     }
+    val parsedExtraMonthlyToman = remember(extraMonthlyPaymentInput) {
+        val digits = PersianCurrencyEngine.toEnglishDigits(extraMonthlyPaymentInput).filter { it.isDigit() }
+        digits.toLongOrNull() ?: 0L
+    }
 
     val summary: LoanRepaymentSummary = remember(
         parsedPrincipalToman,
@@ -148,7 +163,8 @@ fun LoanRepaymentCalculatorScreen(
         parsedDuration,
         durationUnit,
         startDateJalali,
-        calculationMode
+        calculationMode,
+        parsedExtraMonthlyToman
     ) {
         LoanRepaymentCalculatorEngine.calculate(
             principalAmountToman = parsedPrincipalToman,
@@ -156,8 +172,17 @@ fun LoanRepaymentCalculatorScreen(
             durationValue = parsedDuration,
             durationUnit = durationUnit,
             startDateJalali = startDateJalali,
-            calculationMode = calculationMode
+            calculationMode = calculationMode,
+            extraMonthlyPaymentToman = parsedExtraMonthlyToman
         )
+    }
+
+    val activeJalaliYear = remember(selectedJalaliYear, summary.yearlySummary) {
+        if (selectedJalaliYear != null && summary.yearlySummary.any { it.jalaliYear == selectedJalaliYear }) {
+            selectedJalaliYear
+        } else {
+            null
+        }
     }
 
     val animatedPrincipalShare = rememberSpringFloatAnimatable(
@@ -166,8 +191,20 @@ fun LoanRepaymentCalculatorScreen(
         springSpec = animController.floatSpringSpec
     )
 
-    val displayedSchedule: List<LoanScheduleRow> = remember(summary.schedule, showFullSchedule) {
-        if (showFullSchedule) summary.schedule else summary.schedule.take(6)
+    val filteredMonthlySchedule: List<LoanScheduleRow> = remember(summary.schedule, activeJalaliYear) {
+        if (activeJalaliYear == null) {
+            summary.schedule
+        } else {
+            summary.schedule.filter { it.jalaliYear == activeJalaliYear }
+        }
+    }
+
+    val displayedSchedule: List<LoanScheduleRow> = remember(filteredMonthlySchedule, showFullSchedule, activeJalaliYear) {
+        if (showFullSchedule || activeJalaliYear != null) {
+            filteredMonthlySchedule
+        } else {
+            filteredMonthlySchedule.take(12)
+        }
     }
 
     Box(
@@ -242,8 +279,11 @@ fun LoanRepaymentCalculatorScreen(
                                 durationInput = "24"
                                 durationUnit = LoanDurationUnit.MONTHS
                                 calculationMode = LoanInterestCalculationMode.REDUCING_BALANCE_ANNUITY
+                                extraMonthlyPaymentInput = "0"
                                 startDateJalali = JalaliCalendarEngine.todayJalali()
                                 showFullSchedule = false
+                                viewMode = AmortizationViewMode.MONTHLY
+                                selectedJalaliYear = null
                             },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -570,6 +610,68 @@ fun LoanRepaymentCalculatorScreen(
                                     }
                                 }
 
+                                // Optional Extra Monthly Principal Payment (Accelerated Amortization)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = if (extraMonthlyPaymentInput == "0") "" else extraMonthlyPaymentInput,
+                                        onValueChange = { raw ->
+                                            val cleaned = PersianCurrencyEngine.toEnglishDigits(raw)
+                                                .filter { it.isDigit() }
+                                                .take(11)
+                                            extraMonthlyPaymentInput = cleaned.ifEmpty { "0" }
+                                        },
+                                        label = { Text("پرداخت مازاد ماهانه روی اصل وام (اختیاری)") },
+                                        placeholder = { Text("۰ تومان (بدون تسریع)") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Savings,
+                                                contentDescription = null,
+                                                tint = ext.info
+                                            )
+                                        },
+                                        supportingText = {
+                                            if (parsedExtraMonthlyToman > 0L) {
+                                                Text(
+                                                    text = if (privacyMasked) {
+                                                        "••••"
+                                                    } else {
+                                                        "ماهیانه ${PersianCurrencyEngine.formatAmount(parsedExtraMonthlyToman, currencyUnit)} مستقیم از اصل بدهی کم می‌شود"
+                                                    },
+                                                    color = ext.info,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("loan_extra_monthly_payment_input")
+                                    )
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            "۰ تومان" to 0L,
+                                            "۱ میلیون" to 1_000_000L,
+                                            "۲ میلیون" to 2_000_000L,
+                                            "۵ میلیون" to 5_000_000L
+                                        ).forEach { (label, extraAmt) ->
+                                            FilterChip(
+                                                selected = parsedExtraMonthlyToman == extraAmt,
+                                                onClick = { extraMonthlyPaymentInput = extraAmt.toString() },
+                                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                                modifier = Modifier.testTag("loan_preset_extra_$extraAmt")
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // Start Date Selector (Jalali Calendar)
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
@@ -643,35 +745,63 @@ fun LoanRepaymentCalculatorScreen(
                         )
                     }
 
-                    // 3. Monthly Repayment Schedule Table (Keyed LazyColumn items)
+                    // 3. Interactive Principal vs. Interest Amortization Curve Chart
                     if (summary.isValid && summary.schedule.isNotEmpty()) {
+                        item(key = "loan_amortization_curve_chart") {
+                            AmortizationCurveChartCard(
+                                summary = summary,
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked
+                            )
+                        }
+
+                        // 4. Detailed Amortization Schedule Controls (Monthly/Yearly + Jalali Year Filter + CSV Export)
                         item(key = "loan_schedule_header") {
-                            val monthsFa = PersianCurrencyEngine.toPersianDigits(summary.totalMonths.toString())
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "جدول زمان‌بندی اقساط ماهانه (تقویم شمسی)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "مجموعاً $monthsFa قسط ماهانه به همراه تفکیک اصل، سود ماه و سود تجمعی",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (summary.schedule.size > 6) {
+                            AmortizationScheduleControlsBar(
+                                summary = summary,
+                                viewMode = viewMode,
+                                onViewModeChange = { viewMode = it },
+                                selectedJalaliYear = activeJalaliYear,
+                                onSelectJalaliYear = { selectedJalaliYear = it },
+                                onExportCsv = { shareAmortizationCsv(context, summary) }
+                            )
+                        }
+
+                        if (viewMode == AmortizationViewMode.YEARLY) {
+                            items(
+                                items = summary.yearlySummary,
+                                key = { "loan_schedule_year_${it.jalaliYear}" },
+                                contentType = { "loan_schedule_year_row" }
+                            ) { yearRow ->
+                                DetailedAmortizationYearRow(
+                                    yearRow = yearRow,
+                                    currencyUnit = currencyUnit,
+                                    privacyMasked = privacyMasked,
+                                    modifier = standardAnimateItem(animController)
+                                )
+                            }
+                        } else {
+                            items(
+                                items = displayedSchedule,
+                                key = { "loan_schedule_month_${it.monthNumber}" },
+                                contentType = { "loan_schedule_row" }
+                            ) { row ->
+                                DetailedAmortizationMonthRow(
+                                    row = row,
+                                    currencyUnit = currencyUnit,
+                                    privacyMasked = privacyMasked,
+                                    modifier = standardAnimateItem(animController)
+                                )
+                            }
+
+                            if (activeJalaliYear == null && filteredMonthlySchedule.size > 12) {
+                                item(key = "loan_toggle_full_schedule_row") {
+                                    val totalMonthsFa = PersianCurrencyEngine.toPersianDigits(filteredMonthlySchedule.size.toString())
                                     OutlinedButton(
                                         onClick = { showFullSchedule = !showFullSchedule },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
+                                            .fillMaxWidth()
                                             .minimumInteractiveComponentSize()
                                             .testTag("loan_toggle_full_schedule_button")
                                     ) {
@@ -680,27 +810,19 @@ fun LoanRepaymentCalculatorScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (showFullSchedule) "نمایش خلاصه" else "همه اقساط ($monthsFa)",
-                                            style = MaterialTheme.typography.labelMedium
+                                            text = if (showFullSchedule) {
+                                                "نمایش خلاصه (۱۲ قسط اول)"
+                                            } else {
+                                                "نمایش کامل همه $totalMonthsFa قسط ماهانه"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
                             }
-                        }
-
-                        items(
-                            items = displayedSchedule,
-                            key = { "loan_schedule_month_${it.monthNumber}" },
-                            contentType = { "loan_schedule_row" }
-                        ) { row ->
-                            LoanScheduleRowCard(
-                                row = row,
-                                currencyUnit = currencyUnit,
-                                privacyMasked = privacyMasked,
-                                modifier = standardAnimateItem(animController)
-                            )
                         }
                     }
 
@@ -839,6 +961,55 @@ private fun LoanRepaymentSummaryCard(
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                                 .testTag("loan_total_interest_paid_badge")
                         )
+                    }
+                }
+            }
+
+            // Extra Monthly Principal Payment Savings Banner
+            if (summary.extraMonthlyPaymentToman > 0L &&
+                (summary.monthsSavedWithExtra > 0 || summary.interestSavedWithExtraToman > 0L)
+            ) {
+                val savedMonthsFa = PersianCurrencyEngine.toPersianDigits(summary.monthsSavedWithExtra.toString())
+                val interestSavedText = if (privacyMasked) {
+                    "••••"
+                } else {
+                    PersianCurrencyEngine.formatAmount(summary.interestSavedWithExtraToman, currencyUnit)
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ext.positive.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ext.positive.copy(alpha = 0.38f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("loan_extra_payment_savings_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Savings,
+                            contentDescription = "صرفه‌جویی پرداخت مازاد",
+                            tint = ext.positive,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "تأثیر پرداخت مازاد ماهانه روی اصل وام",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ext.positive
+                            )
+                            Text(
+                                text = "تسویه $savedMonthsFa ماه زودتر و صرفه‌جویی $interestSavedText در کل سود پرداختی",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -1047,110 +1218,34 @@ private fun SummaryMetricTile(
     }
 }
 
-@Composable
-private fun LoanScheduleRowCard(
-    row: LoanScheduleRow,
-    currencyUnit: CurrencyUnit,
-    privacyMasked: Boolean,
-    modifier: Modifier = Modifier
+private fun shareAmortizationCsv(
+    context: android.content.Context,
+    summary: LoanRepaymentSummary
 ) {
-    val ext = LocalTarazinoColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, ext.cardBorderTop.copy(alpha = 0.4f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = ext.positive.copy(alpha = 0.16f)
-                    ) {
-                        Text(
-                            text = PersianCurrencyEngine.toPersianDigits(row.monthNumber.toString()),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = ext.positive,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "قسط ${PersianCurrencyEngine.toPersianDigits(row.monthNumber.toString())} • ${JalaliCalendarEngine.formatJalaliShortText(row.dueDateJalali)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val splitText = if (privacyMasked) {
-                            "اصل: ••• • سود ماه: •••"
-                        } else {
-                            "اصل: ${PersianCurrencyEngine.formatAmount(row.principalPartToman, currencyUnit)} • سود ماه: ${PersianCurrencyEngine.formatAmount(row.interestPartToman, currencyUnit)}"
-                        }
-                        Text(
-                            text = splitText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = if (privacyMasked) "••••" else PersianCurrencyEngine.formatAmount(row.monthlyPaymentToman, currencyUnit),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (privacyMasked) {
-                            "مانده: •••"
-                        } else {
-                            "مانده: ${PersianCurrencyEngine.formatAmount(row.remainingBalanceToman, currencyUnit)}"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Cumulative Interest Paid & Remaining Principal Footer
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (privacyMasked) {
-                        "سود تجمعی پرداختی تا این ماه: •••"
-                    } else {
-                        "سود تجمعی تا این ماه: ${PersianCurrencyEngine.formatAmount(row.cumulativeInterestPaidToman, currencyUnit)}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = PersianCurrencyEngine.toPersianDigits(row.dueDateJalali),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+    val csvContent = LoanRepaymentCalculatorEngine.exportScheduleToCsvText(summary)
+    if (csvContent.isBlank()) return
+    try {
+        val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+        val csvFile = File(reportsDir, "tarazino_amortization_schedule.csv")
+        csvFile.writeText(csvContent, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            csvFile
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_SUBJECT, "جدول کامل استهلاک وام (CSV) — ترازینو")
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        context.startActivity(Intent.createChooser(shareIntent, "خروجی فایل CSV جدول استهلاک"))
+    } catch (_: Exception) {
+        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "جدول کامل استهلاک وام (CSV) — ترازینو")
+            putExtra(Intent.EXTRA_TEXT, csvContent)
+        }
+        context.startActivity(Intent.createChooser(fallbackIntent, "اشتراک‌گذاری جدول CSV استهلاک"))
     }
 }
