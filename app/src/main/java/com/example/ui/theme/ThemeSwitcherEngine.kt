@@ -55,6 +55,57 @@ object ThemeSwitcherEngine {
     }
 
     /**
+     * Resolves the effective Material 3 [TarazinoThemeMode] taking into account
+     * manual selection vs. dynamic Android system Dark Mode (`followSystemDarkMode`).
+     */
+    fun resolveEffectiveThemeMode(
+        themeMode: TarazinoThemeMode,
+        followSystemDarkMode: Boolean,
+        systemInDarkTheme: Boolean,
+        preferredDarkThemeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+        preferredLightThemeMode: TarazinoThemeMode = DEEP_TEAL_LIGHT_MODE
+    ): TarazinoThemeMode {
+        if (!followSystemDarkMode) return themeMode
+        return if (systemInDarkTheme) {
+            if (isDarkThemeMode(preferredDarkThemeMode)) preferredDarkThemeMode
+            else TarazinoThemeMode.OBSIDIAN_EMERALD_DARK
+        } else {
+            if (!isDarkThemeMode(preferredLightThemeMode)) preferredLightThemeMode
+            else DEEP_TEAL_LIGHT_MODE
+        }
+    }
+
+    /**
+     * Toggles global dark mode ON or OFF while preserving the user's preferred Dark and Light
+     * Material 3 palettes.
+     */
+    fun toggleGlobalDarkMode(
+        isCurrentlyDark: Boolean,
+        preferredDarkThemeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+        preferredLightThemeMode: TarazinoThemeMode = DEEP_TEAL_LIGHT_MODE
+    ): TarazinoThemeMode {
+        return if (isCurrentlyDark) {
+            if (!isDarkThemeMode(preferredLightThemeMode)) preferredLightThemeMode
+            else DEEP_TEAL_LIGHT_MODE
+        } else {
+            if (isDarkThemeMode(preferredDarkThemeMode)) preferredDarkThemeMode
+            else TarazinoThemeMode.OBSIDIAN_EMERALD_DARK
+        }
+    }
+
+    fun activeModeSummaryFa(
+        effectiveMode: TarazinoThemeMode,
+        followSystemDarkMode: Boolean
+    ): String {
+        val polarity = if (isDarkThemeMode(effectiveMode)) "حالت تاریک" else "حالت روشن"
+        return if (followSystemDarkMode) {
+            "$polarity (خودکار سیستم) • ${effectiveMode.labelFa}"
+        } else {
+            "$polarity • ${effectiveMode.labelFa}"
+        }
+    }
+
+    /**
      * Computes exact WCAG 2.1 contrast ratio (`1.0..21.0`) between two ARGB hex colors.
      */
     fun contrastRatio(foregroundArgb: Long, backgroundArgb: Long): Double {

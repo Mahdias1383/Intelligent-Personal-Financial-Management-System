@@ -1814,7 +1814,36 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
 
     // Personalization & Settings
     fun setThemeMode(mode: TarazinoThemeMode) {
-        repository.updatePreferences { it.copy(themeMode = mode) }
+        val isDark = com.example.ui.theme.ThemeSwitcherEngine.isDarkThemeMode(mode)
+        repository.updatePreferences {
+            it.copy(
+                themeMode = mode,
+                followSystemDarkMode = false,
+                preferredDarkThemeMode = if (isDark) mode else it.preferredDarkThemeMode,
+                preferredLightThemeMode = if (!isDark) mode else it.preferredLightThemeMode
+            )
+        }
+    }
+
+    fun toggleGlobalDarkMode(isCurrentlyDark: Boolean) {
+        val prefs = repository.preferencesState.value
+        val nextMode = com.example.ui.theme.ThemeSwitcherEngine.toggleGlobalDarkMode(
+            isCurrentlyDark = isCurrentlyDark,
+            preferredDarkThemeMode = prefs.preferredDarkThemeMode,
+            preferredLightThemeMode = prefs.preferredLightThemeMode
+        )
+        setThemeMode(nextMode)
+    }
+
+    fun setFollowSystemDarkMode(enabled: Boolean) {
+        repository.updatePreferences { it.copy(followSystemDarkMode = enabled) }
+        showToast(
+            if (enabled) {
+                "پوسته برنامه به‌صورت خودکار با حالت تاریک/روشن سیستم اندروید هماهنگ شد."
+            } else {
+                "انتخاب دستی حالت تاریک و روشن فعال شد."
+            }
+        )
     }
 
     fun setCurrencyUnit(unit: CurrencyUnit) {

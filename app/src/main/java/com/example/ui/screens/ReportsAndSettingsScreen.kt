@@ -148,6 +148,8 @@ fun ReportsAndSettingsScreen(
     onDirectExportExcel: () -> Unit,
     onDirectExportCsv: () -> Unit,
     onSetThemeMode: (TarazinoThemeMode) -> Unit,
+    onToggleGlobalDarkMode: (Boolean) -> Unit = {},
+    onSetFollowSystemDarkMode: (Boolean) -> Unit = {},
     onSetCurrencyUnit: (CurrencyUnit) -> Unit,
     onSetFontScale: (FontScalePreset) -> Unit,
     onConfigureSecurityPin: (String, Int, Boolean, String, String) -> Unit,
@@ -637,11 +639,115 @@ fun ReportsAndSettingsScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        // Global Material 3 Dark Mode Toggle + Follow System Dark Mode Switch
+                        val effectiveDarkActive = com.example.ui.theme.LocalTarazinoIsDarkTheme.current
+                        val followSystemEnabled = uiState.preferences.followSystemDarkMode
+                        val activeSummaryLabel = ThemeSwitcherEngine.activeModeSummaryFa(
+                            effectiveMode = ext.themeMode,
+                            followSystemDarkMode = followSystemEnabled
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (ext.isDark) 0.62f else 0.78f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_global_dark_mode_card")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        com.example.ui.components.TarazinoIconBadge(
+                                            icon = if (effectiveDarkActive) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                            accentColor = if (effectiveDarkActive) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                            size = 38.dp
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "حالت تاریک سراسری (Dark Mode)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = activeSummaryLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = effectiveDarkActive,
+                                        onCheckedChange = { wantDark ->
+                                            onToggleGlobalDarkMode(!wantDark)
+                                        },
+                                        modifier = Modifier.testTag("settings_global_dark_mode_switch")
+                                    )
+                                }
+
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "هماهنگی خودکار با تم سیستم اندروید",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "تغییر خودکار Material 3 مطابق تنظیم روز/شب گوشی",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = followSystemEnabled,
+                                        onCheckedChange = { checked ->
+                                            onSetFollowSystemDarkMode(checked)
+                                        },
+                                        modifier = Modifier.testTag("settings_follow_system_theme_switch")
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         // Dedicated Quick Theme Switcher: Deep Teal Light <-> High-Contrast Late-Night Dark
                         val isDeepTealLightSelected =
-                            uiState.preferences.themeMode == ThemeSwitcherEngine.DEEP_TEAL_LIGHT_MODE
+                            !followSystemEnabled && uiState.preferences.themeMode == ThemeSwitcherEngine.DEEP_TEAL_LIGHT_MODE
                         val isHighContrastNightSelected =
-                            ThemeSwitcherEngine.isHighContrastNightMode(uiState.preferences.themeMode)
+                            !followSystemEnabled && ThemeSwitcherEngine.isHighContrastNightMode(uiState.preferences.themeMode)
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),

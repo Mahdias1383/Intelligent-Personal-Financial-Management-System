@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.view.View
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -12,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
@@ -689,13 +690,27 @@ private fun lerpExtendedColors(
     )
 }
 
+val LocalTarazinoIsDarkTheme = compositionLocalOf { true }
+
 @Composable
 fun TarazinoTheme(
     themeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
     fontScale: FontScalePreset = FontScalePreset.STANDARD,
+    followSystemDarkMode: Boolean = false,
+    preferredDarkThemeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+    preferredLightThemeMode: TarazinoThemeMode = ThemeSwitcherEngine.DEEP_TEAL_LIGHT_MODE,
     content: @Composable () -> Unit
 ) {
-    val targetColorScheme = when (themeMode) {
+    val systemInDark = isSystemInDarkTheme()
+    val effectiveThemeMode = ThemeSwitcherEngine.resolveEffectiveThemeMode(
+        themeMode = themeMode,
+        followSystemDarkMode = followSystemDarkMode,
+        systemInDarkTheme = systemInDark,
+        preferredDarkThemeMode = preferredDarkThemeMode,
+        preferredLightThemeMode = preferredLightThemeMode
+    )
+
+    val targetColorScheme = when (effectiveThemeMode) {
         TarazinoThemeMode.OBSIDIAN_EMERALD_DARK -> ObsidianEmeraldScheme
         TarazinoThemeMode.HIGH_CONTRAST_NIGHT_DARK -> HighContrastNightDarkScheme
         TarazinoThemeMode.ALABASTER_LIGHT -> AlabasterLightScheme
@@ -705,7 +720,7 @@ fun TarazinoTheme(
         TarazinoThemeMode.VELVET_AMETHYST -> VelvetAmethystScheme
     }
 
-    val targetExtendedColors = when (themeMode) {
+    val targetExtendedColors = when (effectiveThemeMode) {
         TarazinoThemeMode.OBSIDIAN_EMERALD_DARK -> ObsidianExtendedColors
         TarazinoThemeMode.HIGH_CONTRAST_NIGHT_DARK -> HighContrastNightExtendedColors
         TarazinoThemeMode.ALABASTER_LIGHT -> AlabasterExtendedColors
@@ -715,10 +730,11 @@ fun TarazinoTheme(
         TarazinoThemeMode.VELVET_AMETHYST -> VelvetAmethystExtendedColors
     }
 
-    // Central AnimationController manages the shared theme crossfade channel & spring budget!
+    // Central AnimationController manages the shared theme crossfade channel without 1-frame flash!
     val animationController = rememberAnimationController()
     var fromScheme by remember { mutableStateOf(targetColorScheme) }
     var fromExtended by remember { mutableStateOf(targetExtendedColors) }
+    var activeMorphTargetMode by remember { mutableStateOf(effectiveThemeMode) }
     val morphAnim = remember(animationController) {
         animationController.acquireFloatChannel(
             channelKey = "theme_morph",
@@ -727,8 +743,10 @@ fun TarazinoTheme(
         )
     }
 
-    LaunchedEffect(themeMode, animationController) {
-        if (fromExtended.themeMode != themeMode) {
+    LaunchedEffect(effectiveThemeMode, animationController) {
+        if (fromExtended.themeMode != effectiveThemeMode) {
+            morphAnim.snapTo(0f)
+            activeMorphTargetMode = effectiveThemeMode
             animationController.animateFloat(
                 animatable = morphAnim,
                 targetValue = 1f,
@@ -738,27 +756,29 @@ fun TarazinoTheme(
             )
             fromScheme = targetColorScheme
             fromExtended = targetExtendedColors
+        } else {
+            activeMorphTargetMode = effectiveThemeMode
         }
     }
 
-    val morphProgress = morphAnim.value
+    val morphProgress = if (activeMorphTargetMode != effectiveThemeMode) 0f else morphAnim.value
     val animatedColorScheme = lerpColorScheme(fromScheme, targetColorScheme, morphProgress)
     val animatedExtendedColors = lerpExtendedColors(fromExtended, targetExtendedColors, morphProgress)
 
     val typography = remember(fontScale) { buildTarazinoTypography(fontScale.scaleFactor) }
 
-    // Dynamically keep status bar & navigation bar icon contrast matched to active Light/Dark theme
-    // Use LaunchedEffect keyed on isDark (not SideEffect) so SystemUI / WindowManager Binder IPC
-    // is NEVER flooded on every recomposition or animation frame (critical on Xiaomi MIUI/HyperOS).
+    // Dynamically keep status bar, navigation bar icon contrast & window backdrop matched to active Material 3 theme
     val view = LocalView.current
     val isDarkSystemBars = targetExtendedColors.isDark
+    val windowBackdropArgb = targetColorScheme.background.toArgb()
     if (!view.isInEditMode) {
-        androidx.compose.runtime.LaunchedEffect(view, isDarkSystemBars) {
+        LaunchedEffect(view, isDarkSystemBars, windowBackdropArgb) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 if (window.decorView.layoutDirection != View.LAYOUT_DIRECTION_RTL) {
                     window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 }
+                window.decorView.setBackgroundColor(windowBackdropArgb)
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !isDarkSystemBars
                 controller.isAppearanceLightNavigationBars = !isDarkSystemBars
@@ -770,6 +790,7 @@ fun TarazinoTheme(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalAnimationController provides animationController,
         LocalTarazinoColors provides animatedExtendedColors,
+        LocalTarazinoIsDarkTheme provides isDarkSystemBars,
         LocalContentColor provides animatedColorScheme.onSurface
     ) {
         MaterialTheme(
@@ -789,7 +810,7 @@ fun TarazinoTheme(
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     TarazinoTheme(

@@ -81,4 +81,66 @@ class ThemeSwitcherEngineTest {
             ThemeSwitcherEngine.contrastRatio(onBg, surface) >= 14.0
         )
     }
+
+    @Test
+    fun resolveEffectiveThemeMode_followsSystemDarkModeWhenEnabled() {
+        val resolvedDark = ThemeSwitcherEngine.resolveEffectiveThemeMode(
+            themeMode = TarazinoThemeMode.ALABASTER_LIGHT,
+            followSystemDarkMode = true,
+            systemInDarkTheme = true,
+            preferredDarkThemeMode = TarazinoThemeMode.DEEP_SAPPHIRE,
+            preferredLightThemeMode = TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT
+        )
+        assertEquals(TarazinoThemeMode.DEEP_SAPPHIRE, resolvedDark)
+
+        val resolvedLight = ThemeSwitcherEngine.resolveEffectiveThemeMode(
+            themeMode = TarazinoThemeMode.HIGH_CONTRAST_NIGHT_DARK,
+            followSystemDarkMode = true,
+            systemInDarkTheme = false,
+            preferredDarkThemeMode = TarazinoThemeMode.DEEP_SAPPHIRE,
+            preferredLightThemeMode = TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT
+        )
+        assertEquals(TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT, resolvedLight)
+
+        val manualOverride = ThemeSwitcherEngine.resolveEffectiveThemeMode(
+            themeMode = TarazinoThemeMode.MIDNIGHT_GOLD,
+            followSystemDarkMode = false,
+            systemInDarkTheme = false,
+            preferredDarkThemeMode = TarazinoThemeMode.DEEP_SAPPHIRE,
+            preferredLightThemeMode = TarazinoThemeMode.ALABASTER_LIGHT
+        )
+        assertEquals(TarazinoThemeMode.MIDNIGHT_GOLD, manualOverride)
+    }
+
+    @Test
+    fun toggleGlobalDarkMode_preservesPreferredPalettesAndSanitizesFallbacks() {
+        val switchedToLight = ThemeSwitcherEngine.toggleGlobalDarkMode(
+            isCurrentlyDark = true,
+            preferredDarkThemeMode = TarazinoThemeMode.VELVET_AMETHYST,
+            preferredLightThemeMode = TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT
+        )
+        assertEquals(TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT, switchedToLight)
+
+        val switchedToDark = ThemeSwitcherEngine.toggleGlobalDarkMode(
+            isCurrentlyDark = false,
+            preferredDarkThemeMode = TarazinoThemeMode.VELVET_AMETHYST,
+            preferredLightThemeMode = TarazinoThemeMode.PERSIAN_TURQUOISE_LIGHT
+        )
+        assertEquals(TarazinoThemeMode.VELVET_AMETHYST, switchedToDark)
+
+        // Sanitizes invalid polarity defaults cleanly
+        val fallbackLight = ThemeSwitcherEngine.toggleGlobalDarkMode(
+            isCurrentlyDark = true,
+            preferredDarkThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+            preferredLightThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK
+        )
+        assertFalse(ThemeSwitcherEngine.isDarkThemeMode(fallbackLight))
+
+        val summary = ThemeSwitcherEngine.activeModeSummaryFa(
+            effectiveMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+            followSystemDarkMode = true
+        )
+        assertTrue(summary.contains("حالت تاریک"))
+        assertTrue(summary.contains("خودکار سیستم"))
+    }
 }

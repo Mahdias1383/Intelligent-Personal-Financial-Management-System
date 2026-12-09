@@ -55,6 +55,9 @@ enum class FontScalePreset(val labelFa: String, val scaleFactor: Float) {
 
 data class UserPreferencesState(
     val themeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+    val followSystemDarkMode: Boolean = false,
+    val preferredDarkThemeMode: TarazinoThemeMode = TarazinoThemeMode.OBSIDIAN_EMERALD_DARK,
+    val preferredLightThemeMode: TarazinoThemeMode = TarazinoThemeMode.ALABASTER_LIGHT,
     val currencyUnit: CurrencyUnit = CurrencyUnit.TOMAN,
     val fontScale: FontScalePreset = FontScalePreset.STANDARD,
     val monthlyIncomeToman: Long = 0L,
@@ -285,6 +288,10 @@ class TarazinoRepository(
 
         val themeName = prefs.getString("theme_mode", TarazinoThemeMode.OBSIDIAN_EMERALD_DARK.name)
             ?: TarazinoThemeMode.OBSIDIAN_EMERALD_DARK.name
+        val preferredDarkName = prefs.getString("preferred_dark_theme_mode", TarazinoThemeMode.OBSIDIAN_EMERALD_DARK.name)
+            ?: TarazinoThemeMode.OBSIDIAN_EMERALD_DARK.name
+        val preferredLightName = prefs.getString("preferred_light_theme_mode", TarazinoThemeMode.ALABASTER_LIGHT.name)
+            ?: TarazinoThemeMode.ALABASTER_LIGHT.name
         val unitName = prefs.getString("currency_unit", CurrencyUnit.TOMAN.name)
             ?: CurrencyUnit.TOMAN.name
         val fontName = prefs.getString("font_scale", FontScalePreset.STANDARD.name)
@@ -293,6 +300,11 @@ class TarazinoRepository(
         return UserPreferencesState(
             themeMode = runCatching { TarazinoThemeMode.valueOf(themeName) }
                 .getOrDefault(TarazinoThemeMode.OBSIDIAN_EMERALD_DARK),
+            followSystemDarkMode = prefs.getBoolean("follow_system_dark_mode", false),
+            preferredDarkThemeMode = runCatching { TarazinoThemeMode.valueOf(preferredDarkName) }
+                .getOrDefault(TarazinoThemeMode.OBSIDIAN_EMERALD_DARK),
+            preferredLightThemeMode = runCatching { TarazinoThemeMode.valueOf(preferredLightName) }
+                .getOrDefault(TarazinoThemeMode.ALABASTER_LIGHT),
             currencyUnit = runCatching { CurrencyUnit.valueOf(unitName) }
                 .getOrDefault(CurrencyUnit.TOMAN),
             fontScale = runCatching { FontScalePreset.valueOf(fontName) }
@@ -355,6 +367,9 @@ class TarazinoRepository(
         if (updated == previous) return
         prefs.edit()
             .putString("theme_mode", updated.themeMode.name)
+            .putBoolean("follow_system_dark_mode", updated.followSystemDarkMode)
+            .putString("preferred_dark_theme_mode", updated.preferredDarkThemeMode.name)
+            .putString("preferred_light_theme_mode", updated.preferredLightThemeMode.name)
             .putString("currency_unit", updated.currencyUnit.name)
             .putString("font_scale", updated.fontScale.name)
             .putLong("monthly_income_toman", updated.monthlyIncomeToman)

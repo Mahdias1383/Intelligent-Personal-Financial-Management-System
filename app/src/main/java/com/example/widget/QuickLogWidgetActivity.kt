@@ -132,7 +132,10 @@ class QuickLogWidgetActivity : ComponentActivity() {
 
             TarazinoTheme(
                 themeMode = prefs.themeMode,
-                fontScale = prefs.fontScale
+                fontScale = prefs.fontScale,
+                followSystemDarkMode = prefs.followSystemDarkMode,
+                preferredDarkThemeMode = prefs.preferredDarkThemeMode,
+                preferredLightThemeMode = prefs.preferredLightThemeMode
             ) {
                 QuickLogOverlaySheet(
                     initialMode = requestedMode,

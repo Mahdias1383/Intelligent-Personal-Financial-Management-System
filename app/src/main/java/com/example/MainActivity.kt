@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -217,7 +218,10 @@ class MainActivity : FragmentActivity() {
 
             TarazinoTheme(
                 themeMode = uiState.preferences.themeMode,
-                fontScale = uiState.preferences.fontScale
+                fontScale = uiState.preferences.fontScale,
+                followSystemDarkMode = uiState.preferences.followSystemDarkMode,
+                preferredDarkThemeMode = uiState.preferences.preferredDarkThemeMode,
+                preferredLightThemeMode = uiState.preferences.preferredLightThemeMode
             ) {
                 TarazinoAppRoot(
                     uiState = uiState,
@@ -451,40 +455,60 @@ fun TarazinoAppRoot(
                                         )
                                     }
 
-                                    // Quick 1-Tap Theme Switcher (Deep Teal Light <-> High-Contrast Late-Night Dark)
-                                    val isDarkNow = ThemeSwitcherEngine.isDarkThemeMode(uiState.preferences.themeMode)
-                                    val themeActionLabel = ThemeSwitcherEngine.nextToggleActionLabelFa(uiState.preferences.themeMode)
-                                    IconButton(
-                                        onClick = {
-                                            viewModel.setThemeMode(
-                                                ThemeSwitcherEngine.toggleDeepTealLightAndHighContrastDark(
-                                                    uiState.preferences.themeMode
-                                                )
-                                            )
+                                    // Global 1-Tap Material 3 Dark Mode Toggle (Updates all UI components dynamically)
+                                    val isDarkNow = com.example.ui.theme.LocalTarazinoIsDarkTheme.current
+                                    val themeActionLabel = if (isDarkNow) {
+                                        "تغییر به حالت روشن (Material 3)"
+                                    } else {
+                                        "تغییر به حالت تاریک (Material 3)"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isDarkNow) {
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                                        } else {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                         },
+                                        border = BorderStroke(
+                                            0.85.dp,
+                                            if (isDarkNow) {
+                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+                                            }
+                                        ),
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                viewModel.toggleGlobalDarkMode(isCurrentlyDark = isDarkNow)
+                                            }
                                             .testTag("top_bar_theme_switcher_btn")
                                     ) {
-                                        com.example.ui.components.TarazinoSpringScreenTransition(
-                                            targetState = isDarkNow,
-                                            channelKey = AnimationController.CHANNEL_THEME_ICON_NAV,
-                                            slideOffsetPx = 10f
-                                        ) { darkActive ->
-                                            Icon(
-                                                imageVector = if (darkActive) {
-                                                    Icons.Default.LightMode
-                                                } else {
-                                                    Icons.Default.DarkMode
-                                                },
-                                                contentDescription = themeActionLabel,
-                                                tint = if (darkActive) {
-                                                    MaterialTheme.colorScheme.secondary
-                                                } else {
-                                                    MaterialTheme.colorScheme.primary
-                                                },
-                                                modifier = Modifier.size(17.dp)
-                                            )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            com.example.ui.components.TarazinoSpringScreenTransition(
+                                                targetState = isDarkNow,
+                                                channelKey = AnimationController.CHANNEL_THEME_ICON_NAV,
+                                                slideOffsetPx = 10f
+                                            ) { darkActive ->
+                                                Icon(
+                                                    imageVector = if (darkActive) {
+                                                        Icons.Default.LightMode
+                                                    } else {
+                                                        Icons.Default.DarkMode
+                                                    },
+                                                    contentDescription = themeActionLabel,
+                                                    tint = if (darkActive) {
+                                                        MaterialTheme.colorScheme.secondary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    },
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -1183,6 +1207,12 @@ fun TarazinoAppRoot(
                                         )
                                     },
                                     onSetThemeMode = { viewModel.setThemeMode(it) },
+                                    onToggleGlobalDarkMode = { currentlyDark ->
+                                        viewModel.toggleGlobalDarkMode(isCurrentlyDark = currentlyDark)
+                                    },
+                                    onSetFollowSystemDarkMode = { enabled ->
+                                        viewModel.setFollowSystemDarkMode(enabled)
+                                    },
                                     onSetCurrencyUnit = { viewModel.setCurrencyUnit(it) },
                                     onSetFontScale = { viewModel.setFontScale(it) },
                                     onConfigureSecurityPin = { pin, len, bio, q, ans ->
