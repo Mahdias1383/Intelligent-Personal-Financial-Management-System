@@ -1152,6 +1152,7 @@ fun TarazinoAppRoot(
                                 TarazinoNavTab.REPORTS_SETTINGS -> ReportsAndSettingsScreen(
                                     uiState = uiState,
                                     tourScrollIndex = activeTabScrollIndex,
+                                    onUpdateAlertAdvanceDays = { days -> viewModel.updateAlertAdvanceDays(days) },
                                     onOpenFullA4Report = { viewModel.openA4ReportPreview() },
                                     onOpenCounterpartyA4Report = { cp ->
                                         viewModel.openA4ReportPreview(

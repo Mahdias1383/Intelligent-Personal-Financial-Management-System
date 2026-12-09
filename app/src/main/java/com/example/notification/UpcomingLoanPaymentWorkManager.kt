@@ -27,8 +27,11 @@ import com.example.MainActivity
 import com.example.R
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
+import com.example.core.PersianCurrencyEngine
 import com.example.data.InstallmentStatus
 import com.example.data.TarazinoDatabase
+import com.example.domain.AdvanceReminderSettings
+import com.example.domain.AdvanceReminderSettingsCodec
 import com.example.domain.LoanInstallmentSchedulePlan
 import com.example.domain.LoanInstallmentScheduleReminderEngine
 import com.example.domain.ScheduledLoanPaymentNotification
@@ -43,8 +46,8 @@ private const val TAG = "LoanPaymentWorkMgr"
 
 /**
  * Manages the Android NotificationChannel, Jetpack WorkManager periodic & per-installment
- * scheduled workers, per-day deduplication, and interactive local push notification dispatch
- * for upcoming loan and installment payments based on the stored Room schedule.
+ * multi-stage scheduled workers, customizable [AdvanceReminderSettings], per-day deduplication,
+ * and interactive local push notification dispatch for upcoming loan and installment payments.
  */
 object UpcomingLoanPaymentWorkScheduler {
 
@@ -58,18 +61,21 @@ object UpcomingLoanPaymentWorkScheduler {
     const val TAG_PERIODIC_LOAN_SWEEP = "tag_periodic_loan_installment_sweep"
 
     const val KEY_TARGET_INSTALLMENT_ID = "target_installment_id"
+    const val KEY_TARGET_ADVANCE_STAGE = "target_advance_stage"
     const val KEY_FORCE_NOTIFY = "force_notify"
 
     const val ACTION_MARK_INSTALLMENT_PAID = "com.example.notification.ACTION_MARK_INSTALLMENT_PAID"
     const val ACTION_SNOOZE_INSTALLMENT_ONE_DAY = "com.example.notification.ACTION_SNOOZE_INSTALLMENT_ONE_DAY"
     const val EXTRA_INSTALLMENT_ID = "extra_installment_id"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+    const val EXTRA_SNOOZE_DAYS = "extra_snooze_days"
 
     private const val PREFS_NAME = "tarazino_loan_schedule_work_prefs"
     private const val MAIN_APP_PREFS_NAME = "tarazino_prefs_v1"
     private const val KEY_ENABLED = "loan_schedule_work_enabled"
     private const val KEY_LEAD_DAYS = "loan_schedule_lead_days"
     private const val KEY_REMINDER_HOUR = "loan_schedule_reminder_hour"
+    private const val KEY_ADVANCE_SETTINGS_V1 = "loan_schedule_advance_settings_v1"
     private const val KEY_SCHEDULED_COUNT = "loan_schedule_queued_count"
     private const val KEY_LAST_SYNC_JALALI = "loan_schedule_last_sync_jalali"
     private const val KEY_NOTIFIED_DEDUP_SET = "loan_schedule_notified_keys"
@@ -88,54 +94,77 @@ object UpcomingLoanPaymentWorkScheduler {
         }
     }
 
-    fun isEnabled(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, true)
+    fun getSettings(context: Context): AdvanceReminderSettings {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ADVANCE_SETTINGS_V1, null)
+        val legacyEnabled = prefs.getBoolean(KEY_ENABLED, true)
+        val legacyLead = prefs.getInt(KEY_LEAD_DAYS, LoanInstallmentScheduleReminderEngine.DEFAULT_LEAD_DAYS)
+        val legacyHour = prefs.getInt(KEY_REMINDER_HOUR, LoanInstallmentScheduleReminderEngine.DEFAULT_REMINDER_HOUR_24)
+        return AdvanceReminderSettingsCodec.deserialize(
+            raw = raw,
+            fallbackEnabled = legacyEnabled,
+            fallbackLeadDays = legacyLead,
+            fallbackHour24 = legacyHour
+        )
     }
+
+    fun saveSettings(context: Context, settings: AdvanceReminderSettings, rescheduleNow: Boolean = true) {
+        val clean = settings.sanitized()
+        val maxLead = clean.maxActiveLeadDays()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ADVANCE_SETTINGS_V1, AdvanceReminderSettingsCodec.serialize(clean))
+            .putBoolean(KEY_ENABLED, clean.enabled)
+            .putInt(KEY_LEAD_DAYS, maxLead)
+            .putInt(KEY_REMINDER_HOUR, clean.reminderHour24)
+            .apply()
+
+        // Keep legacy summary alert window aligned with the user's highest configured advance lead days
+        context.getSharedPreferences(MAIN_APP_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("alert_advance_days", maxLead)
+            .apply()
+
+        if (rescheduleNow) {
+            if (clean.enabled) {
+                schedulePeriodicSweep(context)
+                triggerImmediateScheduleSync(context, forceNotifyNext = false)
+            } else {
+                cancelAllScheduledReminders(context)
+            }
+        }
+    }
+
+    fun isEnabled(context: Context): Boolean = getSettings(context).enabled
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_ENABLED, enabled)
-            .apply()
-        if (enabled) {
-            schedulePeriodicSweep(context)
-            triggerImmediateScheduleSync(context, forceNotifyNext = false)
-        } else {
-            cancelAllScheduledReminders(context)
-        }
+        saveSettings(context, getSettings(context).copy(enabled = enabled), rescheduleNow = true)
     }
 
-    fun getLeadDays(context: Context): Int {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_LEAD_DAYS, LoanInstallmentScheduleReminderEngine.DEFAULT_LEAD_DAYS)
-            .coerceIn(1, 30)
-    }
+    fun getLeadDays(context: Context): Int = getSettings(context).maxActiveLeadDays()
 
     fun setLeadDays(context: Context, leadDays: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_LEAD_DAYS, leadDays.coerceIn(1, 30))
-            .apply()
-        if (isEnabled(context)) {
-            triggerImmediateScheduleSync(context, forceNotifyNext = false)
-        }
+        val safe = leadDays.coerceIn(1, 30)
+        val current = getSettings(context)
+        saveSettings(
+            context,
+            current.copy(
+                loanPaymentLeadDays = setOf(safe),
+                installmentDueLeadDays = setOf(safe)
+            ),
+            rescheduleNow = true
+        )
     }
 
-    fun getReminderHour24(context: Context): Int {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_REMINDER_HOUR, LoanInstallmentScheduleReminderEngine.DEFAULT_REMINDER_HOUR_24)
-            .coerceIn(0, 23)
-    }
+    fun getReminderHour24(context: Context): Int = getSettings(context).reminderHour24
 
     fun setReminderHour24(context: Context, hour24: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_REMINDER_HOUR, hour24.coerceIn(0, 23))
-            .apply()
-        if (isEnabled(context)) {
-            triggerImmediateScheduleSync(context, forceNotifyNext = false)
-        }
+        val current = getSettings(context)
+        saveSettings(
+            context,
+            current.copy(reminderHour24 = hour24.coerceIn(0, 23)),
+            rescheduleNow = true
+        )
     }
 
     fun getLastScheduledCount(context: Context): Int {
@@ -187,6 +216,7 @@ object UpcomingLoanPaymentWorkScheduler {
     fun buildImmediateSyncWorkRequest(forceNotifyNext: Boolean = false): OneTimeWorkRequest {
         val input = Data.Builder()
             .putLong(KEY_TARGET_INSTALLMENT_ID, -1L)
+            .putInt(KEY_TARGET_ADVANCE_STAGE, Int.MIN_VALUE)
             .putBoolean(KEY_FORCE_NOTIFY, forceNotifyNext)
             .build()
         return OneTimeWorkRequestBuilder<UpcomingLoanPaymentReminderWorker>()
@@ -205,6 +235,7 @@ object UpcomingLoanPaymentWorkScheduler {
     ): OneTimeWorkRequest {
         val input = Data.Builder()
             .putLong(KEY_TARGET_INSTALLMENT_ID, item.installmentId)
+            .putInt(KEY_TARGET_ADVANCE_STAGE, item.advanceDaysBeforeDue)
             .putBoolean(KEY_FORCE_NOTIFY, false)
             .build()
         return OneTimeWorkRequestBuilder<UpcomingLoanPaymentReminderWorker>()
@@ -222,6 +253,9 @@ object UpcomingLoanPaymentWorkScheduler {
 
     fun uniqueWorkNameForInstallment(installmentId: Long): String =
         "tarazino_loan_installment_due_$installmentId"
+
+    fun uniqueWorkNameForInstallmentStage(installmentId: Long, advanceDaysBeforeDue: Int): String =
+        "tarazino_loan_installment_due_${installmentId}_d$advanceDaysBeforeDue"
 
     fun notificationIdForInstallment(installmentId: Long): Int =
         NOTIFICATION_ID_BASE + (installmentId.toInt() and 0x7FFF)
@@ -273,8 +307,12 @@ object UpcomingLoanPaymentWorkScheduler {
 
     fun cancelReminderForInstallment(context: Context, installmentId: Long) {
         runCatching {
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(uniqueWorkNameForInstallment(installmentId))
+            val wm = WorkManager.getInstance(context.applicationContext)
+            wm.cancelUniqueWork(uniqueWorkNameForInstallment(installmentId))
+            AdvanceReminderSettings.PRESET_ADVANCE_DAY_OPTIONS.forEach { stage ->
+                wm.cancelUniqueWork(uniqueWorkNameForInstallmentStage(installmentId, stage))
+            }
+            wm.cancelUniqueWork(uniqueWorkNameForInstallmentStage(installmentId, 0))
             NotificationManagerCompat.from(context)
                 .cancel(notificationIdForInstallment(installmentId))
         }
@@ -282,14 +320,16 @@ object UpcomingLoanPaymentWorkScheduler {
 
     /**
      * Reads the stored loan & installment schedule from Room, reconciles WorkManager's
-     * per-installment delayed `OneTimeWorkRequest` queue, and records sync telemetry.
+     * per-installment multi-stage delayed `OneTimeWorkRequest` queue using [AdvanceReminderSettings],
+     * and records sync telemetry.
      */
     suspend fun syncScheduleWithWorkManager(context: Context): LoanInstallmentSchedulePlan {
         ensureNotificationChannel(context)
+        val settings = getSettings(context)
         val plan = evaluateCurrentScheduleFromRoom(context)
         val wm = WorkManager.getInstance(context.applicationContext)
 
-        if (!isEnabled(context)) {
+        if (!settings.enabled) {
             cancelAllScheduledReminders(context)
             return plan
         }
@@ -301,11 +341,11 @@ object UpcomingLoanPaymentWorkScheduler {
             buildPeriodicSweepWorkRequest()
         )
 
-        // Cancel stale future jobs and re-queue exact OneTimeWorkRequests for upcoming stored schedule
+        // Cancel stale future jobs and re-queue exact multi-stage OneTimeWorkRequests
         wm.cancelAllWorkByTag(TAG_SCHEDULED_LOAN_REMINDER)
         plan.futureScheduledItems.forEach { item ->
             wm.enqueueUniqueWork(
-                uniqueWorkNameForInstallment(item.installmentId),
+                uniqueWorkNameForInstallmentStage(item.installmentId, item.advanceDaysBeforeDue),
                 ExistingWorkPolicy.REPLACE,
                 buildTargetedInstallmentWorkRequest(item)
             )
@@ -332,14 +372,14 @@ object UpcomingLoanPaymentWorkScheduler {
         val installments = dao.getAllInstallmentsOnce()
         val obligations = dao.getAllObligationsOnce()
         val counterparties = dao.getAllCounterpartiesOnce()
+        val settings = getSettings(context)
 
-        return LoanInstallmentScheduleReminderEngine.buildSchedulePlan(
+        return LoanInstallmentScheduleReminderEngine.buildCustomSchedulePlan(
             installments = installments,
             obligations = obligations,
             counterparties = counterparties,
+            settings = settings,
             todayJalali = JalaliCalendarEngine.todayJalali(),
-            leadDays = getLeadDays(context),
-            reminderHour24 = getReminderHour24(context),
             currencyUnit = currencyUnit,
             privacyMasked = privacyMasked
         )
@@ -355,7 +395,6 @@ object UpcomingLoanPaymentWorkScheduler {
     fun markNotifiedToday(context: Context, dedupKey: String, todayJalali: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val existing = prefs.getStringSet(KEY_NOTIFIED_DEDUP_SET, emptySet()).orEmpty()
-        // Prune keys from previous days so SharedPreferences stays compact
         val updated = existing
             .filter { it.endsWith("_$todayJalali") }
             .toMutableSet()
@@ -365,7 +404,7 @@ object UpcomingLoanPaymentWorkScheduler {
 
     /**
      * Dispatches a high-priority local push notification for a specific loan/installment payment
-     * with interactive **"ثبت پرداخت" (Mark Paid)** and **"تعویق به فردا" (Snooze 1 Day)** actions.
+     * honoring user sound/vibration/snooze preferences with interactive **"ثبت پرداخت"** and **"تعویق"** actions.
      */
     fun postInstallmentNotification(
         context: Context,
@@ -376,6 +415,10 @@ object UpcomingLoanPaymentWorkScheduler {
         if (!hasNotificationPermission(context)) return false
         val today = JalaliCalendarEngine.todayJalali()
         if (!ignoreDeduplication && wasAlreadyNotifiedToday(context, item.dedupKey)) return false
+
+        val settings = getSettings(context)
+        val snoozeDays = settings.snoozeDefaultDays.coerceIn(1, 7)
+        val snoozeLabelFa = "تعویق ${PersianCurrencyEngine.toPersianDigits(snoozeDays.toString())} روز"
 
         val notifId = notificationIdForInstallment(item.installmentId)
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -407,6 +450,7 @@ object UpcomingLoanPaymentWorkScheduler {
             action = ACTION_SNOOZE_INSTALLMENT_ONE_DAY
             putExtra(EXTRA_INSTALLMENT_ID, item.installmentId)
             putExtra(EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(EXTRA_SNOOZE_DAYS, snoozeDays)
         }
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -415,6 +459,11 @@ object UpcomingLoanPaymentWorkScheduler {
             pendingFlags
         )
 
+        var defaults = 0
+        if (settings.soundEnabled) defaults = defaults or NotificationCompat.DEFAULT_SOUND
+        if (settings.vibrationEnabled) defaults = defaults or NotificationCompat.DEFAULT_VIBRATE
+
+        val summarySuffix = if (item.stageLabelFa.isNotBlank()) " • ${item.stageLabelFa}" else ""
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(item.notificationTitleFa)
@@ -423,15 +472,17 @@ object UpcomingLoanPaymentWorkScheduler {
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(item.notificationTitleFa)
                     .bigText(item.notificationExpandedTextFa)
-                    .setSummaryText("یادآور اقساط • ${item.dueDateVerboseFa}")
+                    .setSummaryText("یادآور اقساط$summarySuffix • ${item.dueDateVerboseFa}")
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setGroup(GROUP_KEY_LOAN_PAYMENTS)
             .setAutoCancel(true)
+            .setDefaults(defaults)
+            .setSilent(!settings.soundEnabled && !settings.vibrationEnabled)
             .setContentIntent(contentPendingIntent)
             .addAction(0, "ثبت پرداخت", markPaidPendingIntent)
-            .addAction(0, "تعویق ۱ روز", snoozePendingIntent)
+            .addAction(0, snoozeLabelFa, snoozePendingIntent)
 
         return try {
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
@@ -448,7 +499,7 @@ object UpcomingLoanPaymentWorkScheduler {
 
 /**
  * Jetpack WorkManager [CoroutineWorker] that triggers local push notifications for upcoming
- * loan and installment payments based on the stored Room database schedule.
+ * loan and installment payments based on the stored Room database schedule and user [AdvanceReminderSettings].
  */
 class UpcomingLoanPaymentReminderWorker(
     appContext: Context,
@@ -465,6 +516,10 @@ class UpcomingLoanPaymentReminderWorker(
                 UpcomingLoanPaymentWorkScheduler.KEY_TARGET_INSTALLMENT_ID,
                 -1L
             )
+            val targetStage = inputData.getInt(
+                UpcomingLoanPaymentWorkScheduler.KEY_TARGET_ADVANCE_STAGE,
+                Int.MIN_VALUE
+            )
             val forceNotify = inputData.getBoolean(
                 UpcomingLoanPaymentWorkScheduler.KEY_FORCE_NOTIFY,
                 false
@@ -473,8 +528,10 @@ class UpcomingLoanPaymentReminderWorker(
             val plan = UpcomingLoanPaymentWorkScheduler.syncScheduleWithWorkManager(applicationContext)
 
             if (targetInstallmentId > 0L) {
-                // Targeted exact-date reminder: re-verify installment is still unpaid in stored schedule
-                val matching = plan.allPlannedItems.firstOrNull { it.installmentId == targetInstallmentId }
+                val matching = plan.allPlannedItems.firstOrNull {
+                    it.installmentId == targetInstallmentId &&
+                        (targetStage == Int.MIN_VALUE || it.advanceDaysBeforeDue == targetStage)
+                } ?: plan.allPlannedItems.firstOrNull { it.installmentId == targetInstallmentId }
                 if (matching != null) {
                     UpcomingLoanPaymentWorkScheduler.postInstallmentNotification(
                         context = applicationContext,
@@ -483,7 +540,6 @@ class UpcomingLoanPaymentReminderWorker(
                     )
                 }
             } else {
-                // Periodic or manual schedule sweep: notify up to 3 most urgent upcoming/overdue payments
                 val toNotify = if (plan.immediateItems.isNotEmpty()) {
                     plan.immediateItems.take(3)
                 } else if (forceNotify && plan.allPlannedItems.isNotEmpty()) {
@@ -510,7 +566,7 @@ class UpcomingLoanPaymentReminderWorker(
 }
 
 /**
- * Local BroadcastReceiver handling interactive quick actions ("ثبت پرداخت" / "تعویق ۱ روز")
+ * Local BroadcastReceiver handling interactive quick actions ("ثبت پرداخت" / "تعویق")
  * directly from upcoming loan/installment push notifications.
  */
 class LoanPaymentNotificationActionReceiver : BroadcastReceiver() {
@@ -519,6 +575,10 @@ class LoanPaymentNotificationActionReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         val installmentId = intent.getLongExtra(UpcomingLoanPaymentWorkScheduler.EXTRA_INSTALLMENT_ID, -1L)
         val notifId = intent.getIntExtra(UpcomingLoanPaymentWorkScheduler.EXTRA_NOTIFICATION_ID, -1)
+        val requestedSnoozeDays = intent.getIntExtra(
+            UpcomingLoanPaymentWorkScheduler.EXTRA_SNOOZE_DAYS,
+            UpcomingLoanPaymentWorkScheduler.getSettings(context).snoozeDefaultDays
+        ).coerceIn(1, 7)
         if (installmentId <= 0L) return
 
         val appContext = context.applicationContext
@@ -547,7 +607,7 @@ class LoanPaymentNotificationActionReceiver : BroadcastReceiver() {
                             val baseDate = target.snoozedUntilJalali.takeIf { it.isNotBlank() } ?: target.dueDateJalali
                             val snoozedDate = JalaliCalendarEngine.addJalaliDays(
                                 if (JalaliCalendarEngine.diffJalaliDays(today, baseDate) < 0) today else baseDate,
-                                1
+                                requestedSnoozeDays
                             )
                             dao.updateInstallment(
                                 target.copy(snoozedUntilJalali = snoozedDate)

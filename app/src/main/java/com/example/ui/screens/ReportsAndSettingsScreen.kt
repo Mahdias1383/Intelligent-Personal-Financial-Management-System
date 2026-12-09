@@ -176,6 +176,7 @@ fun ReportsAndSettingsScreen(
     onImportEncryptedLocalBackupEntry: (com.example.core.LocalBackupFileEntry, String) -> Unit = { _, _ -> },
     onImportEncryptedLocalBackupUri: (String, String, String) -> Unit = { _, _, _ -> },
     onDeleteLocalEncryptedBackup: (com.example.core.LocalBackupFileEntry) -> Unit = {},
+    onUpdateAlertAdvanceDays: (Int) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -1996,6 +1997,7 @@ fun ReportsAndSettingsScreen(
                     counterparties = uiState.counterparties,
                     currencyUnit = uiState.preferences.currencyUnit,
                     privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onAdvanceDaysSynced = onUpdateAlertAdvanceDays,
                     onShowToast = onShowToast
                 )
             }

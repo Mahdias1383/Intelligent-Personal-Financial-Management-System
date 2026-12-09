@@ -1353,6 +1353,13 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         showToast("برنامه بودجه ماهانه و سقف مجاز اقساط به‌روزرسانی شد.")
     }
 
+    fun updateAlertAdvanceDays(alertDays: Int) {
+        val safeDays = alertDays.coerceIn(1, 30)
+        repository.updatePreferences {
+            it.copy(alertAdvanceDays = safeDays)
+        }
+    }
+
     fun updateMonthlySavingsGoal(
         titleFa: String,
         targetAmountToman: Long,
