@@ -121,6 +121,8 @@ data class TarazinoUiState(
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val debtPayoffGoals: List<com.example.data.DebtPayoffGoalEntity> = emptyList(),
     val netWorthSnapshots: List<com.example.data.NetWorthSnapshotEntity> = emptyList(),
+    val loanCategories: List<com.example.data.LoanCategoryEntity> =
+        com.example.domain.LoanCustomCategoryEngine.BUILT_IN_STARTER_CATEGORIES,
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val recurringPatternReport: com.example.domain.RecurringPatternDetectionReport =
         com.example.domain.RecurringPatternDetectionReport(),
@@ -619,13 +621,20 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         )
     }.flowOn(Dispatchers.Default)
 
+    private val extraDataTablesFlow = combine(
+        repository.debtPayoffGoalsFlow,
+        repository.netWorthSnapshotsFlow,
+        repository.loanCategoriesFlow
+    ) { debtPayoffGoals, netWorthSnapshots, loanCategories ->
+        Triple(debtPayoffGoals, netWorthSnapshots, loanCategories)
+    }
+
     private val eventsAndPatternsFlow = combine(
         eventsAndTrendsFlow,
         recurringPatternReportFlow,
-        repository.debtPayoffGoalsFlow,
-        repository.netWorthSnapshotsFlow
-    ) { eventsGroup, patternReport, debtPayoffGoals, netWorthSnapshots ->
-        Triple(eventsGroup, patternReport, debtPayoffGoals to netWorthSnapshots)
+        extraDataTablesFlow
+    ) { eventsGroup, patternReport, extraTables ->
+        Triple(eventsGroup, patternReport, extraTables)
     }
 
     val uiState: StateFlow<TarazinoUiState> = combine(
@@ -638,7 +647,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         val core = analytics.core
         val eventsGroup = eventsAndPatterns.first
         val patternReport = eventsAndPatterns.second
-        val (debtPayoffGoals, netWorthSnapshots) = eventsAndPatterns.third
+        val (debtPayoffGoals, netWorthSnapshots, loanCategories) = eventsAndPatterns.third
         TarazinoUiState(
             isLoading = false,
             activeTab = over.activeTab,
@@ -655,6 +664,7 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             savingsGoals = eventsGroup.savingsGoals,
             debtPayoffGoals = debtPayoffGoals,
             netWorthSnapshots = netWorthSnapshots,
+            loanCategories = loanCategories,
             recurringBills = eventsGroup.recurringBills,
             recurringPatternReport = patternReport,
             smartAlertQueue = analytics.alerts,
@@ -2644,6 +2654,60 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             val parsed = JalaliCalendarEngine.parseJalali("${yearMonthJalali.trim().take(7)}/01")
             val monthLabel = JalaliCalendarEngine.formatJalaliMonthYear(parsed.year, parsed.month)
             showToast("تراز دارایی و بدهی $monthLabel در پایگاه داده Room ذخیره شد.")
+        }
+    }
+
+    fun saveLoanCategory(
+        draftId: Long = 0L,
+        name: String,
+        colorHex: Long,
+        iconKey: com.example.data.LoanCategoryIconKey,
+        baseObligationCategory: com.example.data.ObligationCategory = com.example.data.ObligationCategory.INSTALLMENT_LOAN,
+        onSaved: ((com.example.data.LoanCategoryEntity) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            when (
+                val result = repository.saveLoanCategory(
+                    draftId = draftId,
+                    name = name,
+                    colorHex = colorHex,
+                    iconKey = iconKey,
+                    baseObligationCategory = baseObligationCategory
+                )
+            ) {
+                is com.example.domain.LoanCategoryValidationResult.Invalid -> {
+                    showToast(result.reasonFa)
+                }
+                is com.example.domain.LoanCategoryValidationResult.Valid -> {
+                    val verb = if (draftId == 0L) "ساخته شد" else "به‌روزرسانی شد"
+                    showToast("دسته‌بندی «${result.sanitized.name}» با برچسب رنگی ذخیره و $verb.")
+                    onSaved?.invoke(result.sanitized)
+                }
+            }
+        }
+    }
+
+    fun deleteOrResetLoanCategory(categoryId: Long, categoryName: String) {
+        viewModelScope.launch {
+            repository.deleteOrResetLoanCategory(categoryId)
+            val msg = if (categoryId > 0L) {
+                "دسته‌بندی سفارشی «$categoryName» حذف شد."
+            } else {
+                "رنگ و نام پیش‌فرض «$categoryName» بازیابی شد."
+            }
+            showToast(msg)
+        }
+    }
+
+    fun assignLoanCategoryToObligation(
+        obligationId: Long,
+        categoryId: Long?,
+        categoryName: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.assignLoanCategoryToObligation(obligationId, categoryId)
+            val label = categoryName?.takeIf { it.isNotBlank() } ?: "پیش‌فرض خودکار"
+            showToast("برچسب رنگی پرونده به «$label» تغییر یافت.")
         }
     }
 

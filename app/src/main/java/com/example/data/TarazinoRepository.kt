@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -116,6 +117,8 @@ class TarazinoRepository(
     val recurringBillsFlow: Flow<List<RecurringBillEntity>> = dao.observeAllRecurringBills()
     val debtPayoffGoalsFlow: Flow<List<DebtPayoffGoalEntity>> = dao.observeAllDebtPayoffGoals()
     val netWorthSnapshotsFlow: Flow<List<NetWorthSnapshotEntity>> = dao.observeAllNetWorthSnapshots()
+    val loanCategoriesFlow: Flow<List<LoanCategoryEntity>> = dao.observeAllLoanCategories()
+        .map { persisted -> com.example.domain.LoanCustomCategoryEngine.resolveEffectiveCategories(persisted) }
 
     private val _manualFxRatesState = MutableStateFlow(
         OfflineCurrencyDebtConverterEngine.deserializeRatesFromJson(
@@ -531,6 +534,7 @@ class TarazinoRepository(
     }
 
     suspend fun clearAllDataToZero() {
+        dao.clearAllLoanCategories()
         dao.clearAllNetWorthSnapshots()
         dao.clearAllDebtPayoffGoals()
         dao.clearAllRecurringBills()
@@ -1224,6 +1228,51 @@ class TarazinoRepository(
 
     suspend fun deleteNetWorthSnapshotById(snapshotId: Long) {
         dao.deleteNetWorthSnapshotById(snapshotId)
+    }
+
+    // Custom Loan & Installment Categories and Color Labels CRUD
+    suspend fun saveLoanCategory(
+        draftId: Long = 0L,
+        name: String,
+        colorHex: Long,
+        iconKey: LoanCategoryIconKey,
+        baseObligationCategory: ObligationCategory = ObligationCategory.INSTALLMENT_LOAN
+    ): com.example.domain.LoanCategoryValidationResult {
+        val currentEffective = com.example.domain.LoanCustomCategoryEngine.resolveEffectiveCategories(
+            dao.getAllLoanCategoriesOnce()
+        )
+        val validation = com.example.domain.LoanCustomCategoryEngine.validateCategoryDraft(
+            draftId = draftId,
+            rawName = name,
+            colorHex = colorHex,
+            iconKey = iconKey,
+            baseObligationCategory = baseObligationCategory,
+            existingCategories = currentEffective
+        )
+        return when (validation) {
+            is com.example.domain.LoanCategoryValidationResult.Invalid -> validation
+            is com.example.domain.LoanCategoryValidationResult.Valid -> {
+                val insertedId = dao.upsertLoanCategory(validation.sanitized)
+                val finalId = if (validation.sanitized.id != 0L) validation.sanitized.id else insertedId
+                com.example.domain.LoanCategoryValidationResult.Valid(
+                    validation.sanitized.copy(id = finalId)
+                )
+            }
+        }
+    }
+
+    suspend fun deleteOrResetLoanCategory(categoryId: Long) {
+        if (categoryId > 0L) {
+            dao.clearCustomCategoryFromObligations(categoryId)
+            dao.deleteLoanCategoryById(categoryId)
+        } else {
+            // Reset customized built-in starter category back to its default name/color/icon
+            dao.deleteLoanCategoryById(categoryId)
+        }
+    }
+
+    suspend fun assignLoanCategoryToObligation(obligationId: Long, categoryId: Long?) {
+        dao.updateObligationCustomCategory(obligationId, categoryId)
     }
 
     // Recurring Monthly Bills CRUD (Rent, Subscriptions, Fixed Utilities)

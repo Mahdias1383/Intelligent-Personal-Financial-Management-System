@@ -1047,7 +1047,20 @@ fun TarazinoAppRoot(
                                             filterObligationId = ob.id
                                         )
                                     },
-                                    onShowToast = { viewModel.showToast(it) }
+                                    onShowToast = { viewModel.showToast(it) },
+                                    onSaveLoanCategory = { draftId, name, colorHex, iconKey, baseCat, onSaved ->
+                                        viewModel.saveLoanCategory(
+                                            draftId = draftId,
+                                            name = name,
+                                            colorHex = colorHex,
+                                            iconKey = iconKey,
+                                            baseObligationCategory = baseCat,
+                                            onSaved = onSaved
+                                        )
+                                    },
+                                    onDeleteOrResetLoanCategory = { id, name ->
+                                        viewModel.deleteOrResetLoanCategory(id, name)
+                                    }
                                 )
 
                                 TarazinoNavTab.INTELLIGENCE -> IntelligenceScreen(
@@ -1269,6 +1282,18 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteLocalEncryptedBackup = { entry ->
                                         viewModel.deleteLocalEncryptedBackup(entry)
+                                    },
+                                    onSaveLoanCategory = { draftId, name, colorHex, iconKey, baseCat ->
+                                        viewModel.saveLoanCategory(
+                                            draftId = draftId,
+                                            name = name,
+                                            colorHex = colorHex,
+                                            iconKey = iconKey,
+                                            baseObligationCategory = baseCat
+                                        )
+                                    },
+                                    onDeleteOrResetLoanCategory = { id, name ->
+                                        viewModel.deleteOrResetLoanCategory(id, name)
                                     }
                                 )
                             }
@@ -1289,7 +1314,18 @@ fun TarazinoAppRoot(
                         viewModel.saveWizardObligationAndCustomInstallments(ob, customInst, newCp)
                     },
                     scannedPrefill = uiState.wizardPreset.scannedPrefill,
-                    onOpenContractScanner = { viewModel.openContractScanner() }
+                    onOpenContractScanner = { viewModel.openContractScanner() },
+                    loanCategories = uiState.loanCategories,
+                    onCreateCustomLoanCategory = { name, colorHex, iconKey, baseCat, onCreated ->
+                        viewModel.saveLoanCategory(
+                            draftId = 0L,
+                            name = name,
+                            colorHex = colorHex,
+                            iconKey = iconKey,
+                            baseObligationCategory = baseCat,
+                            onSaved = onCreated
+                        )
+                    }
                 )
             }
 

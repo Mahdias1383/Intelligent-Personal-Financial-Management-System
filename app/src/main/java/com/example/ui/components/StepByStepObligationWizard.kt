@@ -110,7 +110,16 @@ fun StepByStepObligationWizardModal(
         newCounterpartyToCreate: CounterpartyEntity?
     ) -> Unit,
     scannedPrefill: ScannedContractExtraction? = null,
-    onOpenContractScanner: (() -> Unit)? = null
+    onOpenContractScanner: (() -> Unit)? = null,
+    loanCategories: List<com.example.data.LoanCategoryEntity> =
+        com.example.domain.LoanCustomCategoryEngine.BUILT_IN_STARTER_CATEGORIES,
+    onCreateCustomLoanCategory: ((
+        name: String,
+        colorHex: Long,
+        iconKey: com.example.data.LoanCategoryIconKey,
+        baseCategory: ObligationCategory,
+        onCreated: (com.example.data.LoanCategoryEntity) -> Unit
+    ) -> Unit)? = null
 ) {
     val initialCp = remember(counterparties, preselectedCounterpartyId, scannedPrefill) {
         counterparties.firstOrNull { it.id == preselectedCounterpartyId }
@@ -166,6 +175,17 @@ fun StepByStepObligationWizardModal(
     }
     var priority by remember { mutableStateOf(TrustPriority.HIGH) }
     var trackingOrCheckCode by remember { mutableStateOf(scannedPrefill?.trackingCode.orEmpty()) }
+    var selectedCustomCategoryId by remember {
+        mutableStateOf<Long?>(
+            when (selectedParentCategory) {
+                EntityCategory.BNPL_PLATFORM -> com.example.domain.LoanCustomCategoryEngine.BUILT_IN_ID_BNPL
+                EntityCategory.BANK -> com.example.domain.LoanCustomCategoryEngine.BUILT_IN_ID_PERSONAL_LOAN
+                EntityCategory.INSTITUTION, EntityCategory.PERSON ->
+                    com.example.domain.LoanCustomCategoryEngine.BUILT_IN_ID_QARZ_HASANEH
+            }
+        )
+    }
+    var showCreateCustomCategoryDialog by remember { mutableStateOf(false) }
 
     // Step 2 State: Base Amount & Initial Split Parameters (Pre-populated from OCR Scanner if available)
     var principalAmountToman by remember {
@@ -522,7 +542,15 @@ fun StepByStepObligationWizardModal(
                                 isCheckOrRentMode = chk
                             },
                             priority = priority,
-                            onPriorityChange = { priority = it }
+                            onPriorityChange = { priority = it },
+                            loanCategories = loanCategories,
+                            selectedCustomCategoryId = selectedCustomCategoryId,
+                            onSelectCustomCategory = { cat ->
+                                selectedCustomCategoryId = cat.id
+                            },
+                            onOpenCreateCustomCategory = {
+                                showCreateCustomCategoryDialog = true
+                            }
                         )
 
                         2 -> WizardStep2AmountAndTemplate(
@@ -696,7 +724,8 @@ fun StepByStepObligationWizardModal(
                                             paymentInterval = paymentInterval.name,
                                             firstDueDateJalali = finalInstallments.firstOrNull()?.dueDateJalali ?: firstDueDateJalali,
                                             trustPriority = priority.name,
-                                            trackingOrCheckCode = trackingOrCheckCode.trim()
+                                            trackingOrCheckCode = trackingOrCheckCode.trim(),
+                                            customCategoryId = selectedCustomCategoryId
                                         )
 
                                         onCompleteWizard(ob, finalInstallments, newCp)
@@ -855,6 +884,19 @@ fun StepByStepObligationWizardModal(
             )
         }
     }
+
+    if (showCreateCustomCategoryDialog && onCreateCustomLoanCategory != null) {
+        LoanCategoryEditorDialog(
+            initialCategory = null,
+            existingCategories = loanCategories,
+            onDismiss = { showCreateCustomCategoryDialog = false },
+            onSave = { _, name, colorHex, iconKey, baseCat ->
+                onCreateCustomLoanCategory(name, colorHex, iconKey, baseCat) { created ->
+                    selectedCustomCategoryId = created.id
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -876,7 +918,11 @@ private fun WizardStep1CategoryAndProvider(
     isCheckOrRent: Boolean,
     onTypeFlagChange: (Boolean, Boolean) -> Unit,
     priority: TrustPriority,
-    onPriorityChange: (TrustPriority) -> Unit
+    onPriorityChange: (TrustPriority) -> Unit,
+    loanCategories: List<com.example.data.LoanCategoryEntity>,
+    selectedCustomCategoryId: Long?,
+    onSelectCustomCategory: (com.example.data.LoanCategoryEntity) -> Unit,
+    onOpenCreateCustomCategory: () -> Unit
 ) {
     val ext = LocalTarazinoColors.current
     val quickSubProviderPresets = when (selectedCategory) {
@@ -1159,6 +1205,19 @@ private fun WizardStep1CategoryAndProvider(
                         selectedIndex = TrustPriority.entries.indexOf(priority).coerceAtLeast(0),
                         onSelectIndex = { idx -> onPriorityChange(TrustPriority.entries[idx]) },
                         compact = true
+                    )
+
+                    Text(
+                        text = "برچسب رنگی و دسته‌بندی وام / اقساط:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LoanCategoryPickerRow(
+                        categories = loanCategories,
+                        selectedCategoryId = selectedCustomCategoryId,
+                        onSelectCategory = onSelectCustomCategory,
+                        onOpenCreateCustomCategory = onOpenCreateCustomCategory
                     )
                 }
             }

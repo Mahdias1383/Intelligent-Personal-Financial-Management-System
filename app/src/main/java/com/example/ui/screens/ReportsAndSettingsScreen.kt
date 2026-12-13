@@ -177,6 +177,14 @@ fun ReportsAndSettingsScreen(
     onImportEncryptedLocalBackupUri: (String, String, String) -> Unit = { _, _, _ -> },
     onDeleteLocalEncryptedBackup: (com.example.core.LocalBackupFileEntry) -> Unit = {},
     onUpdateAlertAdvanceDays: (Int) -> Unit = {},
+    onSaveLoanCategory: (
+        draftId: Long,
+        name: String,
+        colorHex: Long,
+        iconKey: com.example.data.LoanCategoryIconKey,
+        baseCategory: com.example.data.ObligationCategory
+    ) -> Unit = { _, _, _, _, _ -> },
+    onDeleteOrResetLoanCategory: (Long, String) -> Unit = { _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -186,6 +194,8 @@ fun ReportsAndSettingsScreen(
     var backupJsonDialogContent by remember { mutableStateOf<String?>(null) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var importJsonInput by remember { mutableStateOf("") }
+    var editingLoanCategory by remember { mutableStateOf<com.example.data.LoanCategoryEntity?>(null) }
+    var isCreatingLoanCategory by remember { mutableStateOf(false) }
 
     val sectionTabs = listOf(
         "چاپ A4 و اکسل",
@@ -628,6 +638,21 @@ fun ReportsAndSettingsScreen(
         // SECTION 1: VISUAL THEME SWATCHES, DISPLAY & SECURITY VAULT
         // =========================================================================
         if (activeSectionIndex == 1) {
+            item(key = "settings_custom_loan_categories_card", contentType = "settings_card") {
+                com.example.ui.components.LoanCategoryManagerCard(
+                    categories = uiState.loanCategories,
+                    obligations = uiState.obligations,
+                    installments = uiState.installments,
+                    currencyUnit = uiState.preferences.currencyUnit,
+                    privacyMasked = uiState.preferences.privacyMaskEnabled,
+                    onCreateCategory = { isCreatingLoanCategory = true },
+                    onEditCategory = { editingLoanCategory = it },
+                    onDeleteOrResetCategory = { cat ->
+                        onDeleteOrResetLoanCategory(cat.id, cat.name)
+                    }
+                )
+            }
+
             item(key = "settings_theme_and_appearance_card", contentType = "settings_card") {
                 TarazinoGlassCard {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -3287,6 +3312,23 @@ fun ReportsAndSettingsScreen(
                 }
             }
         }
+    }
+
+    if (isCreatingLoanCategory || editingLoanCategory != null) {
+        com.example.ui.components.LoanCategoryEditorDialog(
+            initialCategory = editingLoanCategory,
+            existingCategories = uiState.loanCategories,
+            onDismiss = {
+                isCreatingLoanCategory = false
+                editingLoanCategory = null
+            },
+            onSave = { draftId, name, colorHex, iconKey, baseCat ->
+                onSaveLoanCategory(draftId, name, colorHex, iconKey, baseCat)
+            },
+            onDeleteOrReset = { cat ->
+                onDeleteOrResetLoanCategory(cat.id, cat.name)
+            }
+        )
     }
 }
 

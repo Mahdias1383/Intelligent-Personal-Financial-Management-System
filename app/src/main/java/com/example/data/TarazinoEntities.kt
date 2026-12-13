@@ -103,7 +103,8 @@ data class ObligationEntity(
     val trustPriority: String = TrustPriority.NORMAL.name,
     val trackingOrCheckCode: String = "",
     val notes: String = "",
-    val createdAtJalali: String = "1405/08/01"
+    val createdAtJalali: String = "1405/08/01",
+    val customCategoryId: Long? = null
 ) {
     val categoryEnum: ObligationCategory
         get() = runCatching { ObligationCategory.valueOf(category) }.getOrDefault(ObligationCategory.INSTALLMENT_LOAN)
@@ -412,5 +413,44 @@ data class NetWorthSnapshotEntity(
         get() = (cashAndBankToman + investmentsAndGoldToman + propertyAndOtherAssetsToman).coerceAtLeast(0L)
 }
 
+enum class LoanCategoryIconKey(val labelFa: String) {
+    MORTGAGE("مسکن و رهن"),
+    PERSONAL_LOAN("وام شخصی"),
+    CREDIT_CARD("کارت اعتباری"),
+    AUTO_LOAN("خودرو"),
+    BNPL("خرید اقساطی"),
+    QARZ_HASANEH("قرض‌الحسنه"),
+    EDUCATION("تحصیلی"),
+    BUSINESS("کسب‌وکار"),
+    MEDICAL("درمان"),
+    CUSTOM("برچسب سفارشی")
+}
 
+/**
+ * Room entity persisted in `loan_categories` storing user-defined custom loan/installment
+ * categories and color labels (as well as user customizations to built-in starter categories
+ * such as Mortgage, Personal Loan, Credit Card, Auto Loan, BNPL, and Interest-Free Loan).
+ */
+@Entity(
+    tableName = "loan_categories",
+    indices = [
+        Index(value = ["sortOrder"])
+    ]
+)
+data class LoanCategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val colorHex: Long,
+    val iconKey: String = LoanCategoryIconKey.CUSTOM.name,
+    val baseObligationCategory: String = ObligationCategory.INSTALLMENT_LOAN.name,
+    val isBuiltIn: Boolean = false,
+    val sortOrder: Int = 100
+) {
+    val iconKeyEnum: LoanCategoryIconKey
+        get() = runCatching { LoanCategoryIconKey.valueOf(iconKey) }
+            .getOrDefault(LoanCategoryIconKey.CUSTOM)
 
+    val baseCategoryEnum: ObligationCategory
+        get() = runCatching { ObligationCategory.valueOf(baseObligationCategory) }
+            .getOrDefault(ObligationCategory.INSTALLMENT_LOAN)
+}

@@ -257,7 +257,29 @@ interface TarazinoDao {
     @Query("DELETE FROM net_worth_snapshots WHERE id = :id")
     suspend fun deleteNetWorthSnapshotById(id: Long)
 
+    // Custom Loan & Installment Categories and Color Labels
+    @Query("SELECT * FROM loan_categories ORDER BY sortOrder ASC, id ASC")
+    fun observeAllLoanCategories(): Flow<List<LoanCategoryEntity>>
+
+    @Query("SELECT * FROM loan_categories ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllLoanCategoriesOnce(): List<LoanCategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLoanCategory(category: LoanCategoryEntity): Long
+
+    @Query("DELETE FROM loan_categories WHERE id = :id")
+    suspend fun deleteLoanCategoryById(id: Long)
+
+    @Query("UPDATE obligations SET customCategoryId = :categoryId WHERE id = :obligationId")
+    suspend fun updateObligationCustomCategory(obligationId: Long, categoryId: Long?)
+
+    @Query("UPDATE obligations SET customCategoryId = NULL WHERE customCategoryId = :categoryId")
+    suspend fun clearCustomCategoryFromObligations(categoryId: Long)
+
     // Full Reset
+    @Query("DELETE FROM loan_categories")
+    suspend fun clearAllLoanCategories()
+
     @Query("DELETE FROM net_worth_snapshots")
     suspend fun clearAllNetWorthSnapshots()
 

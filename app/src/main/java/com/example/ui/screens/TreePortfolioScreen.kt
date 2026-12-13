@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -186,6 +187,15 @@ fun TreePortfolioScreen(
     onOpenCounterpartyA4Report: (CounterpartyEntity) -> Unit,
     onOpenObligationA4Report: (ObligationEntity) -> Unit,
     onShowToast: (String) -> Unit,
+    onSaveLoanCategory: (
+        draftId: Long,
+        name: String,
+        colorHex: Long,
+        iconKey: com.example.data.LoanCategoryIconKey,
+        baseCategory: ObligationCategory,
+        onSaved: ((com.example.data.LoanCategoryEntity) -> Unit)?
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteOrResetLoanCategory: (Long, String) -> Unit = { _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -205,6 +215,9 @@ fun TreePortfolioScreen(
     var editingInstallment by remember { mutableStateOf<InstallmentEntity?>(null) }
     var addingCustomInstallmentToObligation by remember { mutableStateOf<ObligationEntity?>(null) }
     var addingSubRecordToObligation by remember { mutableStateOf<ObligationEntity?>(null) }
+    var selectedCustomCategoryFilterId by remember { mutableStateOf<Long?>(null) }
+    var showLoanCategoryManagerDialog by remember { mutableStateOf(false) }
+    var showLoanCalendarDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(tourScrollIndex) {
         if (tourScrollIndex != null && tourScrollIndex >= 0) {
@@ -334,6 +347,30 @@ fun TreePortfolioScreen(
                         )
                     }
 
+                    // 54dp Visual Jalali Active Loans Calendar Button
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .tarazinoPressScale(
+                                scaleDown = 0.92f,
+                                onClick = { showLoanCalendarDialog = true }
+                            )
+                            .testTag("tree_open_loan_calendar_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = "تقویم شمسی اقساط و مایلستون‌های وام",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
+
                     // Sleek 54dp Glowing Quick-Add Squircle (aligned with search field height)
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -451,6 +488,21 @@ fun TreePortfolioScreen(
                         }
                     }
                 }
+
+                // Color-Labeled Loan & Installment Category Filter Strip (Mortgage, Personal Loan, Credit Card, Custom)
+                if (selectedObligation == null) {
+                    com.example.ui.components.LoanCategoryPortfolioFilterStrip(
+                        categories = uiState.loanCategories,
+                        obligations = uiState.obligations,
+                        selectedCategoryId = selectedCustomCategoryFilterId,
+                        onSelectFilterCategory = { catId ->
+                            selectedCustomCategoryFilterId = catId
+                        },
+                        onOpenCategoryManager = {
+                            showLoanCategoryManagerDialog = true
+                        }
+                    )
+                }
             }
         }
 
@@ -524,6 +576,7 @@ fun TreePortfolioScreen(
                         installments = obInst,
                         currencyUnit = unit,
                         privacyMasked = masked,
+                        loanCategories = uiState.loanCategories,
                         onOpenDetail = {
                             searchQuery = ""
                             onSelectObligation(ob, cp?.categoryEnum)
@@ -531,6 +584,88 @@ fun TreePortfolioScreen(
                         onEditObligation = { editingObligation = ob },
                         onOpenA4 = { onOpenObligationA4Report(ob) }
                     )
+                }
+            }
+        } else if (selectedCustomCategoryFilterId != null && selectedObligation == null) {
+            val activeCategory = uiState.loanCategories.firstOrNull { it.id == selectedCustomCategoryFilterId }
+            val filteredObligations = com.example.domain.LoanCustomCategoryEngine.filterObligationsByCategory(
+                obligations = uiState.obligations,
+                selectedCategoryId = selectedCustomCategoryFilterId,
+                effectiveCategories = uiState.loanCategories
+            )
+
+            item(key = "tree_custom_cat_filter_header", contentType = "section_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (activeCategory != null) {
+                            com.example.ui.components.LoanCategoryColorBadge(category = activeCategory)
+                        }
+                        Text(
+                            text = "${PersianCurrencyEngine.toPersianDigits(filteredObligations.size.toString())} پرونده",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { selectedCustomCategoryFilterId = null }) {
+                        Text("نمایش همه", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (filteredObligations.isEmpty()) {
+                item(key = "tree_custom_cat_empty", contentType = "empty_state") {
+                    TarazinoGlassCard(cornerRadius = 20.dp) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(22.dp)
+                        ) {
+                            Text(
+                                text = "هنوز هیچ وام یا قسطی با برچسب «${activeCategory?.name.orEmpty()}» ثبت نشده است.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = { onOpenWizard(null, null) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("ثبت وام / قسط جدید در این دسته", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(filteredObligations, key = { _, ob -> "cat_filter_ob_${ob.id}" }) { idx, ob ->
+                    val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                    val obInst = uiState.installments.filter { it.obligationId == ob.id }
+                    TarazinoStaggeredReveal(index = idx) {
+                        ObligationSummaryRowCard(
+                            obligation = ob,
+                            counterparty = cp,
+                            installments = obInst,
+                            currencyUnit = unit,
+                            privacyMasked = masked,
+                            loanCategories = uiState.loanCategories,
+                            onOpenDetail = {
+                                selectedCustomCategoryFilterId = null
+                                onSelectObligation(ob, cp?.categoryEnum)
+                            },
+                            onEditObligation = { editingObligation = ob },
+                            onOpenA4 = { onOpenObligationA4Report(ob) }
+                        )
+                    }
                 }
             }
         } else {
@@ -569,6 +704,7 @@ fun TreePortfolioScreen(
                             installments = rawInstallments,
                             currencyUnit = unit,
                             privacyMasked = masked,
+                            loanCategories = uiState.loanCategories,
                             onEditObligation = { editingObligation = ob },
                             onAddCustomInstallment = { addingCustomInstallmentToObligation = ob },
                             onAddSubRecord = { addingSubRecordToObligation = ob },
@@ -1055,6 +1191,7 @@ fun TreePortfolioScreen(
                                     installments = obInst,
                                     currencyUnit = unit,
                                     privacyMasked = masked,
+                                    loanCategories = uiState.loanCategories,
                                     onOpenDetail = { onSelectObligation(ob, cp.categoryEnum) },
                                     onEditObligation = { editingObligation = ob },
                                     onOpenA4 = { onOpenObligationA4Report(ob) }
@@ -1445,11 +1582,55 @@ fun TreePortfolioScreen(
         EditObligationDetailsModal(
             obligation = ob,
             counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            onCreateCustomLoanCategory = { name, colorHex, iconKey, baseCat, onCreated ->
+                onSaveLoanCategory(0L, name, colorHex, iconKey, baseCat, onCreated)
+            },
             onDismiss = { editingObligation = null },
             onSave = { updatedOb ->
                 onUpdateObligationDetails(updatedOb)
                 editingObligation = null
             }
+        )
+    }
+
+    // Custom Loan & Installment Categories Manager Modal
+    if (showLoanCategoryManagerDialog) {
+        com.example.ui.components.LoanCategoryManagerDialog(
+            categories = uiState.loanCategories,
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onDismiss = { showLoanCategoryManagerDialog = false },
+            onSaveCategory = { draftId, name, colorHex, iconKey, baseCat ->
+                onSaveLoanCategory(draftId, name, colorHex, iconKey, baseCat, null)
+            },
+            onDeleteOrResetCategory = { cat ->
+                if (selectedCustomCategoryFilterId == cat.id && cat.id > 0L) {
+                    selectedCustomCategoryFilterId = null
+                }
+                onDeleteOrResetLoanCategory(cat.id, cat.name)
+            }
+        )
+    }
+
+    // Visual Jalali Active Loans Payment & Due Milestones Calendar Modal
+    if (showLoanCalendarDialog) {
+        com.example.ui.components.VisualJalaliLoanCalendarDialog(
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            debtPayoffGoals = uiState.debtPayoffGoals,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onQuickPayInstallment = onQuickPayInstallment,
+            onOpenObligationInTree = { ob ->
+                val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                onSelectObligation(ob, cp?.categoryEnum)
+            },
+            onDismiss = { showLoanCalendarDialog = false }
         )
     }
 
@@ -2245,6 +2426,7 @@ private fun ObligationSummaryRowCard(
     installments: List<InstallmentEntity>,
     currencyUnit: com.example.core.CurrencyUnit,
     privacyMasked: Boolean,
+    loanCategories: List<com.example.data.LoanCategoryEntity>,
     onOpenDetail: () -> Unit,
     onEditObligation: () -> Unit,
     onOpenA4: () -> Unit
@@ -2261,10 +2443,14 @@ private fun ObligationSummaryRowCard(
     val nextUnpaid = installments
         .filter { it.statusEnum != InstallmentStatus.PAID }
         .minByOrNull { it.dueDateJalali }
-    val cpAccent = Color(counterparty?.avatarColorHex ?: 0xFF10B981)
+    val resolvedLoanCategory = remember(obligation.id, obligation.customCategoryId, obligation.title, obligation.category, loanCategories) {
+        com.example.domain.LoanCustomCategoryEngine.resolveCategoryForObligation(obligation, loanCategories)
+    }
+    val cpAccent = Color(counterparty?.avatarColorHex ?: resolvedLoanCategory.colorHex)
 
     TarazinoGlassCard(
         cornerRadius = 20.dp,
+        accentBorderColor = Color(resolvedLoanCategory.colorHex).copy(alpha = 0.34f),
         onClick = onOpenDetail,
         modifier = Modifier.testTag("obligation_row_card_${obligation.id}")
     ) {
@@ -2300,6 +2486,11 @@ private fun ObligationSummaryRowCard(
                             maxLines = 1,
                             minFontSize = 8.5.sp,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        com.example.ui.components.LoanCategoryColorBadge(
+                            category = resolvedLoanCategory,
+                            compact = true
                         )
                     }
                 }
@@ -2404,6 +2595,7 @@ private fun ObligationGranularHeaderCard(
     installments: List<InstallmentEntity>,
     currencyUnit: com.example.core.CurrencyUnit,
     privacyMasked: Boolean,
+    loanCategories: List<com.example.data.LoanCategoryEntity>,
     onEditObligation: () -> Unit,
     onAddCustomInstallment: () -> Unit,
     onAddSubRecord: () -> Unit,
@@ -2415,7 +2607,10 @@ private fun ObligationGranularHeaderCard(
     val totalPaid = installments.sumOf { it.paidAmountToman }
     val totalRem = installments.sumOf { it.remainingToman }
     val paidCount = installments.count { it.statusEnum == InstallmentStatus.PAID }
-    val cpAccent = Color(counterparty?.avatarColorHex ?: 0xFF10B981)
+    val resolvedLoanCategory = remember(obligation.id, obligation.customCategoryId, obligation.title, obligation.category, loanCategories) {
+        com.example.domain.LoanCustomCategoryEngine.resolveCategoryForObligation(obligation, loanCategories)
+    }
+    val cpAccent = Color(resolvedLoanCategory.colorHex)
 
     TarazinoGlassCard(
         cornerRadius = 24.dp,
@@ -2453,6 +2648,12 @@ private fun ObligationGranularHeaderCard(
                             maxLines = 1,
                             minFontSize = 9.sp,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        com.example.ui.components.LoanCategoryColorBadge(
+                            category = resolvedLoanCategory,
+                            compact = true,
+                            onClick = onEditObligation
                         )
                     }
                 }
@@ -2823,12 +3024,29 @@ private fun GranularInstallmentItemCard(
 private fun EditObligationDetailsModal(
     obligation: ObligationEntity,
     counterparties: List<CounterpartyEntity>,
+    loanCategories: List<com.example.data.LoanCategoryEntity>,
+    onCreateCustomLoanCategory: (
+        name: String,
+        colorHex: Long,
+        iconKey: com.example.data.LoanCategoryIconKey,
+        baseCategory: ObligationCategory,
+        onCreated: (com.example.data.LoanCategoryEntity) -> Unit
+    ) -> Unit,
     onDismiss: () -> Unit,
     onSave: (ObligationEntity) -> Unit
 ) {
     var title by remember { mutableStateOf(obligation.title) }
     var selectedCounterpartyId by remember { mutableLongStateOf(obligation.counterpartyId) }
     var selectedCategory by remember { mutableStateOf(obligation.categoryEnum) }
+    var selectedCustomCategoryId by remember {
+        mutableStateOf<Long?>(
+            obligation.customCategoryId
+                ?: com.example.domain.LoanCustomCategoryEngine
+                    .resolveCategoryForObligation(obligation, loanCategories)
+                    .id
+        )
+    }
+    var showInlineCreateCategoryDialog by remember { mutableStateOf(false) }
     var selectedPriority by remember { mutableStateOf(obligation.priorityEnum) }
     var trackingOrCheckCode by remember { mutableStateOf(obligation.trackingOrCheckCode) }
     var notes by remember { mutableStateOf(obligation.notes) }
@@ -2885,6 +3103,16 @@ private fun EditObligationDetailsModal(
                         )
                     }
                 }
+
+                Text("برچسب رنگی و دسته‌بندی سفارشی:", style = MaterialTheme.typography.labelMedium)
+                com.example.ui.components.LoanCategoryPickerRow(
+                    categories = loanCategories,
+                    selectedCategoryId = selectedCustomCategoryId,
+                    onSelectCategory = { cat ->
+                        selectedCustomCategoryId = cat.id
+                    },
+                    onOpenCreateCustomCategory = { showInlineCreateCategoryDialog = true }
+                )
 
                 Text("نوع تعهد:", style = MaterialTheme.typography.labelMedium)
                 Row(
@@ -2957,7 +3185,8 @@ private fun EditObligationDetailsModal(
                                         category = selectedCategory.name,
                                         trustPriority = selectedPriority.name,
                                         trackingOrCheckCode = trackingOrCheckCode.trim(),
-                                        notes = notes.trim()
+                                        notes = notes.trim(),
+                                        customCategoryId = selectedCustomCategoryId
                                     )
                                 )
                             }
@@ -2979,6 +3208,19 @@ private fun EditObligationDetailsModal(
                 }
             }
         }
+    }
+
+    if (showInlineCreateCategoryDialog) {
+        com.example.ui.components.LoanCategoryEditorDialog(
+            initialCategory = null,
+            existingCategories = loanCategories,
+            onDismiss = { showInlineCreateCategoryDialog = false },
+            onSave = { _, name, colorHex, iconKey, baseCat ->
+                onCreateCustomLoanCategory(name, colorHex, iconKey, baseCat) { created ->
+                    selectedCustomCategoryId = created.id
+                }
+            }
+        )
     }
 }
 

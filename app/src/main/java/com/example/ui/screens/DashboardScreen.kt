@@ -238,6 +238,7 @@ fun DashboardScreen(
     var heroModeIndex by remember { mutableIntStateOf(0) } // 0 = This Month, 1 = Total Remaining, 2 = Receivables
     var isVaultCardFlipped by remember { mutableStateOf(false) }
     var selectedDonutCategory by remember { mutableStateOf<EntityCategory?>(null) }
+    var showFullScreenLoanCalendar by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedSubTab != DashboardSubTab.OVERVIEW || isInlineReorderMode) {
         if (isInlineReorderMode) {
@@ -484,6 +485,38 @@ fun DashboardScreen(
                 )
             }
         } else if (selectedSubTab == DashboardSubTab.CALENDAR) {
+            item(key = "dashboard_visual_jalali_active_loans_calendar") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 20f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.VisualJalaliLoanCalendarCard(
+                        obligations = uiState.obligations,
+                        installments = uiState.installments,
+                        counterparties = uiState.counterparties,
+                        loanCategories = uiState.loanCategories,
+                        debtPayoffGoals = uiState.debtPayoffGoals,
+                        currencyUnit = unit,
+                        privacyMasked = masked,
+                        onQuickPayInstallment = onQuickPay,
+                        onOpenObligationInTree = { ob ->
+                            val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                            onOpenObligationInTree(ob, cp?.categoryEnum)
+                        },
+                        onExpandFullScreen = { showFullScreenLoanCalendar = true }
+                    )
+                }
+            }
             item(key = "dashboard_savings_goal_calendar_heatmap") {
                 Box(
                     modifier = Modifier
@@ -2367,6 +2400,24 @@ fun DashboardScreen(
                 showAllAlertsModal = false
                 onOpenObligationInTree(alert.obligation, alert.counterparty?.categoryEnum)
             }
+        )
+    }
+
+    if (showFullScreenLoanCalendar) {
+        com.example.ui.components.VisualJalaliLoanCalendarDialog(
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            debtPayoffGoals = uiState.debtPayoffGoals,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onQuickPayInstallment = onQuickPay,
+            onOpenObligationInTree = { ob ->
+                val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                onOpenObligationInTree(ob, cp?.categoryEnum)
+            },
+            onDismiss = { showFullScreenLoanCalendar = false }
         )
     }
 }
