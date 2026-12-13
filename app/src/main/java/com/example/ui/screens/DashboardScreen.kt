@@ -239,6 +239,7 @@ fun DashboardScreen(
     var isVaultCardFlipped by remember { mutableStateOf(false) }
     var selectedDonutCategory by remember { mutableStateOf<EntityCategory?>(null) }
     var showFullScreenLoanCalendar by remember { mutableStateOf(false) }
+    var showAiHealthAdvisorModal by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedSubTab != DashboardSubTab.OVERVIEW || isInlineReorderMode) {
         if (isInlineReorderMode) {
@@ -1263,14 +1264,23 @@ fun DashboardScreen(
                         }
 
                         DashboardModuleId.AI_DAILY_FINANCIAL_TIP -> {
-                            AiDailyFinancialTipCard(
-                                tipState = uiState.dailyAiTipState,
-                                snapshot = uiState.dailySpendingSnapshot,
-                                currencyUnit = unit,
-                                privacyMasked = masked,
-                                onRefreshTip = onRefreshDailyAiTip,
-                                onOpenConnectivityPrivacySettings = onOpenConnectivityPrivacySettings
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                com.example.ui.components.AiFinancialHealthAdvisorCard(
+                                    uiState = uiState,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onOpenFullAdvisorModal = { showAiHealthAdvisorModal = true },
+                                    onOpenBudgetConfig = onOpenIntelligenceTab
+                                )
+                                AiDailyFinancialTipCard(
+                                    tipState = uiState.dailyAiTipState,
+                                    snapshot = uiState.dailySpendingSnapshot,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onRefreshTip = onRefreshDailyAiTip,
+                                    onOpenConnectivityPrivacySettings = onOpenConnectivityPrivacySettings
+                                )
+                            }
                         }
 
                         DashboardModuleId.DEBT_SNOWBALL_TRACKER -> {
@@ -2399,6 +2409,19 @@ fun DashboardScreen(
             onOpenAlertInTree = { alert ->
                 showAllAlertsModal = false
                 onOpenObligationInTree(alert.obligation, alert.counterparty?.categoryEnum)
+            }
+        )
+    }
+
+    if (showAiHealthAdvisorModal) {
+        val dashContext = androidx.compose.ui.platform.LocalContext.current
+        com.example.ui.components.AiFinancialHealthAdvisorFullScreenDialog(
+            uiState = uiState,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onDismiss = { showAiHealthAdvisorModal = false },
+            onShowToast = { msg ->
+                android.widget.Toast.makeText(dashContext, msg, android.widget.Toast.LENGTH_SHORT).show()
             }
         )
     }

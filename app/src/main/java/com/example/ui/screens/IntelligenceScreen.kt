@@ -200,6 +200,7 @@ fun IntelligenceScreen(
 
     var selectedForwardBarIndex by remember { mutableIntStateOf(0) }
     var showBudgetConfigModal by remember { mutableStateOf(false) }
+    var showAiHealthAdvisorModal by remember { mutableStateOf(false) }
     var selectedStrategyTab by remember { mutableIntStateOf(0) } // 0 = Avalanche, 1 = Snowball
 
     LaunchedEffect(tourScrollIndex) {
@@ -216,6 +217,19 @@ fun IntelligenceScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // =========================================================================
+        // -1. AI-POWERED FINANCIAL HEALTH SCORE & DTI ADVISOR (FIREBASE AI LOGIC)
+        // =========================================================================
+        item(key = "intel_ai_financial_health_advisor_card", contentType = "intel_hero_card") {
+            com.example.ui.components.AiFinancialHealthAdvisorCard(
+                uiState = uiState,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onOpenFullAdvisorModal = { showAiHealthAdvisorModal = true },
+                onOpenBudgetConfig = { showBudgetConfigModal = true }
+            )
+        }
+
         // =========================================================================
         // 0. PERIODIC FINANCIAL HEALTH CHECK & SPENDING DEVIATION ADVISOR
         // =========================================================================
@@ -1486,6 +1500,16 @@ fun IntelligenceScreen(
                 onOpenForeignTransactionRecorder = onOpenCurrencyConverter
             )
         }
+    }
+
+    if (showAiHealthAdvisorModal) {
+        com.example.ui.components.AiFinancialHealthAdvisorFullScreenDialog(
+            uiState = uiState,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onDismiss = { showAiHealthAdvisorModal = false },
+            onShowToast = onShowToast
+        )
     }
 
     if (showBudgetConfigModal) {
