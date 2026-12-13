@@ -1060,6 +1060,14 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteOrResetLoanCategory = { id, name ->
                                         viewModel.deleteOrResetLoanCategory(id, name)
+                                    },
+                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate ->
+                                        viewModel.updateInstallmentReceiptDetails(
+                                            installment = inst,
+                                            trackingCode = tracking,
+                                            receiptNote = note,
+                                            paidDateJalali = paidDate
+                                        )
                                     }
                                 )
 
@@ -1294,6 +1302,14 @@ fun TarazinoAppRoot(
                                     },
                                     onDeleteOrResetLoanCategory = { id, name ->
                                         viewModel.deleteOrResetLoanCategory(id, name)
+                                    },
+                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate ->
+                                        viewModel.updateInstallmentReceiptDetails(
+                                            installment = inst,
+                                            trackingCode = tracking,
+                                            receiptNote = note,
+                                            paidDateJalali = paidDate
+                                        )
                                     }
                                 )
                             }

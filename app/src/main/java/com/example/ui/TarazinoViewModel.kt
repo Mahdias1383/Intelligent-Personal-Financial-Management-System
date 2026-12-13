@@ -1208,6 +1208,28 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateInstallmentReceiptDetails(
+        installment: InstallmentEntity,
+        trackingCode: String,
+        receiptNote: String,
+        paidDateJalali: String
+    ) {
+        viewModelScope.launch {
+            val safePaidDate = if (paidDateJalali.isNotBlank() && JalaliCalendarEngine.isValidJalaliDate(paidDateJalali)) {
+                JalaliCalendarEngine.normalizeJalaliDate(paidDateJalali)
+            } else {
+                installment.paidDateJalali
+            }
+            val updated = installment.copy(
+                trackingCode = trackingCode.trim(),
+                note = receiptNote.trim(),
+                paidDateJalali = safePaidDate
+            )
+            repository.updateInstallment(updated)
+            showToast("یادداشت و کد رسید «${updated.title}» ذخیره شد.")
+        }
+    }
+
     fun logManualPartialPaymentForDebt(
         obligationId: Long,
         paymentAmountToman: Long,

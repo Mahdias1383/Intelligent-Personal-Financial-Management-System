@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
@@ -196,6 +197,12 @@ fun TreePortfolioScreen(
         onSaved: ((com.example.data.LoanCategoryEntity) -> Unit)?
     ) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteOrResetLoanCategory: (Long, String) -> Unit = { _, _ -> },
+    onUpdateInstallmentReceiptDetails: (
+        installment: InstallmentEntity,
+        trackingCode: String,
+        receiptNote: String,
+        paidDateJalali: String
+    ) -> Unit = { _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -218,6 +225,7 @@ fun TreePortfolioScreen(
     var selectedCustomCategoryFilterId by remember { mutableStateOf<Long?>(null) }
     var showLoanCategoryManagerDialog by remember { mutableStateOf(false) }
     var showLoanCalendarDialog by remember { mutableStateOf(false) }
+    var showPaymentHistoryDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(tourScrollIndex) {
         if (tourScrollIndex != null && tourScrollIndex >= 0) {
@@ -345,6 +353,30 @@ fun TreePortfolioScreen(
                                 .fillMaxWidth()
                                 .testTag("tree_search_input")
                         )
+                    }
+
+                    // 54dp Payment History & Receipts Log Button
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, ext.positive.copy(alpha = 0.4f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .tarazinoPressScale(
+                                scaleDown = 0.92f,
+                                onClick = { showPaymentHistoryDialog = true }
+                            )
+                            .testTag("tree_open_payment_history_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "تاریخچه پرداخت‌ها و یادداشت رسید",
+                                tint = ext.positive,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
                     }
 
                     // 54dp Visual Jalali Active Loans Calendar Button
@@ -1631,6 +1663,25 @@ fun TreePortfolioScreen(
                 onSelectObligation(ob, cp?.categoryEnum)
             },
             onDismiss = { showLoanCalendarDialog = false }
+        )
+    }
+
+    // Detailed Payment History & Receipt Notes Modal
+    if (showPaymentHistoryDialog) {
+        com.example.ui.components.PaymentHistoryLogFullScreenDialog(
+            installments = uiState.installments,
+            obligations = uiState.obligations,
+            counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onUpdateReceiptDetails = onUpdateInstallmentReceiptDetails,
+            onShowToast = onShowToast,
+            onOpenObligation = { ob ->
+                val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                onSelectObligation(ob, cp?.categoryEnum)
+            },
+            onDismiss = { showPaymentHistoryDialog = false }
         )
     }
 

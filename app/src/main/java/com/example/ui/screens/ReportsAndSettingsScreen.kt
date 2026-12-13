@@ -111,6 +111,7 @@ import com.example.core.CurrencyUnit
 import com.example.core.PersianCurrencyEngine
 import com.example.data.CounterpartyEntity
 import com.example.data.FontScalePreset
+import com.example.data.InstallmentEntity
 import com.example.data.TarazinoThemeMode
 import com.example.domain.ConnectivityPrivacyEngine
 import com.example.domain.DebtCategoryTag
@@ -185,6 +186,12 @@ fun ReportsAndSettingsScreen(
         baseCategory: com.example.data.ObligationCategory
     ) -> Unit = { _, _, _, _, _ -> },
     onDeleteOrResetLoanCategory: (Long, String) -> Unit = { _, _ -> },
+    onUpdateInstallmentReceiptDetails: (
+        installment: InstallmentEntity,
+        trackingCode: String,
+        receiptNote: String,
+        paidDateJalali: String
+    ) -> Unit = { _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -196,6 +203,7 @@ fun ReportsAndSettingsScreen(
     var importJsonInput by remember { mutableStateOf("") }
     var editingLoanCategory by remember { mutableStateOf<com.example.data.LoanCategoryEntity?>(null) }
     var isCreatingLoanCategory by remember { mutableStateOf(false) }
+    var showFullScreenPaymentHistory by remember { mutableStateOf(false) }
 
     val sectionTabs = listOf(
         "چاپ A4 و اکسل",
@@ -340,6 +348,22 @@ fun ReportsAndSettingsScreen(
         // SECTION 0: A4 PDF & RTL EXCEL EXPORT STUDIO
         // =========================================================================
         if (activeSectionIndex == 0) {
+            item(key = "reports_detailed_payment_history_log_card", contentType = "report_card") {
+                com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
+                    com.example.ui.components.PaymentHistoryLogCard(
+                        installments = uiState.installments,
+                        obligations = uiState.obligations,
+                        counterparties = uiState.counterparties,
+                        loanCategories = uiState.loanCategories,
+                        currencyUnit = uiState.preferences.currencyUnit,
+                        privacyMasked = uiState.preferences.privacyMaskEnabled,
+                        onUpdateReceiptDetails = onUpdateInstallmentReceiptDetails,
+                        onShowToast = onShowToast,
+                        onExpandFullScreen = { showFullScreenPaymentHistory = true }
+                    )
+                }
+            }
+
             item(key = "reports_custom_tag_spending_section", contentType = "report_card") {
                 com.example.ui.components.TarazinoStaggeredReveal(index = 0) {
                     com.example.ui.components.TransactionTagSpendingReportCard(
@@ -3328,6 +3352,20 @@ fun ReportsAndSettingsScreen(
             onDeleteOrReset = { cat ->
                 onDeleteOrResetLoanCategory(cat.id, cat.name)
             }
+        )
+    }
+
+    if (showFullScreenPaymentHistory) {
+        com.example.ui.components.PaymentHistoryLogFullScreenDialog(
+            installments = uiState.installments,
+            obligations = uiState.obligations,
+            counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            currencyUnit = uiState.preferences.currencyUnit,
+            privacyMasked = uiState.preferences.privacyMaskEnabled,
+            onUpdateReceiptDetails = onUpdateInstallmentReceiptDetails,
+            onShowToast = onShowToast,
+            onDismiss = { showFullScreenPaymentHistory = false }
         )
     }
 }
