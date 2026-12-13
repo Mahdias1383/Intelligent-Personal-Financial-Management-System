@@ -1840,6 +1840,16 @@ fun DashboardScreen(
 
                         DashboardModuleId.CATEGORY_DONUT_CHART -> {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                com.example.ui.components.DebtCategoryDistributionPieChartCard(
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties,
+                                    loanCategories = uiState.loanCategories,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onOpenObligationInTree = onOpenObligationInTree
+                                )
+
                                 com.example.ui.components.MonthlySpendingCategoryPieChartCard(
                                     budgetCategories = uiState.budgetCategories,
                                     recurringBills = uiState.recurringBills,

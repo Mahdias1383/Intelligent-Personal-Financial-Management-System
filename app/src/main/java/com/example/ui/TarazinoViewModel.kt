@@ -2473,6 +2473,35 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun applyZeroBasedBudgetPlan(plan: com.example.domain.ZeroBasedBudgetPlan) {
+        viewModelScope.launch {
+            if (plan.monthlyIncomeToman <= 0L) {
+                showToast("ابتدا مبلغ درآمد ماهانه را برای اعمال بودجه صفرمبنا وارد کنید.")
+                return@launch
+            }
+            repository.updatePreferences {
+                it.copy(
+                    monthlyIncomeToman = plan.monthlyIncomeToman.coerceAtLeast(0L),
+                    livingExpensePercent = plan.needsBucket.targetPercent.coerceIn(10, 85)
+                )
+            }
+            _extraPayoffBudgetToman.value = plan.extraDebtPayoffSurplusToman.coerceAtLeast(0L)
+
+            val existingCategories = repository.budgetCategoriesFlow.first()
+            val today = JalaliCalendarEngine.todayJalali()
+            val entities = com.example.domain.ZeroBasedBudgetingEngine.buildRoomBudgetCategoryEntities(
+                plan = plan,
+                existingMonthCategories = existingCategories,
+                todayJalali = today
+            )
+            entities.forEach { entity ->
+                repository.saveBudgetCategory(entity)
+            }
+            evaluateAndTriggerBudgetMilestoneAlerts(plan.yearMonthJalali)
+            showToast("بودجه صفرمبنا برای ${plan.monthLabelFa} با موفقیت اعمال شد.")
+        }
+    }
+
     private val voiceExpenseAiService by lazy {
         com.example.ai.FirebaseAiVoiceExpenseService()
     }

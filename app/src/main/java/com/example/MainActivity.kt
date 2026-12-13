@@ -1167,6 +1167,9 @@ fun TarazinoAppRoot(
                                     onSaveNetWorthSnapshot = { ym, cash, inv, prop, extraLiab, note ->
                                         viewModel.upsertNetWorthSnapshot(ym, cash, inv, prop, extraLiab, note)
                                     },
+                                    onApplyZeroBasedBudgetPlan = { plan ->
+                                        viewModel.applyZeroBasedBudgetPlan(plan)
+                                    },
                                     onShowToast = { msg -> viewModel.showToast(msg) }
                                 )
 
@@ -1664,6 +1667,9 @@ fun TarazinoAppRoot(
                     },
                     onRestoreDismissedRecurringPatterns = {
                         viewModel.restoreDismissedRecurringPatterns()
+                    },
+                    onApplyZeroBasedBudgetPlan = { plan ->
+                        viewModel.applyZeroBasedBudgetPlan(plan)
                     },
                     onBack = { viewModel.closeBudgetTrackerScreen() }
                 )

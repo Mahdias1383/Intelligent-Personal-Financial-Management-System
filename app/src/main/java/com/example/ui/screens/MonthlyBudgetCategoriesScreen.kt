@@ -182,6 +182,7 @@ fun MonthlyBudgetCategoriesScreen(
     onRestoreDismissedRecurringPatterns: () -> Unit = {},
     voiceExpenseUiState: com.example.domain.VoiceExpenseUiState = com.example.domain.VoiceExpenseUiState.Idle,
     onResetVoiceExpenseState: () -> Unit = {},
+    onApplyZeroBasedBudgetPlan: (com.example.domain.ZeroBasedBudgetPlan) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -370,6 +371,22 @@ fun MonthlyBudgetCategoriesScreen(
                             recurringBillsImpact = recurringBillsImpact,
                             currencyUnit = currencyUnit,
                             privacyMasked = privacyMasked
+                        )
+                    }
+
+                    // 2.1. Automated Zero-Based Budgeting Calculator (Needs / Wants / Debt Repayment)
+                    item(
+                        key = "budget_zero_based_calculator_card",
+                        contentType = "budget_zbb_card"
+                    ) {
+                        com.example.ui.components.ZeroBasedBudgetCalculatorCard(
+                            savedMonthlyIncomeToman = monthlyIncomeToman,
+                            obligations = obligations,
+                            installments = installments,
+                            recurringBills = recurringBills,
+                            currencyUnit = currencyUnit,
+                            privacyMasked = privacyMasked,
+                            onApplyZeroBasedPlan = onApplyZeroBasedBudgetPlan
                         )
                     }
 

@@ -181,6 +181,7 @@ fun IntelligenceScreen(
         extraLiabilitiesToman: Long,
         note: String
     ) -> Unit = { _, _, _, _, _, _ -> },
+    onApplyZeroBasedBudgetPlan: (com.example.domain.ZeroBasedBudgetPlan) -> Unit = {},
     onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
@@ -227,6 +228,36 @@ fun IntelligenceScreen(
                 privacyMasked = masked,
                 onOpenFullAdvisorModal = { showAiHealthAdvisorModal = true },
                 onOpenBudgetConfig = { showBudgetConfigModal = true }
+            )
+        }
+
+        // =========================================================================
+        // -0.5. DYNAMIC CATEGORY-WISE DEBT & INSTALLMENT DISTRIBUTION PIE CHART
+        // =========================================================================
+        item(key = "intel_debt_category_pie_chart_card", contentType = "intel_chart_card") {
+            com.example.ui.components.DebtCategoryDistributionPieChartCard(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                loanCategories = uiState.loanCategories,
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
+        // -0.25. AUTOMATED ZERO-BASED BUDGETING CALCULATOR (NEEDS / WANTS / DEBT)
+        // =========================================================================
+        item(key = "intel_zero_based_budget_card", contentType = "intel_zbb_card") {
+            com.example.ui.components.ZeroBasedBudgetCalculatorCard(
+                savedMonthlyIncomeToman = uiState.preferences.monthlyIncomeToman,
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                recurringBills = uiState.recurringBills,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onApplyZeroBasedPlan = onApplyZeroBasedBudgetPlan,
+                onShowToast = onShowToast
             )
         }
 
