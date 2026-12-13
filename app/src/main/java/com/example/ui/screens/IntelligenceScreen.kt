@@ -1022,8 +1022,19 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
-        // 4. INTERACTIVE SLIDER-BASED DEBT-FREE ACCELERATOR & STRATEGY COMPARISON
+        // 4. VISUAL DEBT PAYOFF SIMULATOR & ACCELERATED PAYOFF TIMELINES
         // =========================================================================
+        item(key = "intel_visual_debt_payoff_simulator_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.VisualDebtPayoffSimulatorCard(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                extraMonthlyPaymentToman = uiState.extraPayoffBudgetToman,
+                onExtraMonthlyPaymentChange = onUpdateExtraPayoffBudget,
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
+        }
+
         item(key = "intel_debt_free_accelerator_card", contentType = "intel_simulator_card") {
             DebtFreeAcceleratorSliderCard(
                 obligations = uiState.obligations,

@@ -364,6 +364,21 @@ fun DebtStrategyCalculatorScreen(
                             )
                         }
 
+                        // 3.52. Visual Debt Payoff Simulator (Extra Monthly Payments & Accelerated Timelines)
+                        item(key = "debt_strategy_visual_payoff_simulator") {
+                            com.example.ui.components.VisualDebtPayoffSimulatorCard(
+                                obligations = portfolioObligations,
+                                installments = portfolioInstallments,
+                                extraMonthlyPaymentToman = extraBudgetToman,
+                                onExtraMonthlyPaymentChange = { nextExtra ->
+                                    extraBudgetToman = nextExtra
+                                    extraBudgetInput = nextExtra.toString()
+                                },
+                                currencyUnit = currencyUnit,
+                                privacyMasked = privacyMasked
+                            )
+                        }
+
                         // 3.55. Debt Payoff Goal Tracker (Target Dates & Progress Bars)
                         if (portfolioObligations.any { !it.categoryEnum.isReceivable }) {
                             item(key = "debt_strategy_payoff_goal_tracker") {
