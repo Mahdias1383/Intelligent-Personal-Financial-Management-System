@@ -1336,6 +1336,13 @@ fun DashboardScreen(
                                     onChangeExtraBudget = onUpdateExtraPayoffBudget,
                                     onOpenFullCalculator = onOpenIntelligenceTab
                                 )
+                                com.example.ui.components.LoanRefinancingComparisonCard(
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked
+                                )
                             }
                         }
 

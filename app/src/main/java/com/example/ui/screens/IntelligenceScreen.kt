@@ -1515,6 +1515,19 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // 5.9. LOAN REFINANCING COMPARISON CALCULATOR (مقایسه‌گر بازتأمین مالی و تجمیع وام)
+        // =========================================================================
+        item(key = "intel_loan_refinancing_comparison_card", contentType = "intel_simulator_card") {
+            com.example.ui.components.LoanRefinancingComparisonCard(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                currencyUnit = unit,
+                privacyMasked = masked
+            )
+        }
+
+        // =========================================================================
         // 6. DEBT CONSOLIDATION SIMULATOR (شبیه‌ساز تجمیع بدهی‌ها با وام کم‌بهره)
         // =========================================================================
         item(key = "intel_consolidation_simulator_card", contentType = "intel_simulator_card") {
