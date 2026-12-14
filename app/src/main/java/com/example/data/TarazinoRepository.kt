@@ -212,6 +212,82 @@ class TarazinoRepository(
             .remove(com.example.notification.RecurringPatternAutomationManager.KEY_DISMISSED_PATTERNS)
             .apply()
     }
+
+    // =========================================================================
+    // GAMIFIED DEBT PAYOFF ACHIEVEMENT BADGES PERSISTENCE
+    // =========================================================================
+    private val _achievementUnlockedDatesState = MutableStateFlow(
+        com.example.domain.DebtAchievementBadgeEngine.deserializeUnlockedDatesMap(
+            prefs.getString("debt_achievement_unlocked_dates_v1", null)
+        )
+    )
+    val achievementUnlockedDatesState: StateFlow<Map<String, String>> =
+        _achievementUnlockedDatesState.asStateFlow()
+
+    private val _achievementAcknowledgedIdsState = MutableStateFlow(
+        com.example.domain.DebtAchievementBadgeEngine.deserializeAcknowledgedIds(
+            prefs.getString("debt_achievement_acknowledged_ids_v1", null)
+        )
+    )
+    val achievementAcknowledgedIdsState: StateFlow<Set<String>> =
+        _achievementAcknowledgedIdsState.asStateFlow()
+
+    fun hasInitializedAchievementBaseline(): Boolean =
+        prefs.getBoolean("debt_achievement_baseline_initialized_v1", false)
+
+    fun markAchievementBaselineInitialized() {
+        prefs.edit()
+            .putBoolean("debt_achievement_baseline_initialized_v1", true)
+            .apply()
+    }
+
+    fun recordUnlockedAchievementBadges(
+        badgeIds: Collection<String>,
+        unlockedDateJalali: String,
+        alsoAcknowledge: Boolean = false
+    ) {
+        if (badgeIds.isEmpty()) return
+        val updatedDates = _achievementUnlockedDatesState.value.toMutableMap()
+        var datesChanged = false
+        badgeIds.forEach { id ->
+            if (id.isNotBlank() && !updatedDates.containsKey(id)) {
+                updatedDates[id] = unlockedDateJalali
+                datesChanged = true
+            }
+        }
+        val editor = prefs.edit()
+        if (datesChanged) {
+            _achievementUnlockedDatesState.value = updatedDates
+            editor.putString(
+                "debt_achievement_unlocked_dates_v1",
+                com.example.domain.DebtAchievementBadgeEngine.serializeUnlockedDatesMap(updatedDates)
+            )
+        }
+        if (alsoAcknowledge) {
+            val updatedAck = _achievementAcknowledgedIdsState.value + badgeIds.filter { it.isNotBlank() }
+            if (updatedAck.size != _achievementAcknowledgedIdsState.value.size) {
+                _achievementAcknowledgedIdsState.value = updatedAck
+                editor.putString(
+                    "debt_achievement_acknowledged_ids_v1",
+                    com.example.domain.DebtAchievementBadgeEngine.serializeAcknowledgedIds(updatedAck)
+                )
+            }
+        }
+        editor.apply()
+    }
+
+    fun acknowledgeAchievementBadges(badgeIds: Collection<String>) {
+        if (badgeIds.isEmpty()) return
+        val updatedAck = _achievementAcknowledgedIdsState.value + badgeIds.filter { it.isNotBlank() }
+        _achievementAcknowledgedIdsState.value = updatedAck
+        prefs.edit()
+            .putString(
+                "debt_achievement_acknowledged_ids_v1",
+                com.example.domain.DebtAchievementBadgeEngine.serializeAcknowledgedIds(updatedAck)
+            )
+            .apply()
+    }
+
     val transactionTagState: StateFlow<TransactionCustomTagState> =
         _transactionTagState.asStateFlow()
 

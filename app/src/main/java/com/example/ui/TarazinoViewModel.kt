@@ -712,6 +712,46 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         )
     )
 
+    val debtAchievementReport: StateFlow<com.example.domain.DebtAchievementProgressReport> = combine(
+        repository.obligationsFlow,
+        repository.installmentsFlow,
+        repository.achievementUnlockedDatesState
+    ) { obligations, installments, unlockedDates ->
+        com.example.domain.DebtAchievementBadgeEngine.evaluateProgress(
+            obligations = obligations,
+            installments = installments,
+            unlockedDatesByBadgeId = unlockedDates,
+            todayJalali = JalaliCalendarEngine.todayJalali()
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = com.example.domain.DebtAchievementProgressReport()
+    )
+
+    private val _pendingAchievementCelebration =
+        MutableStateFlow<com.example.domain.DebtAchievementBadgeItem?>(null)
+    val pendingAchievementCelebration: StateFlow<com.example.domain.DebtAchievementBadgeItem?> =
+        _pendingAchievementCelebration.asStateFlow()
+
+    fun dismissAchievementCelebration() {
+        val current = _pendingAchievementCelebration.value ?: return
+        repository.acknowledgeAchievementBadges(listOf(current.definition.id))
+        val remaining = com.example.domain.DebtAchievementBadgeEngine.detectNewlyUnlockedBadges(
+            report = debtAchievementReport.value,
+            acknowledgedBadgeIds = repository.achievementAcknowledgedIdsState.value
+        )
+        _pendingAchievementCelebration.value = remaining.firstOrNull()
+    }
+
+    fun acknowledgeAllPendingAchievements() {
+        val unlockedIds = debtAchievementReport.value.badges
+            .filter { it.isUnlocked }
+            .map { it.definition.id }
+        repository.acknowledgeAchievementBadges(unlockedIds)
+        _pendingAchievementCelebration.value = null
+    }
+
     init {
         viewModelScope.launch {
             repository.ensureSeedDataLoadedIfFirstLaunch()
@@ -747,6 +787,38 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
                     refreshDailyAiFinancialTip(forceRefresh = false)
                 } else {
                     _dailyAiTipState.value = DailyAiTipUiState.Idle
+                }
+            }
+        }
+
+        // Observe real debt payoff progress to record unlock dates and celebrate newly crossed milestones
+        viewModelScope.launch {
+            debtAchievementReport.collect { report ->
+                if (!report.hasActiveDebtPortfolio) return@collect
+                val unlockedIds = report.badges.filter { it.isUnlocked }.map { it.definition.id }
+                val today = JalaliCalendarEngine.todayJalali()
+                if (!repository.hasInitializedAchievementBaseline()) {
+                    repository.recordUnlockedAchievementBadges(
+                        badgeIds = unlockedIds,
+                        unlockedDateJalali = today,
+                        alsoAcknowledge = true
+                    )
+                    repository.markAchievementBaselineInitialized()
+                    return@collect
+                }
+                if (unlockedIds.isNotEmpty()) {
+                    repository.recordUnlockedAchievementBadges(
+                        badgeIds = unlockedIds,
+                        unlockedDateJalali = today,
+                        alsoAcknowledge = false
+                    )
+                    val newlyUnlocked = com.example.domain.DebtAchievementBadgeEngine.detectNewlyUnlockedBadges(
+                        report = report,
+                        acknowledgedBadgeIds = repository.achievementAcknowledgedIdsState.value
+                    )
+                    if (newlyUnlocked.isNotEmpty() && _pendingAchievementCelebration.value == null) {
+                        _pendingAchievementCelebration.value = newlyUnlocked.first()
+                    }
                 }
             }
         }

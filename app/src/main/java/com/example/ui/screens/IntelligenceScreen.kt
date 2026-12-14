@@ -182,6 +182,8 @@ fun IntelligenceScreen(
         note: String
     ) -> Unit = { _, _, _, _, _, _ -> },
     onApplyZeroBasedBudgetPlan: (com.example.domain.ZeroBasedBudgetPlan) -> Unit = {},
+    debtAchievementReport: com.example.domain.DebtAchievementProgressReport =
+        com.example.domain.DebtAchievementProgressReport(),
     onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
@@ -257,6 +259,18 @@ fun IntelligenceScreen(
                 currencyUnit = unit,
                 privacyMasked = masked,
                 onApplyZeroBasedPlan = onApplyZeroBasedBudgetPlan,
+                onShowToast = onShowToast
+            )
+        }
+
+        // =========================================================================
+        // -0.1. GAMIFIED DEBT PAYOFF ACHIEVEMENT BADGES & TROPHY ROOM
+        // =========================================================================
+        item(key = "intel_debt_achievement_badges_card", contentType = "intel_achievement_card") {
+            com.example.ui.components.DebtAchievementBadgesCard(
+                report = debtAchievementReport,
+                currencyUnit = unit,
+                privacyMasked = masked,
                 onShowToast = onShowToast
             )
         }

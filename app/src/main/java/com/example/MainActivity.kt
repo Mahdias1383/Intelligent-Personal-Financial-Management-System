@@ -288,6 +288,8 @@ fun TarazinoAppRoot(
     val voiceExpenseUiState by viewModel.voiceExpenseUiState.collectAsStateWithLifecycle()
     val localEncryptedBackupState by viewModel.localEncryptedBackupUiState.collectAsStateWithLifecycle()
     val isInflationCalculatorOpen by viewModel.isInflationCalculatorOpen.collectAsStateWithLifecycle()
+    val debtAchievementReport by viewModel.debtAchievementReport.collectAsStateWithLifecycle()
+    val pendingAchievementCelebration by viewModel.pendingAchievementCelebration.collectAsStateWithLifecycle()
     var showGlobalVoiceExpenseDialog by remember { mutableStateOf(false) }
 
     val activeTourStep = if (uiState.isTourActive) {
@@ -986,7 +988,9 @@ fun TarazinoAppRoot(
                                     },
                                     onSaveNetWorthSnapshot = { ym, cash, inv, prop, extraLiab, note ->
                                         viewModel.upsertNetWorthSnapshot(ym, cash, inv, prop, extraLiab, note)
-                                    }
+                                    },
+                                    debtAchievementReport = debtAchievementReport,
+                                    onShowToast = { msg -> viewModel.showToast(msg) }
                                 )
 
                                 TarazinoNavTab.PORTFOLIO_TREE -> TreePortfolioScreen(
@@ -1170,6 +1174,7 @@ fun TarazinoAppRoot(
                                     onApplyZeroBasedBudgetPlan = { plan ->
                                         viewModel.applyZeroBasedBudgetPlan(plan)
                                     },
+                                    debtAchievementReport = debtAchievementReport,
                                     onShowToast = { msg -> viewModel.showToast(msg) }
                                 )
 
@@ -1395,6 +1400,18 @@ fun TarazinoAppRoot(
             // Procedural 60fps Emerald & Gold Confetti Burst on Installment Settlement
             uiState.celebrationMessageFa?.let { msg ->
                 TarazinoCelebrationConfettiBurst(triggerKey = msg)
+            }
+
+            // Gamified Debt Payoff Milestone Badge Unlock Celebration Dialog
+            if (!uiState.isVaultLocked) {
+                pendingAchievementCelebration?.let { unlockedBadge ->
+                    com.example.ui.components.DebtAchievementUnlockCelebrationDialog(
+                        badge = unlockedBadge,
+                        rankTitleFa = debtAchievementReport.currentRank.titleFa,
+                        rankLevel = debtAchievementReport.currentRank.level,
+                        onDismiss = { viewModel.dismissAchievementCelebration() }
+                    )
+                }
             }
 
             // Centralized Connectivity & Privacy Control Center Full-Screen Overlay (AnimationController + fluid spring)

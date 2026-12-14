@@ -222,6 +222,9 @@ fun DashboardScreen(
         extraLiabilitiesToman: Long,
         note: String
     ) -> Unit = { _, _, _, _, _, _ -> },
+    debtAchievementReport: com.example.domain.DebtAchievementProgressReport =
+        com.example.domain.DebtAchievementProgressReport(),
+    onShowToast: (String) -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val ext = LocalTarazinoColors.current
@@ -1344,14 +1347,22 @@ fun DashboardScreen(
                             val outstandingDebtInstCount = remember(uiState.installments, debtObIds) {
                                 uiState.installments.count { it.obligationId in debtObIds && it.statusEnum != InstallmentStatus.PAID }
                             }
-                            DebtPaidVsOutstandingRingCard(
-                                paidDebtToman = totalPaid,
-                                outstandingDebtToman = totalRem,
-                                paidInstallmentsCount = paidDebtInstCount,
-                                outstandingInstallmentsCount = outstandingDebtInstCount,
-                                currencyUnit = unit,
-                                privacyMasked = masked
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                DebtPaidVsOutstandingRingCard(
+                                    paidDebtToman = totalPaid,
+                                    outstandingDebtToman = totalRem,
+                                    paidInstallmentsCount = paidDebtInstCount,
+                                    outstandingInstallmentsCount = outstandingDebtInstCount,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked
+                                )
+                                com.example.ui.components.DebtAchievementBadgesCard(
+                                    report = debtAchievementReport,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onShowToast = onShowToast
+                                )
+                            }
                         }
 
                         DashboardModuleId.QUICK_ACTIONS_AND_SCANNER -> {
