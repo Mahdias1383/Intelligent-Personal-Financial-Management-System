@@ -1002,6 +1002,7 @@ fun TarazinoAppRoot(
                                     onStepBackInTree = { viewModel.stepBackInTree() },
                                     onResetTreeToRoot = { viewModel.resetTreeToRoot() },
                                     onOpenWizard = { cat, cpId -> viewModel.openStepByStepWizard(cat, cpId) },
+                                    onOpenContractScanner = { viewModel.openContractScanner() },
                                     onSaveCounterparty = { viewModel.saveCounterparty(it) },
                                     onDeleteCounterparty = { id, name -> viewModel.deleteCounterparty(id, name) },
                                     onDeleteObligation = { id, title -> viewModel.deleteObligation(id, title) },

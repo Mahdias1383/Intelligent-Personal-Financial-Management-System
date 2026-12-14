@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -212,6 +213,7 @@ fun TreePortfolioScreen(
         customLabel: String,
         colorHex: Long
     ) -> Unit = { _, _, _, _ -> },
+    onOpenContractScanner: () -> Unit = {},
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -505,6 +507,62 @@ fun TreePortfolioScreen(
                                 contentDescription = "ثبت قسط جدید",
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 1-Tap ML Kit OCR Loan Contract & Photo Receipt Scanner Quick Action Bar
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (ext.isDark) 0.42f else 0.58f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tarazinoPressScale(scaleDown = 0.98f, onClick = onOpenContractScanner)
+                        .testTag("tree_open_ocr_scanner_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.example.ui.components.TarazinoIconBadge(
+                            icon = Icons.Default.DocumentScanner,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            size = 38.dp,
+                            iconSize = 20.dp,
+                            cornerRadius = 12.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "اسکن قرارداد و رسید وام (ML Kit OCR)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "استخراج خودکار اصل وام، نرخ سود و تعداد اقساط از عکس",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = "اسکن عکس",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }

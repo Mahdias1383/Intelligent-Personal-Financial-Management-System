@@ -18,6 +18,27 @@ enum class ScannedDocumentType(val labelFa: String) {
     UNKNOWN("سند مالی اسکن‌شده")
 }
 
+enum class OcrFieldOrigin(val labelFa: String) {
+    EXTRACTED_FROM_TEXT("استخراج با ML Kit"),
+    DERIVED_BY_FORMULA("محاسبه خودکار"),
+    NOT_DETECTED("نیاز به بررسی")
+}
+
+/**
+ * Pure JVM coordinate box for a recognized ML Kit text line so two-column receipts
+ * can be reconstructed into horizontal label-value rows and unit-tested without Android framework types.
+ */
+data class SpatialOcrLine(
+    val text: String,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val height: Int get() = (bottom - top).coerceAtLeast(1)
+    val centerY: Float get() = (top + bottom) / 2f
+}
+
 data class ScannedContractExtraction(
     val rawRecognizedText: String,
     val detectedDocumentType: ScannedDocumentType,
@@ -35,7 +56,10 @@ data class ScannedContractExtraction(
     val detectedRialUnit: Boolean,
     val isLikelySinglePaymentReceipt: Boolean,
     val confidenceScore: Int,
-    val extractionNotesFa: List<String>
+    val extractionNotesFa: List<String>,
+    val principalOrigin: OcrFieldOrigin = OcrFieldOrigin.NOT_DETECTED,
+    val interestRateOrigin: OcrFieldOrigin = OcrFieldOrigin.NOT_DETECTED,
+    val installmentCountOrigin: OcrFieldOrigin = OcrFieldOrigin.NOT_DETECTED
 ) {
     val hasAnyExtractedField: Boolean
         get() = principalAmountToman != null ||
@@ -50,8 +74,9 @@ data class ScannedContractExtraction(
  * installment schedules, BNPL invoices, checks, and bank payment receipts.
  *
  * Converts Persian/Arabic digits, detects Rial vs Toman units, converts Gregorian dates to
- * canonical Jalali ("YYYY/MM/DD"), parses annual interest rates (APR / نرخ سود), and computes
- * amortized installment totals so Tarazino's debt management system can be populated automatically.
+ * canonical Jalali ("YYYY/MM/DD"), parses annual interest rates (APR / نرخ سود), reconstructs
+ * multi-column receipt rows from ML Kit bounding boxes, and computes amortized installment totals
+ * so Tarazino's debt management system can be populated automatically.
  */
 object LoanContractOcrParserEngine {
 
@@ -99,6 +124,58 @@ object LoanContractOcrParserEngine {
         "dec" to 12, "december" to 12
     )
 
+    /**
+     * Reconstructs horizontal reading rows from ML Kit bounding boxes so two-column bank receipts
+     * (where labels and values live in separate ML Kit TextBlocks) pair cleanly onto one line.
+     */
+    fun mergeSpatialLinesIntoRows(lines: List<SpatialOcrLine>): String {
+        val valid = lines.filter { it.text.isNotBlank() }
+        if (valid.isEmpty()) return ""
+
+        val sortedByY = valid.sortedWith(compareBy<SpatialOcrLine> { it.centerY }.thenBy { it.left })
+        val rows = mutableListOf<MutableList<SpatialOcrLine>>()
+
+        for (line in sortedByY) {
+            val matchingRow = rows.lastOrNull { row ->
+                val rowAvgCenterY = row.map { it.centerY }.average().toFloat()
+                val rowAvgHeight = row.map { it.height }.average().toFloat().coerceAtLeast(12f)
+                val minHeight = minOf(rowAvgHeight, line.height.toFloat()).coerceAtLeast(10f)
+                abs(line.centerY - rowAvgCenterY) <= minHeight * 0.65f
+            }
+            if (matchingRow != null) {
+                matchingRow.add(line)
+            } else {
+                rows.add(mutableListOf(line))
+            }
+        }
+
+        return rows.joinToString("\n") { row ->
+            if (row.size == 1) {
+                row.first().text.trim()
+            } else {
+                val hasPersianOrArabic = row.any { line ->
+                    line.text.any { ch -> ch in '\u0600'..'\u06FF' }
+                }
+                val ordered = if (hasPersianOrArabic) {
+                    row.sortedByDescending { it.right }
+                } else {
+                    row.sortedBy { it.left }
+                }
+                ordered.joinToString(" : ") { it.text.trim() }
+            }
+        }
+    }
+
+    fun parseFromSpatialLines(
+        lines: List<SpatialOcrLine>,
+        fallbackRawText: String = "",
+        todayJalali: String = JalaliCalendarEngine.todayJalali()
+    ): ScannedContractExtraction {
+        val merged = mergeSpatialLinesIntoRows(lines)
+        val effectiveText = if (merged.isNotBlank()) merged else fallbackRawText
+        return parseRecognizedText(rawText = effectiveText, todayJalali = todayJalali)
+    }
+
     fun parseRecognizedText(
         rawText: String,
         todayJalali: String = JalaliCalendarEngine.todayJalali()
@@ -137,13 +214,23 @@ object LoanContractOcrParserEngine {
         }
 
         // 4. Extract Interest Rate (% / APR / نرخ سود)
-        val interestRate = extractAnnualInterestRate(cleaned, lines)
+        var interestRate = extractAnnualInterestRate(cleaned, lines)
+        var interestOrigin = if (interestRate != null) {
+            OcrFieldOrigin.EXTRACTED_FROM_TEXT
+        } else {
+            OcrFieldOrigin.NOT_DETECTED
+        }
         if (interestRate != null) {
             notes.add("نرخ سود ${formatPercentFa(interestRate)}٪ از متن سند استخراج شد.")
         }
 
-        // 5. Extract Installment Count (تعداد اقساط / ماهه / Term)
+        // 5. Extract Installment Count (تعداد اقساط / ماهه / Term / Years)
         var installmentCount = extractInstallmentCount(cleaned, lines)
+        var installmentCountOrigin = if (installmentCount != null) {
+            OcrFieldOrigin.EXTRACTED_FROM_TEXT
+        } else {
+            OcrFieldOrigin.NOT_DETECTED
+        }
         if (installmentCount != null) {
             notes.add("تعداد ${PersianCurrencyEngine.toPersianDigits(installmentCount.toString())} قسط شناسایی شد.")
         }
@@ -155,6 +242,11 @@ object LoanContractOcrParserEngine {
             docType = docType
         )
         var principalToman = rawPrincipal
+        var principalOrigin = if (principalToman != null) {
+            OcrFieldOrigin.EXTRACTED_FROM_TEXT
+        } else {
+            OcrFieldOrigin.NOT_DETECTED
+        }
         var installmentToman = rawInstallment
 
         if (convertedFromRial) {
@@ -168,6 +260,7 @@ object LoanContractOcrParserEngine {
             val estCount = estimateInstallmentCount(principalToman, installmentToman, interestRate)
             if (estCount in 2..120) {
                 installmentCount = estCount
+                installmentCountOrigin = OcrFieldOrigin.DERIVED_BY_FORMULA
                 notes.add("تعداد اقساط (${PersianCurrencyEngine.toPersianDigits(estCount.toString())} قسط) بر اساس نسبت مبلغ کل به هر قسط تخمین زده شد.")
             }
         }
@@ -177,6 +270,18 @@ object LoanContractOcrParserEngine {
             val totalScheduled = installmentToman * installmentCount
             if (totalScheduled >= principalToman) {
                 computedProfitOrFee = totalScheduled - principalToman
+                if (interestRate == null && totalScheduled > principalToman) {
+                    val inferredApr = estimateAnnualInterestRate(
+                        principalToman = principalToman,
+                        installmentToman = installmentToman,
+                        installmentCount = installmentCount
+                    )
+                    if (inferredApr != null) {
+                        interestRate = inferredApr
+                        interestOrigin = OcrFieldOrigin.DERIVED_BY_FORMULA
+                        notes.add("نرخ سود سالانه حدود ${formatPercentFa(inferredApr)}٪ از روی اصل وام، قسط و تعداد اقساط برآورد شد.")
+                    }
+                }
             }
         } else if (principalToman != null && interestRate != null && interestRate > 0.0 && installmentCount != null && installmentCount > 0) {
             val totalInterest = computeAmortizedTotalInterest(principalToman, interestRate, installmentCount)
@@ -189,13 +294,16 @@ object LoanContractOcrParserEngine {
             if (interestRate != null && interestRate > 0.0) {
                 val inferredPrincipal = computePrincipalFromInstallment(installmentToman, interestRate, installmentCount)
                 principalToman = inferredPrincipal
+                principalOrigin = OcrFieldOrigin.DERIVED_BY_FORMULA
                 computedProfitOrFee = (installmentToman * installmentCount - inferredPrincipal).coerceAtLeast(0L)
                 notes.add("اصل وام و سود کل از روی مبلغ قسط و نرخ سود محاسبه شد.")
             } else {
                 principalToman = installmentToman * installmentCount
+                principalOrigin = OcrFieldOrigin.DERIVED_BY_FORMULA
             }
         } else if (principalToman == null && installmentToman != null) {
             principalToman = installmentToman
+            principalOrigin = OcrFieldOrigin.DERIVED_BY_FORMULA
         } else if (principalToman != null && installmentToman == null && installmentCount != null && installmentCount > 0) {
             installmentToman = (principalToman / installmentCount).coerceAtLeast(1L)
         }
@@ -249,7 +357,10 @@ object LoanContractOcrParserEngine {
             detectedRialUnit = convertedFromRial,
             isLikelySinglePaymentReceipt = isLikelyReceipt,
             confidenceScore = confidence,
-            extractionNotesFa = notes
+            extractionNotesFa = notes,
+            principalOrigin = principalOrigin,
+            interestRateOrigin = interestOrigin,
+            installmentCountOrigin = installmentCountOrigin
         )
     }
 
@@ -390,20 +501,24 @@ object LoanContractOcrParserEngine {
 
     private fun extractAnnualInterestRate(cleaned: String, lines: List<String>): Double? {
         val labeledRegex = Regex(
-            "(?:نرخ\\s*سود|نرخ\\s*کارمزد|سود\\s*سالانه|سود\\s*تسهیلات|کارمزد|سود|بهره|interest\\s*rate|annual\\s*rate|apr|rate)\\s*[:：\\-]?\\s*(\\d{1,2}(?:\\.\\d{1,2})?)\\s*(?:%|درصد|percent)?",
+            "(?:نرخ\\s*سود|نرخ\\s*کارمزد|نرخ\\s*بهره|سود\\s*سالانه|سود\\s*تسهیلات|سود\\s*بانکی|کارمزد|سود|بهره|interest\\s*rate|annual\\s*(?:interest\\s*)?rate|fixed\\s*rate|apr|rate)\\s*[:：\\-]?\\s*(\\d{1,2}(?:\\.\\d{1,2})?)\\s*(?:%|درصد|percent|p\\.a\\.|per\\s*annum)?",
             RegexOption.IGNORE_CASE
         )
         for (line in lines) {
             val match = labeledRegex.find(line)
             if (match != null) {
                 val value = match.groupValues[1].toDoubleOrNull()
-                if (value != null && value in 0.1..65.0) {
+                if (value != null && value in 0.0..65.0) {
                     return value
                 }
             }
         }
-        // Fallback: standalone percentage token (e.g. "23%", "18.5 درصد")
-        val pctRegex = Regex("(\\d{1,2}(?:\\.\\d{1,2})?)\\s*(?:%|درصد|percent)", RegexOption.IGNORE_CASE)
+        val lower = cleaned.lowercase(Locale.US)
+        if (lower.contains("بدون سود") || lower.contains("interest-free") || lower.contains("interest free") || lower.contains("0% apr")) {
+            return 0.0
+        }
+        // Fallback: standalone percentage token (e.g. "23%", "18.5 درصد", "18% p.a.")
+        val pctRegex = Regex("(\\d{1,2}(?:\\.\\d{1,2})?)\\s*(?:%|درصد|percent)(?:\\s*(?:p\\.a\\.|per\\s*annum|apr))?", RegexOption.IGNORE_CASE)
         for (match in pctRegex.findAll(cleaned)) {
             val value = match.groupValues[1].toDoubleOrNull()
             if (value != null && value in 0.5..60.0) {
@@ -414,8 +529,20 @@ object LoanContractOcrParserEngine {
     }
 
     private fun extractInstallmentCount(cleaned: String, lines: List<String>): Int? {
+        // 1. Explicit years term (e.g., "مدت بازپرداخت: 3 سال", "Loan Term: 5 years", "۳ ساله") -> convert to monthly installments
+        val labeledYearsRegex = Regex(
+            "(?:مدت\\s*بازپرداخت|مدت\\s*وام|مدت\\s*تسهیلات|دوره\\s*بازپرداخت|loan\\s*term|term|tenor|duration)\\s*[:：\\-]?\\s*(\\d{1,2})\\s*(?:ساله|سال|years?|yrs?)(?![\\w\\u0600-\\u06FF])",
+            RegexOption.IGNORE_CASE
+        )
+        for (line in lines) {
+            val m = labeledYearsRegex.find(line)
+            val years = m?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (years != null && years in 1..30) return years * 12
+        }
+
+        // 2. Explicit labeled count (months/installments)
         val labeledRegex = Regex(
-            "(?:تعداد\\s*اقساط|تعداد\\s*قسط|مدت\\s*بازپرداخت|مدت\\s*وام|اقساط|installments?|number\\s*of\\s*payments|loan\\s*term|term|tenor)\\s*[:：\\-]?\\s*(\\d{1,3})\\b",
+            "(?:تعداد\\s*اقساط|تعداد\\s*قسط|مدت\\s*بازپرداخت|مدت\\s*وام|مدت\\s*تسهیلات|اقساط|installments?|no\\.?\\s*of\\s*installments?|number\\s*of\\s*payments|payments?|loan\\s*term|term|tenor)\\s*[:：\\-]?\\s*(\\d{1,3})\\b",
             RegexOption.IGNORE_CASE
         )
         for (line in lines) {
@@ -423,13 +550,36 @@ object LoanContractOcrParserEngine {
             val v = m?.groupValues?.getOrNull(1)?.toIntOrNull()
             if (v != null && v in 1..360) return v
         }
+
+        // 3. Receipt installment progress pattern ("قسط 3 از 24", "Installment 4 of 36", "Payment 5/24")
+        val progressRegex = Regex(
+            "(?:قسط|installment|payment|pmt)\\s*(?:شماره|#)?\\s*\\d{1,3}\\s*(?:از|of|/)\\s*(\\d{1,3})\\b",
+            RegexOption.IGNORE_CASE
+        )
+        for (line in lines) {
+            val m = progressRegex.find(line)
+            val total = m?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (total != null && total in 2..360) return total
+        }
+
+        // 4. Suffix count ("24 ماهه", "36 months", "12 installments", "24x")
         val suffixRegex = Regex(
-            "\\b(\\d{1,3})\\s*(?:ماهه|ماه|قسطه|قسط|months?|mos\\.?|installments?|payments?)\\b",
+            "\\b(\\d{1,3})\\s*(?:ماهه|ماه|قسطه|قسط|months?|mos\\.?|installments?|payments?|x|×)(?![\\w\\u0600-\\u06FF])",
             RegexOption.IGNORE_CASE
         )
         for (match in suffixRegex.findAll(cleaned)) {
             val v = match.groupValues[1].toIntOrNull()
             if (v != null && v in 1..360) return v
+        }
+
+        // 5. Standalone years suffix ("۳ ساله", "3-year", "2 years")
+        val standaloneYearsRegex = Regex(
+            "\\b(\\d{1,2})[\\s\\-]*(?:ساله|سال|years?|yrs?)(?![\\w\\u0600-\\u06FF])",
+            RegexOption.IGNORE_CASE
+        )
+        for (match in standaloneYearsRegex.findAll(cleaned)) {
+            val years = match.groupValues[1].toIntOrNull()
+            if (years != null && years in 1..30) return years * 12
         }
         return null
     }
@@ -451,9 +601,9 @@ object LoanContractOcrParserEngine {
         val unlabeledAmounts = mutableListOf<Long>()
 
         val principalKeywords = listOf(
-            "اصل وام", "مبلغ وام", "مبلغ کل", "مبلغ تسهیلات", "کل تسهیلات", "اصل تسهیلات",
-            "مبلغ قرارداد", "سقف تسهیلات", "loan amount", "principal", "total loan", "total amount",
-            "financed amount", "credit amount", "amount borrowed"
+            "اصل وام", "مبلغ اصل", "مبلغ وام", "مبلغ کل", "مبلغ تسهیلات", "کل تسهیلات", "اصل تسهیلات",
+            "مبلغ قرارداد", "سقف تسهیلات", "loan amount", "principal", "principal balance", "original principal",
+            "total loan", "total amount", "financed amount", "credit amount", "amount borrowed", "capital"
         )
         val installmentKeywords = listOf(
             "مبلغ قسط", "قسط ماهانه", "هر قسط", "مبلغ هر قسط", "مبلغ پرداختی", "مبلغ واریزی",
@@ -546,8 +696,16 @@ object LoanContractOcrParserEngine {
             else -> defaultDocIsRial
         }
 
-        // Check shorthand Persian units first: e.g. "50 میلیون تومان", "12.5 میلیون ریال"
-        val millionRegex = Regex("(\\d+(?:\\.\\d+)?)\\s*میلیون")
+        // Check shorthand Persian units first: e.g. "1.2 میلیارد تومان", "50 میلیون تومان", "12.5 میلیون ریال"
+        val billionRegex = Regex("(\\d+(?:\\.\\d+)?)\\s*میلیارد")
+        billionRegex.find(lower)?.let { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: return@let
+            val raw = (v * 1_000_000_000.0).roundToLong()
+            val toman = if (isRial) raw / 10L else raw
+            if (toman >= 1_000L) return toman to isRial
+        }
+
+        val millionRegex = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:میلیون|million\\b|m\\b)")
         millionRegex.find(lower)?.let { m ->
             val v = m.groupValues[1].toDoubleOrNull() ?: return@let
             val raw = (v * 1_000_000.0).roundToLong()
@@ -555,7 +713,7 @@ object LoanContractOcrParserEngine {
             if (toman >= 1_000L) return toman to isRial
         }
 
-        val thousandRegex = Regex("(\\d+(?:\\.\\d+)?)\\s*هزار")
+        val thousandRegex = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:هزار|thousand\\b)")
         thousandRegex.find(lower)?.let { m ->
             val v = m.groupValues[1].toDoubleOrNull() ?: return@let
             val raw = (v * 1_000.0).roundToLong()
@@ -607,6 +765,37 @@ object LoanContractOcrParserEngine {
         }
         val n = -kotlin.math.ln(1.0 - ratio) / kotlin.math.ln(1.0 + r)
         return n.roundToLong().toInt().coerceIn(2, 360)
+    }
+
+    /**
+     * Estimates effective annual interest rate (APR %) via binary search when a photo receipt
+     * contains Principal, Installment Amount, and Installment Count without printing the APR.
+     */
+    fun estimateAnnualInterestRate(
+        principalToman: Long,
+        installmentToman: Long,
+        installmentCount: Int
+    ): Double? {
+        if (principalToman <= 0L || installmentToman <= 0L || installmentCount < 2) return null
+        val totalRepayment = installmentToman.toDouble() * installmentCount
+        if (totalRepayment <= principalToman.toDouble()) return null
+
+        var low = 0.01
+        var high = 80.0
+        repeat(32) {
+            val mid = (low + high) / 2.0
+            val monthlyRate = (mid / 100.0) / 12.0
+            val factor = (1.0 + monthlyRate).pow(installmentCount)
+            val predictedPayment = principalToman.toDouble() * monthlyRate * factor / (factor - 1.0)
+            if (predictedPayment < installmentToman.toDouble()) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        val estimated = ((low + high) / 2.0)
+        val rounded = (estimated * 10.0).roundToLong() / 10.0
+        return rounded.takeIf { it in 0.1..65.0 }
     }
 
     private data class ExtractedDatesResult(

@@ -144,4 +144,88 @@ class LoanContractOcrParserEngineTest {
         )
         assertTrue("Expected ~13.47M interest, got $interest", interest in 13_400_000L..13_550_000L)
     }
+
+    @Test
+    fun parseFromSpatialLines_mergesTwoColumnEnglishReceiptAndSetsMlKitOrigins() {
+        // Simulates ML Kit returning left-column labels and right-column values in separate blocks
+        val mlKitLines = listOf(
+            SpatialOcrLine("LOAN RECEIPT", left = 120, top = 20, right = 420, bottom = 52),
+            SpatialOcrLine("Principal", left = 40, top = 80, right = 200, bottom = 110),
+            SpatialOcrLine("Interest Rate", left = 40, top = 130, right = 220, bottom = 160),
+            SpatialOcrLine("Term", left = 40, top = 180, right = 180, bottom = 210),
+            SpatialOcrLine("80,000,000", left = 360, top = 82, right = 540, bottom = 112),
+            SpatialOcrLine("19.5% p.a.", left = 360, top = 131, right = 520, bottom = 161),
+            SpatialOcrLine("36 months", left = 360, top = 181, right = 510, bottom = 211)
+        )
+
+        val result = LoanContractOcrParserEngine.parseFromSpatialLines(mlKitLines, todayJalali = "1405/08/25")
+
+        assertEquals(80_000_000L, result.principalAmountToman)
+        assertEquals(19.5, result.annualInterestRatePercent ?: 0.0, 0.01)
+        assertEquals(36, result.installmentCount)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.principalOrigin)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.interestRateOrigin)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.installmentCountOrigin)
+    }
+
+    @Test
+    fun parseFromSpatialLines_mergesTwoColumnPersianRtlReceiptCorrectly() {
+        // In Persian RTL receipts, labels are on the right (larger x) and values on the left (smaller x)
+        val mlKitLines = listOf(
+            SpatialOcrLine("اصل تسهیلات", left = 420, top = 100, right = 680, bottom = 134),
+            SpatialOcrLine("۲۰۰,۰۰۰,۰۰۰ تومان", left = 60, top = 102, right = 310, bottom = 136),
+            SpatialOcrLine("نرخ سود", left = 460, top = 160, right = 680, bottom = 192),
+            SpatialOcrLine("۱۸ درصد", left = 90, top = 161, right = 260, bottom = 193),
+            SpatialOcrLine("مدت بازپرداخت", left = 410, top = 220, right = 680, bottom = 252),
+            SpatialOcrLine("۳ سال", left = 110, top = 221, right = 250, bottom = 253)
+        )
+
+        val result = LoanContractOcrParserEngine.parseFromSpatialLines(mlKitLines, todayJalali = "1405/08/25")
+
+        assertEquals(200_000_000L, result.principalAmountToman)
+        assertEquals(18.0, result.annualInterestRatePercent ?: 0.0, 0.01)
+        assertEquals(36, result.installmentCount)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.principalOrigin)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.interestRateOrigin)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.installmentCountOrigin)
+    }
+
+    @Test
+    fun parseReceiptWithPrincipalAndInstallment_derivesEffectiveAprWhenRateNotPrinted() {
+        // 100M Toman, 12 installments of 9,455,960 Toman => effective APR is ~24.0%
+        val ocrText = """
+            رسید قرارداد وام بانک سپه
+            مبلغ اصل وام: 100,000,000 تومان
+            مبلغ هر قسط: 9,455,960 تومان
+            قسط شماره 2 از 12
+        """.trimIndent()
+
+        val result = LoanContractOcrParserEngine.parseRecognizedText(ocrText, todayJalali = "1405/08/25")
+
+        assertEquals(100_000_000L, result.principalAmountToman)
+        assertEquals(12, result.installmentCount)
+        assertNotNull(result.annualInterestRatePercent)
+        assertEquals(24.0, result.annualInterestRatePercent ?: 0.0, 0.3)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.principalOrigin)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.installmentCountOrigin)
+        assertEquals(OcrFieldOrigin.DERIVED_BY_FORMULA, result.interestRateOrigin)
+    }
+
+    @Test
+    fun parseBillionShorthandAndZeroPercentInterest_extractsAccurately() {
+        val ocrText = """
+            قرارداد قرض الحسنه بانک رسالت
+            اصل وام: 1.5 میلیارد تومان
+            بدون سود
+            تعداد اقساط: 60x
+        """.trimIndent()
+
+        val result = LoanContractOcrParserEngine.parseRecognizedText(ocrText, todayJalali = "1405/08/25")
+
+        assertEquals(1_500_000_000L, result.principalAmountToman)
+        assertEquals(0.0, result.annualInterestRatePercent ?: -1.0, 0.01)
+        assertEquals(60, result.installmentCount)
+        assertEquals(OcrFieldOrigin.EXTRACTED_FROM_TEXT, result.interestRateOrigin)
+    }
 }
+

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,9 +83,11 @@ import com.example.core.PersianCurrencyEngine
 import com.example.data.EntityCategory
 import com.example.data.InstallmentEntity
 import com.example.domain.LoanContractOcrParserEngine
+import com.example.domain.OcrFieldOrigin
 import com.example.domain.ScannedContractExtraction
 import com.example.domain.ScannedDocumentType
 import com.example.scanner.CameraContractOcrHelper
+import com.example.scanner.MlKitOcrScanResult
 import com.example.ui.theme.LocalTarazinoColors
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -130,6 +133,7 @@ fun LoanContractScannerModal(
     var errorMessageFa by remember { mutableStateOf<String?>(null) }
 
     // Editable Review State populated by LoanContractOcrParserEngine
+    var lastScanResult by remember { mutableStateOf<MlKitOcrScanResult?>(null) }
     var rawOcrText by remember { mutableStateOf("") }
     var lastExtraction by remember { mutableStateOf<ScannedContractExtraction?>(null) }
     var editedTitle by remember { mutableStateOf("") }
@@ -146,6 +150,22 @@ fun LoanContractScannerModal(
     var editedTrackingCode by remember { mutableStateOf("") }
     var showRawTextEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    fun replaceScanResult(newResult: MlKitOcrScanResult?) {
+        val oldBitmap = lastScanResult?.previewBitmap
+        if (oldBitmap != null && oldBitmap !== newResult?.previewBitmap && !oldBitmap.isRecycled) {
+            runCatching { oldBitmap.recycle() }
+        }
+        lastScanResult = newResult
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            lastScanResult?.previewBitmap?.let { bmp ->
+                if (!bmp.isRecycled) runCatching { bmp.recycle() }
+            }
+        }
+    }
 
     fun applyParsedExtraction(extraction: ScannedContractExtraction) {
         lastExtraction = extraction
@@ -205,7 +225,7 @@ fun LoanContractScannerModal(
         )
     }
 
-    // Zero-Permission Android Photo Picker for Scanning Existing Photos
+    // Zero-Permission Android Photo Picker for Scanning Existing Photo Receipts
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -214,13 +234,19 @@ fun LoanContractScannerModal(
             errorMessageFa = null
             scope.launch {
                 try {
-                    val text = CameraContractOcrHelper.recognizeTextFromUri(context, uri)
-                    if (text.isBlank()) {
+                    val scanResult = CameraContractOcrHelper.recognizeStructuredFromUri(context, uri)
+                    replaceScanResult(scanResult)
+                    val recognized = scanResult.bestTextForParsing
+                    if (recognized.isBlank()) {
                         errorMessageFa = "متنی در تصویر شناسایی نشد. می‌توانید متن را به صورت دستی وارد یا ویرایش کنید."
                         showRawTextEditor = true
                         applyParsedExtraction(LoanContractOcrParserEngine.parseRecognizedText(""))
                     } else {
-                        applyParsedExtraction(LoanContractOcrParserEngine.parseRecognizedText(text))
+                        val parsed = LoanContractOcrParserEngine.parseFromSpatialLines(
+                            lines = scanResult.lineBoxes,
+                            fallbackRawText = scanResult.rawText
+                        )
+                        applyParsedExtraction(parsed)
                     }
                 } catch (e: Exception) {
                     errorMessageFa = "خطا در خواندن متن تصویر: ${e.localizedMessage ?: "نامشخص"}"
@@ -262,20 +288,25 @@ fun LoanContractScannerModal(
                                     errorMessageFa = null
                                     scope.launch {
                                         try {
-                                            val text = CameraContractOcrHelper.recognizeTextFromBitmap(
+                                            val scanResult = CameraContractOcrHelper.recognizeStructuredFromBitmap(
                                                 bitmap = bitmap,
                                                 rotationDegrees = rotationDegrees
                                             )
-                                            bitmap.recycle()
-                                            if (text.isBlank()) {
+                                            replaceScanResult(scanResult)
+                                            val recognized = scanResult.bestTextForParsing
+                                            if (recognized.isBlank()) {
                                                 errorMessageFa = "متن واضحی در کادر یافت نشد. نور را افزایش دهید یا متن را دستی ویرایش کنید."
                                                 showRawTextEditor = true
                                                 applyParsedExtraction(LoanContractOcrParserEngine.parseRecognizedText(""))
                                             } else {
-                                                applyParsedExtraction(LoanContractOcrParserEngine.parseRecognizedText(text))
+                                                val parsed = LoanContractOcrParserEngine.parseFromSpatialLines(
+                                                    lines = scanResult.lineBoxes,
+                                                    fallbackRawText = scanResult.rawText
+                                                )
+                                                applyParsedExtraction(parsed)
                                             }
                                         } catch (e: Exception) {
-                                            runCatching { bitmap.recycle() }
+                                            runCatching { if (!bitmap.isRecycled) bitmap.recycle() }
                                             errorMessageFa = "خطا در تشخیص متن دوربین: ${e.localizedMessage ?: "نامشخص"}"
                                         } finally {
                                             isProcessingOcr = false
@@ -397,6 +428,51 @@ fun LoanContractScannerModal(
                                                     modifier = Modifier.padding(12.dp)
                                                 )
                                             }
+                                        }
+                                    }
+
+                                    // 3-KPI Highlight Strip: Principal, Interest Rate (%), Installment Count
+                                    item(key = "scanner_core_kpi_strip") {
+                                        val parsedRateForKpi = PersianCurrencyEngine.toEnglishDigits(editedInterestRateText)
+                                            .replace(",", ".")
+                                            .toDoubleOrNull()
+                                        CoreLoanExtractionKpiStrip(
+                                            principalToman = editedPrincipalToman,
+                                            annualInterestRatePercent = parsedRateForKpi,
+                                            installmentCount = editedInstallmentCount,
+                                            principalOrigin = lastExtraction?.principalOrigin ?: OcrFieldOrigin.NOT_DETECTED,
+                                            interestRateOrigin = lastExtraction?.interestRateOrigin ?: OcrFieldOrigin.NOT_DETECTED,
+                                            installmentCountOrigin = lastExtraction?.installmentCountOrigin ?: OcrFieldOrigin.NOT_DETECTED,
+                                            currencyUnit = currencyUnit,
+                                            onApplyFormulaInstallment = { monthlyAmt, totalInterest ->
+                                                editedInstallmentToman = monthlyAmt
+                                                editedProfitOrFeeToman = totalInterest
+                                            },
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                            )
+                                        )
+                                    }
+
+                                    // Scanned Photo Receipt Preview + ML Kit Bounding Box Overlay
+                                    val activeScan = lastScanResult
+                                    val previewBmp = activeScan?.previewBitmap
+                                    if (activeScan != null && previewBmp != null && !previewBmp.isRecycled) {
+                                        item(key = "scanner_receipt_preview_card") {
+                                            ScannedReceiptPreviewCard(
+                                                previewBitmap = previewBmp,
+                                                lineBoxes = activeScan.lineBoxes,
+                                                sourceImageWidth = activeScan.imageWidth,
+                                                sourceImageHeight = activeScan.imageHeight,
+                                                usedEnhancedContrastPass = activeScan.usedEnhancedContrastPass,
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                                )
+                                            )
                                         }
                                     }
 
@@ -601,7 +677,19 @@ fun LoanContractScannerModal(
                                             MoneyInputField(
                                                 labelFa = "مبلغ اصل وام / کل قرارداد",
                                                 amountToman = editedPrincipalToman,
-                                                onAmountChange = { editedPrincipalToman = it },
+                                                onAmountChange = { newPrincipal ->
+                                                    editedPrincipalToman = newPrincipal
+                                                    val rate = PersianCurrencyEngine.toEnglishDigits(editedInterestRateText)
+                                                        .replace(",", ".")
+                                                        .toDoubleOrNull()
+                                                    if (rate != null && rate >= 0.0 && newPrincipal > 0L) {
+                                                        editedProfitOrFeeToman = LoanContractOcrParserEngine.computeAmortizedTotalInterest(
+                                                            principalToman = newPrincipal,
+                                                            annualInterestPercent = rate,
+                                                            installmentCount = editedInstallmentCount
+                                                        )
+                                                    }
+                                                },
                                                 currencyUnit = currencyUnit,
                                                 showQuickChips = false,
                                                 testTagName = "scanner_principal_input"
@@ -624,7 +712,18 @@ fun LoanContractScannerModal(
                                                     value = editedInstallmentCount.toString(),
                                                     onValueChange = { raw ->
                                                         val digits = PersianCurrencyEngine.toEnglishDigits(raw).filter { it.isDigit() }
-                                                        editedInstallmentCount = (digits.toIntOrNull() ?: 1).coerceIn(1, 360)
+                                                        val updatedCount = (digits.toIntOrNull() ?: 1).coerceIn(1, 360)
+                                                        editedInstallmentCount = updatedCount
+                                                        val rate = PersianCurrencyEngine.toEnglishDigits(editedInterestRateText)
+                                                            .replace(",", ".")
+                                                            .toDoubleOrNull()
+                                                        if (rate != null && rate >= 0.0 && editedPrincipalToman > 0L) {
+                                                            editedProfitOrFeeToman = LoanContractOcrParserEngine.computeAmortizedTotalInterest(
+                                                                principalToman = editedPrincipalToman,
+                                                                annualInterestPercent = rate,
+                                                                installmentCount = updatedCount
+                                                            )
+                                                        }
                                                     },
                                                     label = { Text("تعداد اقساط") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -764,7 +863,7 @@ fun LoanContractScannerModal(
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Icon(
-                                                        Icons.Default.ReceiptLong,
+                                                        Icons.AutoMirrored.Filled.ReceiptLong,
                                                         contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.tertiary
                                                     )
