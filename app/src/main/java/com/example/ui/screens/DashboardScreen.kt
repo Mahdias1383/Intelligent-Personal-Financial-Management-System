@@ -1298,15 +1298,45 @@ fun DashboardScreen(
                         }
 
                         DashboardModuleId.DEBT_SNOWBALL_TRACKER -> {
-                            DashboardDebtSnowballCard(
-                                simulation = uiState.payoffSimulation,
-                                extraBudgetToman = uiState.extraPayoffBudgetToman,
-                                currencyUnit = unit,
-                                privacyMasked = masked,
-                                onUpdateExtraBudget = onUpdateExtraPayoffBudget,
-                                onOpenStrategyTab = { selectedSubTab = DashboardSubTab.STRATEGY },
-                                onOpenIntelligenceTab = onOpenIntelligenceTab
-                            )
+                            val dashboardVizDebts = remember(uiState.obligations, uiState.installments, uiState.counterparties) {
+                                val imported = com.example.domain.DebtStrategyCalculatorEngine.importFromPortfolio(
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties
+                                )
+                                if (imported.isNotEmpty()) imported else com.example.domain.DebtStrategyCalculatorEngine.createSampleScenarioDebts()
+                            }
+                            val dashboardStrategyReport = remember(
+                                dashboardVizDebts,
+                                uiState.extraPayoffBudgetToman,
+                                uiState.debtPriorityConfig
+                            ) {
+                                com.example.domain.DebtStrategyCalculatorEngine.compareStrategies(
+                                    debts = dashboardVizDebts,
+                                    extraMonthlyPaymentToman = uiState.extraPayoffBudgetToman,
+                                    priorityConfig = uiState.debtPriorityConfig
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                DashboardDebtSnowballCard(
+                                    simulation = uiState.payoffSimulation,
+                                    extraBudgetToman = uiState.extraPayoffBudgetToman,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onUpdateExtraBudget = onUpdateExtraPayoffBudget,
+                                    onOpenStrategyTab = { selectedSubTab = DashboardSubTab.STRATEGY },
+                                    onOpenIntelligenceTab = onOpenIntelligenceTab
+                                )
+                                com.example.ui.components.DebtSnowballVsAvalancheChartCard(
+                                    report = dashboardStrategyReport,
+                                    activeStrategy = dashboardStrategyReport.recommendedStrategy,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    extraBudgetToman = uiState.extraPayoffBudgetToman,
+                                    onChangeExtraBudget = onUpdateExtraPayoffBudget,
+                                    onOpenFullCalculator = onOpenIntelligenceTab
+                                )
+                            }
                         }
 
                         DashboardModuleId.FINANCIAL_HEALTH_RADAR -> {

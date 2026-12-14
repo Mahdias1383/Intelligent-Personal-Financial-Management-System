@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
         NetWorthSnapshotEntity::class,
         LoanCategoryEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class TarazinoDatabase : RoomDatabase() {
@@ -262,6 +262,22 @@ abstract class TarazinoDatabase : RoomDatabase() {
         }
 
         /**
+         * Preserves existing user data when upgrading from schema v8 to v9 by adding
+         * `receiptAttachmentUri` and `receiptAttachmentLabel` columns to `installments`
+         * for inline payment receipt photo/PDF attachments in the payment history log.
+         */
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `installments` ADD COLUMN `receiptAttachmentUri` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `installments` ADD COLUMN `receiptAttachmentLabel` TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        /**
          * Returns `true` only when every Room table in the schema contains zero rows.
          */
         suspend fun isDatabaseEmpty(dao: TarazinoDao): Boolean {
@@ -337,7 +353,8 @@ abstract class TarazinoDatabase : RoomDatabase() {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
-                MIGRATION_7_8
+                MIGRATION_7_8,
+                MIGRATION_8_9
             )
             builder.fallbackToDestructiveMigration(dropAllTables = true)
 

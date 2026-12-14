@@ -1065,12 +1065,14 @@ fun TarazinoAppRoot(
                                     onDeleteOrResetLoanCategory = { id, name ->
                                         viewModel.deleteOrResetLoanCategory(id, name)
                                     },
-                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate ->
+                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate, attachmentUri, attachmentLabel ->
                                         viewModel.updateInstallmentReceiptDetails(
                                             installment = inst,
                                             trackingCode = tracking,
                                             receiptNote = note,
-                                            paidDateJalali = paidDate
+                                            paidDateJalali = paidDate,
+                                            receiptAttachmentUri = attachmentUri,
+                                            receiptAttachmentLabel = attachmentLabel
                                         )
                                     }
                                 )
@@ -1311,12 +1313,14 @@ fun TarazinoAppRoot(
                                     onDeleteOrResetLoanCategory = { id, name ->
                                         viewModel.deleteOrResetLoanCategory(id, name)
                                     },
-                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate ->
+                                    onUpdateInstallmentReceiptDetails = { inst, tracking, note, paidDate, attachmentUri, attachmentLabel ->
                                         viewModel.updateInstallmentReceiptDetails(
                                             installment = inst,
                                             trackingCode = tracking,
                                             receiptNote = note,
-                                            paidDateJalali = paidDate
+                                            paidDateJalali = paidDate,
+                                            receiptAttachmentUri = attachmentUri,
+                                            receiptAttachmentLabel = attachmentLabel
                                         )
                                     }
                                 )

@@ -29,13 +29,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -119,6 +121,7 @@ fun DebtSnowballVsAvalancheChartCard(
     var showAvalanche by remember { mutableStateOf(true) }
     var showSnowball by remember { mutableStateOf(true) }
     var showMinimum by remember { mutableStateOf(true) }
+    var showFullStudioModal by remember { mutableStateOf(false) }
 
     var scrubMonth by remember(dataset.maxMonths, report.debtsCount) {
         mutableIntStateOf((dataset.maxMonths / 2).coerceIn(0, dataset.maxMonths))
@@ -154,12 +157,34 @@ fun DebtSnowballVsAvalancheChartCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Header
+            // 1. Header with Full-Screen Studio Launcher
             TarazinoSectionHeader(
                 title = "مصورسازی تعاملی گلوله برفی در برابر بهمن",
                 subtitle = chartMode.subtitleFa,
-                icon = Icons.Filled.ShowChart,
-                accentColor = if (activeStrategy == DebtPayoffStrategy.AVALANCHE) avalancheColor else snowballColor
+                icon = Icons.AutoMirrored.Filled.ShowChart,
+                accentColor = if (activeStrategy == DebtPayoffStrategy.AVALANCHE) avalancheColor else snowballColor,
+                trailing = {
+                    FilledTonalButton(
+                        onClick = { showFullStudioModal = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("debt_viz_open_studio_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInFull,
+                            contentDescription = "نمای تمام‌صفحه نمودار",
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "نمای کامل",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             )
 
             // 2. 3-Mode Interactive Chart Switcher (Area / Cumulative Interest / Grouped Bars)
@@ -172,7 +197,7 @@ fun DebtSnowballVsAvalancheChartCard(
                 DebtComparisonChartMode.entries.forEach { modeOption ->
                     val isSelected = chartMode == modeOption
                     val modeIcon = when (modeOption) {
-                        DebtComparisonChartMode.BALANCE_AREA -> Icons.Filled.ShowChart
+                        DebtComparisonChartMode.BALANCE_AREA -> Icons.AutoMirrored.Filled.ShowChart
                         DebtComparisonChartMode.CUMULATIVE_INTEREST -> Icons.Filled.Timeline
                         DebtComparisonChartMode.IMPACT_BARS -> Icons.Filled.BarChart
                     }
@@ -307,9 +332,11 @@ fun DebtSnowballVsAvalancheChartCard(
                                 privacyMasked = privacyMasked
                             )
 
-                            // Interactive Multi-Series Canvas with Y-axis labels, crosshair, & active dots
+                            // Interactive Multi-Series Canvas with Debt-Free ReferenceLines, crosshair & active dots
                             InteractiveStrategyLineAreaCanvas(
                                 dataset = dataset,
+                                avalancheDebtFreeMonth = report.avalanche.monthsToDebtFree,
+                                snowballDebtFreeMonth = report.snowball.monthsToDebtFree,
                                 isInterestMode = isInterestMode,
                                 showAvalanche = showAvalanche,
                                 showSnowball = showSnowball,
@@ -411,6 +438,43 @@ fun DebtSnowballVsAvalancheChartCard(
                             color = avalancheColor
                         )
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            0L to "بدون مازاد",
+                            2_000_000L to "+۲ م",
+                            5_000_000L to "+۵ م",
+                            10_000_000L to "+۱۰ م",
+                            20_000_000L to "+۲۰ م"
+                        ).forEach { (presetAmt, labelFa) ->
+                            val isSelected = extraBudgetToman == presetAmt
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) avalancheColor.copy(alpha = 0.18f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) avalancheColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onChangeExtraBudget(presetAmt) }
+                                    .testTag("debt_viz_extra_preset_$presetAmt")
+                            ) {
+                                Text(
+                                    text = labelFa,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) avalancheColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
                     Slider(
                         value = extraBudgetToman.toFloat().coerceIn(0f, sliderMax.toFloat()),
                         onValueChange = { raw ->
@@ -440,7 +504,7 @@ fun DebtSnowballVsAvalancheChartCard(
                         .testTag("debt_viz_open_full_calculator_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInNew,
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -453,6 +517,18 @@ fun DebtSnowballVsAvalancheChartCard(
                 }
             }
         }
+    }
+
+    if (showFullStudioModal) {
+        DebtSnowballVsAvalancheStudioModal(
+            report = report,
+            dataset = dataset,
+            currencyUnit = currencyUnit,
+            privacyMasked = privacyMasked,
+            extraBudgetToman = extraBudgetToman,
+            onChangeExtraBudget = onChangeExtraBudget,
+            onDismiss = { showFullStudioModal = false }
+        )
     }
 }
 
@@ -663,6 +739,34 @@ private fun InteractiveChartTooltipCard(
                     )
                 }
             }
+
+            if (point.avalancheInterestAdvantageOverSnowballAtMonthToman > 0L || point.avalancheClearedCount > 0 || point.snowballClearedCount > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "بدهی بسته‌شده: بهمن ${PersianCurrencyEngine.toPersianDigits(point.avalancheClearedCount.toString())} | گلوله برفی ${PersianCurrencyEngine.toPersianDigits(point.snowballClearedCount.toString())}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (point.avalancheInterestAdvantageOverSnowballAtMonthToman > 0L) {
+                        val gap = PersianCurrencyEngine.formatCompactAmount(
+                            point.avalancheInterestAdvantageOverSnowballAtMonthToman,
+                            currencyUnit,
+                            privacyMasked
+                        )
+                        Text(
+                            text = "برتری بهمن: $gap",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = avalancheColor
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -691,6 +795,8 @@ private fun TooltipStatColumn(
 @Composable
 private fun InteractiveStrategyLineAreaCanvas(
     dataset: DebtStrategyChartDataset,
+    avalancheDebtFreeMonth: Int,
+    snowballDebtFreeMonth: Int,
     isInterestMode: Boolean,
     showAvalanche: Boolean,
     showSnowball: Boolean,
@@ -870,6 +976,31 @@ private fun InteractiveStrategyLineAreaCanvas(
                     dashed = false,
                     fillArea = true
                 ) { pt -> if (isInterestMode) pt.avalancheCumulativeInterestToman else pt.avalancheBalanceToman }
+            }
+
+            // Debt-Free Milestone ReferenceLines (Recharts-style finish markers)
+            val finishDash = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
+            if (showAvalanche && avalancheDebtFreeMonth in 1..maxMonths) {
+                val ax = xFor(avalancheDebtFreeMonth)
+                drawLine(
+                    color = avalancheColor.copy(alpha = 0.50f),
+                    start = Offset(ax, padTop),
+                    end = Offset(ax, padTop + plotH),
+                    strokeWidth = 1.2.dp.toPx(),
+                    pathEffect = finishDash
+                )
+                drawCircle(color = avalancheColor, radius = 4.dp.toPx(), center = Offset(ax, padTop + 4.dp.toPx()))
+            }
+            if (showSnowball && snowballDebtFreeMonth in 1..maxMonths && snowballDebtFreeMonth != avalancheDebtFreeMonth) {
+                val sx = xFor(snowballDebtFreeMonth)
+                drawLine(
+                    color = snowballColor.copy(alpha = 0.50f),
+                    start = Offset(sx, padTop),
+                    end = Offset(sx, padTop + plotH),
+                    strokeWidth = 1.2.dp.toPx(),
+                    pathEffect = finishDash
+                )
+                drawCircle(color = snowballColor, radius = 4.dp.toPx(), center = Offset(sx, padTop + 4.dp.toPx()))
             }
 
             // Crosshair cursor & active dot rings at scrubMonth

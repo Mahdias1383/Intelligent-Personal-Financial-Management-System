@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +24,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.HorizontalDivider
@@ -39,13 +44,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -57,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.core.CurrencyUnit
 import com.example.core.JalaliCalendarEngine
 import com.example.core.PersianCurrencyEngine
+import com.example.core.ReceiptAttachmentStorageHelper
 import com.example.data.CounterpartyEntity
 import com.example.data.InstallmentEntity
 import com.example.data.LoanCategoryEntity
@@ -85,7 +95,9 @@ fun PaymentHistoryLogCard(
         installment: InstallmentEntity,
         trackingCode: String,
         receiptNote: String,
-        paidDateJalali: String
+        paidDateJalali: String,
+        attachmentUri: String,
+        attachmentLabel: String
     ) -> Unit,
     onShowToast: (String) -> Unit,
     onOpenObligation: ((ObligationEntity) -> Unit)? = null,
@@ -101,6 +113,7 @@ fun PaymentHistoryLogCard(
     var searchQuery by remember { mutableStateOf("") }
     var showAllExpanded by remember { mutableStateOf(maxVisibleEntries <= 0) }
     var editingEntry by remember { mutableStateOf<PaymentHistoryLogEntry?>(null) }
+    var lightboxPreviewEntry by remember { mutableStateOf<PaymentHistoryLogEntry?>(null) }
 
     val report = remember(
         installments,
@@ -401,6 +414,13 @@ fun PaymentHistoryLogCard(
                                 currencyUnit = currencyUnit,
                                 privacyMasked = privacyMasked,
                                 onEditReceipt = { editingEntry = entry },
+                                onPreviewAttachment = {
+                                    if (entry.hasReceiptAttachment && !ReceiptAttachmentStorageHelper.isPdfAttachment(entry.receiptAttachmentUri)) {
+                                        lightboxPreviewEntry = entry
+                                    } else {
+                                        editingEntry = entry
+                                    }
+                                },
                                 onCopyReceipt = {
                                     val receiptText = PaymentHistoryLogEngine.formatShareableReceiptText(entry, currencyUnit)
                                     clipboard.setText(AnnotatedString(receiptText))
@@ -443,9 +463,24 @@ fun PaymentHistoryLogCard(
                 clipboard.setText(AnnotatedString(receiptText))
                 onShowToast("متن کامل رسید پرداخت در کلیپ‌بورد کپی شد.")
             },
-            onSaveReceipt = { tracking, note, paidDate ->
-                onUpdateReceiptDetails(entry.installment, tracking, note, paidDate)
+            onSaveReceipt = { tracking, note, paidDate, attachmentUri, attachmentLabel ->
+                onUpdateReceiptDetails(
+                    entry.installment,
+                    tracking,
+                    note,
+                    paidDate,
+                    attachmentUri,
+                    attachmentLabel
+                )
             }
+        )
+    }
+
+    lightboxPreviewEntry?.let { entry ->
+        ReceiptAttachmentLightboxDialog(
+            localImagePath = entry.receiptAttachmentUri,
+            titleFa = entry.receiptAttachmentLabel.ifBlank { "${entry.obligationTitle} • ${entry.installment.title}" },
+            onDismiss = { lightboxPreviewEntry = null }
         )
     }
 }
@@ -493,10 +528,22 @@ private fun PaymentHistoryLogEntryCard(
     currencyUnit: CurrencyUnit,
     privacyMasked: Boolean,
     onEditReceipt: () -> Unit,
+    onPreviewAttachment: () -> Unit,
     onCopyReceipt: () -> Unit,
     onOpenLoan: (() -> Unit)? = null
 ) {
     val ext = LocalTarazinoColors.current
+    var inlineThumb by remember(entry.receiptAttachmentUri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(entry.receiptAttachmentUri) {
+        inlineThumb = if (
+            entry.hasReceiptAttachment &&
+            !ReceiptAttachmentStorageHelper.isPdfAttachment(entry.receiptAttachmentUri)
+        ) {
+            ReceiptAttachmentStorageHelper.decodeReceiptThumbnail(entry.receiptAttachmentUri, maxDimensionPx = 220)
+        } else {
+            null
+        }
+    }
     val statusColor = when (entry.receiptStatus) {
         PaymentReceiptStatus.EARLY_PAID -> ext.positive
         PaymentReceiptStatus.ON_TIME_PAID -> MaterialTheme.colorScheme.primary
@@ -616,18 +663,75 @@ private fun PaymentHistoryLogEntryCard(
                 }
             }
 
-            // Receipt Note & Tracking Code Box
+            // Inline Receipt Attachment, Note & Tracking Code Box (tapping opens receipt/note modal)
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = if (ext.isDark) 0.65f else 0.90f),
-                border = BorderStroke(0.8.dp, ext.cardBorderTop),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(
+                    0.85.dp,
+                    if (entry.hasReceiptAttachment) ext.positive.copy(alpha = 0.42f) else ext.cardBorderTop
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onEditReceipt)
+                    .testTag("payment_history_receipt_box_${entry.installment.id}")
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (entry.hasReceiptDetails) {
+                    if (entry.hasReceiptAttachment) {
+                        val isPdf = ReceiptAttachmentStorageHelper.isPdfAttachment(entry.receiptAttachmentUri)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onPreviewAttachment)
+                                .testTag("payment_history_attachment_preview_${entry.installment.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            if (!isPdf && inlineThumb != null) {
+                                Image(
+                                    bitmap = inlineThumb!!.asImageBitmap(),
+                                    contentDescription = "تصویر پیوست رسید پرداخت",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                )
+                            } else {
+                                TarazinoIconBadge(
+                                    icon = if (isPdf) Icons.Default.PictureAsPdf else Icons.Default.AttachFile,
+                                    accentColor = if (isPdf) ext.danger else ext.positive,
+                                    size = 38.dp,
+                                    iconSize = 18.dp,
+                                    cornerRadius = 9.dp
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.receiptAttachmentLabel.ifBlank {
+                                        if (isPdf) "سند PDF رسید پرداخت" else "تصویر رسید پرداخت"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isPdf) "فایل پیوست‌شده • لمس برای مدیریت" else "تصویر رسید • لمس برای بزرگ‌نمایی",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.positive,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    if (entry.trackingCode.isNotBlank() || entry.receiptNote.isNotBlank()) {
                         if (entry.trackingCode.isNotBlank()) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -665,12 +769,23 @@ private fun PaymentHistoryLogEntryCard(
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text = "یادداشت یا کد پیگیری رسید ثبت نشده است.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                        )
+                    } else if (!entry.hasReceiptAttachment) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AttachFile,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "برای پیوست تصویر رسید یا ثبت یادداشت پرداخت لمس کنید.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+                            )
+                        }
                     }
                 }
             }
@@ -710,13 +825,13 @@ private fun PaymentHistoryLogEntryCard(
                         .testTag("payment_history_edit_receipt_btn_${entry.installment.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.EditNote,
+                        imageVector = if (entry.hasReceiptAttachment) Icons.Default.EditNote else Icons.Default.AttachFile,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (entry.hasReceiptDetails) "ویرایش رسید" else "ثبت یادداشت رسید",
+                        text = if (entry.hasReceiptDetails) "رسید و یادداشت" else "پیوست رسید / یادداشت",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -742,7 +857,9 @@ fun PaymentHistoryLogFullScreenDialog(
         installment: InstallmentEntity,
         trackingCode: String,
         receiptNote: String,
-        paidDateJalali: String
+        paidDateJalali: String,
+        attachmentUri: String,
+        attachmentLabel: String
     ) -> Unit,
     onShowToast: (String) -> Unit,
     onOpenObligation: ((ObligationEntity) -> Unit)? = null,

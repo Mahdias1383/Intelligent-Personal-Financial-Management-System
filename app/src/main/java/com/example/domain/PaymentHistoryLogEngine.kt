@@ -67,6 +67,9 @@ data class PaymentHistoryLogEntry(
     val paidMonthLabelFa: String,
     val trackingCode: String,
     val receiptNote: String,
+    val receiptAttachmentUri: String = "",
+    val receiptAttachmentLabel: String = "",
+    val hasReceiptAttachment: Boolean = false,
     val hasReceiptDetails: Boolean,
     val receiptStatus: PaymentReceiptStatus,
     val daysDeltaFromDue: Int,
@@ -99,6 +102,7 @@ data class PaymentHistoryLogReport(
     val lateOrFeeCount: Int,
     val partialCount: Int,
     val withReceiptNotesCount: Int,
+    val withReceiptAttachmentCount: Int = 0,
     val withDiscountCount: Int,
     val onTimeRatePercent: Int
 )
@@ -173,6 +177,9 @@ object PaymentHistoryLogEngine {
 
             val cleanTracking = inst.trackingCode.trim()
             val cleanNote = inst.note.trim()
+            val cleanAttachmentUri = inst.receiptAttachmentUri.trim()
+            val cleanAttachmentLabel = inst.receiptAttachmentLabel.trim()
+            val hasAttachment = cleanAttachmentUri.isNotBlank()
 
             PaymentHistoryLogEntry(
                 installment = inst,
@@ -191,7 +198,10 @@ object PaymentHistoryLogEngine {
                 paidMonthLabelFa = paidMonthLabel,
                 trackingCode = cleanTracking,
                 receiptNote = cleanNote,
-                hasReceiptDetails = cleanTracking.isNotBlank() || cleanNote.isNotBlank(),
+                receiptAttachmentUri = cleanAttachmentUri,
+                receiptAttachmentLabel = cleanAttachmentLabel,
+                hasReceiptAttachment = hasAttachment,
+                hasReceiptDetails = cleanTracking.isNotBlank() || cleanNote.isNotBlank() || hasAttachment,
                 receiptStatus = receiptStatus,
                 daysDeltaFromDue = daysDelta,
                 timelinessSummaryFa = timelinessFa
@@ -213,6 +223,7 @@ object PaymentHistoryLogEngine {
         val lateOrFeeCount = categoryScoped.count { it.receiptStatus == PaymentReceiptStatus.LATE_PAID }
         val partialCount = categoryScoped.count { it.receiptStatus == PaymentReceiptStatus.PARTIAL_PAID }
         val withReceiptNotesCount = categoryScoped.count { it.hasReceiptDetails }
+        val withReceiptAttachmentCount = categoryScoped.count { it.hasReceiptAttachment }
         val withDiscountCount = categoryScoped.count { it.discountToman > 0L }
 
         val normalizedQuery = normalizeText(searchQuery)
@@ -241,6 +252,7 @@ object PaymentHistoryLogEngine {
                     entry.counterpartyName,
                     entry.trackingCode,
                     entry.receiptNote,
+                    entry.receiptAttachmentLabel,
                     entry.paidDateJalali,
                     entry.dueDateJalali,
                     entry.category?.name.orEmpty()
@@ -306,6 +318,7 @@ object PaymentHistoryLogEngine {
             lateOrFeeCount = lateOrFeeCount,
             partialCount = partialCount,
             withReceiptNotesCount = withReceiptNotesCount,
+            withReceiptAttachmentCount = withReceiptAttachmentCount,
             withDiscountCount = withDiscountCount,
             onTimeRatePercent = onTimeRate
         )
@@ -337,6 +350,10 @@ object PaymentHistoryLogEngine {
         }
         if (entry.receiptNote.isNotBlank()) {
             sb.appendLine("یادداشت رسید: ${entry.receiptNote}")
+        }
+        if (entry.hasReceiptAttachment) {
+            val label = entry.receiptAttachmentLabel.ifBlank { "فایل رسید پیوست‌شده" }
+            sb.appendLine("پیوست رسید: $label")
         }
         return sb.toString().trim()
     }

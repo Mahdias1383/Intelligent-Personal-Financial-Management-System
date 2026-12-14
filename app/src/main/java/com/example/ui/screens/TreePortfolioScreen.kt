@@ -201,8 +201,10 @@ fun TreePortfolioScreen(
         installment: InstallmentEntity,
         trackingCode: String,
         receiptNote: String,
-        paidDateJalali: String
-    ) -> Unit = { _, _, _, _ -> },
+        paidDateJalali: String,
+        attachmentUri: String,
+        attachmentLabel: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -222,10 +224,36 @@ fun TreePortfolioScreen(
     var editingInstallment by remember { mutableStateOf<InstallmentEntity?>(null) }
     var addingCustomInstallmentToObligation by remember { mutableStateOf<ObligationEntity?>(null) }
     var addingSubRecordToObligation by remember { mutableStateOf<ObligationEntity?>(null) }
-    var selectedCustomCategoryFilterId by remember { mutableStateOf<Long?>(null) }
+    var selectedLiabilityFilter by remember {
+        mutableStateOf<com.example.domain.ActiveLiabilityFilterSelection>(
+            com.example.domain.ActiveLiabilityFilterSelection.All
+        )
+    }
+    var liabilitySortMode by remember {
+        mutableStateOf(com.example.domain.ActiveLiabilitySortMode.NEXT_DUE_DATE)
+    }
+    var activeLiabilitiesOnly by remember { mutableStateOf(true) }
     var showLoanCategoryManagerDialog by remember { mutableStateOf(false) }
     var showLoanCalendarDialog by remember { mutableStateOf(false) }
     var showPaymentHistoryDialog by remember { mutableStateOf(false) }
+
+    val activeLiabilityFilterResult = remember(
+        uiState.obligations,
+        uiState.installments,
+        uiState.loanCategories,
+        selectedLiabilityFilter,
+        liabilitySortMode,
+        activeLiabilitiesOnly
+    ) {
+        com.example.domain.ActiveLiabilityCategoryFilterEngine.filterAndSortLiabilities(
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            effectiveCategories = uiState.loanCategories,
+            selection = selectedLiabilityFilter,
+            sortMode = liabilitySortMode,
+            activeOnly = activeLiabilitiesOnly
+        )
+    }
 
     LaunchedEffect(tourScrollIndex) {
         if (tourScrollIndex != null && tourScrollIndex >= 0) {
@@ -521,20 +549,6 @@ fun TreePortfolioScreen(
                     }
                 }
 
-                // Color-Labeled Loan & Installment Category Filter Strip (Mortgage, Personal Loan, Credit Card, Custom)
-                if (selectedObligation == null) {
-                    com.example.ui.components.LoanCategoryPortfolioFilterStrip(
-                        categories = uiState.loanCategories,
-                        obligations = uiState.obligations,
-                        selectedCategoryId = selectedCustomCategoryFilterId,
-                        onSelectFilterCategory = { catId ->
-                            selectedCustomCategoryFilterId = catId
-                        },
-                        onOpenCategoryManager = {
-                            showLoanCategoryManagerDialog = true
-                        }
-                    )
-                }
             }
         }
 
@@ -618,90 +632,8 @@ fun TreePortfolioScreen(
                     )
                 }
             }
-        } else if (selectedCustomCategoryFilterId != null && selectedObligation == null) {
-            val activeCategory = uiState.loanCategories.firstOrNull { it.id == selectedCustomCategoryFilterId }
-            val filteredObligations = com.example.domain.LoanCustomCategoryEngine.filterObligationsByCategory(
-                obligations = uiState.obligations,
-                selectedCategoryId = selectedCustomCategoryFilterId,
-                effectiveCategories = uiState.loanCategories
-            )
-
-            item(key = "tree_custom_cat_filter_header", contentType = "section_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (activeCategory != null) {
-                            com.example.ui.components.LoanCategoryColorBadge(category = activeCategory)
-                        }
-                        Text(
-                            text = "${PersianCurrencyEngine.toPersianDigits(filteredObligations.size.toString())} پرونده",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = { selectedCustomCategoryFilterId = null }) {
-                        Text("نمایش همه", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            if (filteredObligations.isEmpty()) {
-                item(key = "tree_custom_cat_empty", contentType = "empty_state") {
-                    TarazinoGlassCard(cornerRadius = 20.dp) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(22.dp)
-                        ) {
-                            Text(
-                                text = "هنوز هیچ وام یا قسطی با برچسب «${activeCategory?.name.orEmpty()}» ثبت نشده است.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            Button(
-                                onClick = { onOpenWizard(null, null) },
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("ثبت وام / قسط جدید در این دسته", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            } else {
-                itemsIndexed(filteredObligations, key = { _, ob -> "cat_filter_ob_${ob.id}" }) { idx, ob ->
-                    val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
-                    val obInst = uiState.installments.filter { it.obligationId == ob.id }
-                    TarazinoStaggeredReveal(index = idx) {
-                        ObligationSummaryRowCard(
-                            obligation = ob,
-                            counterparty = cp,
-                            installments = obInst,
-                            currencyUnit = unit,
-                            privacyMasked = masked,
-                            loanCategories = uiState.loanCategories,
-                            onOpenDetail = {
-                                selectedCustomCategoryFilterId = null
-                                onSelectObligation(ob, cp?.categoryEnum)
-                            },
-                            onEditObligation = { editingObligation = ob },
-                            onOpenA4 = { onOpenObligationA4Report(ob) }
-                        )
-                    }
-                }
-            }
         } else {
-            // Normal Hierarchical Tree Explorer
+            // Normal Hierarchical Tree Explorer & Active Loan List
             when {
                 // LEVEL 4: Specific Obligation Detail, Batch Pay & Granular Per-Installment Editable Table
                 selectedObligation != null -> {
@@ -1167,6 +1099,33 @@ fun TreePortfolioScreen(
                         }
                     }
 
+                    val cpFilteredLiabilities = com.example.domain.ActiveLiabilityCategoryFilterEngine.filterAndSortLiabilities(
+                        obligations = cpObligations,
+                        installments = cpInstallments,
+                        effectiveCategories = uiState.loanCategories,
+                        selection = selectedLiabilityFilter,
+                        sortMode = liabilitySortMode,
+                        activeOnly = activeLiabilitiesOnly
+                    )
+
+                    if (cpObligations.isNotEmpty()) {
+                        item(key = "tree_cp_category_filter_pills_${cp.id}", contentType = "filter_pill_row") {
+                            com.example.ui.components.ActiveLiabilityCategoryFilterPillRow(
+                                filterResult = cpFilteredLiabilities,
+                                categories = uiState.loanCategories,
+                                selectedFilter = selectedLiabilityFilter,
+                                sortMode = liabilitySortMode,
+                                activeOnly = activeLiabilitiesOnly,
+                                currencyUnit = unit,
+                                privacyMasked = masked,
+                                onSelectFilter = { selectedLiabilityFilter = it },
+                                onSelectSortMode = { liabilitySortMode = it },
+                                onToggleActiveOnly = { activeLiabilitiesOnly = it },
+                                onOpenCategoryManager = { showLoanCategoryManagerDialog = true }
+                            )
+                        }
+                    }
+
                     if (sortedCpObligations.isEmpty()) {
                         item(key = "tree_cp_empty_obligations_${cp.id}", contentType = "empty_state") {
                             Card(
@@ -1206,8 +1165,27 @@ fun TreePortfolioScreen(
                                 }
                             }
                         }
+                    } else if (cpFilteredLiabilities.filteredEntries.isEmpty() && selectedLiabilityFilter != com.example.domain.ActiveLiabilityFilterSelection.All) {
+                        item(key = "tree_cp_filtered_empty_${cp.id}", contentType = "empty_state") {
+                            com.example.ui.components.ActiveLiabilityFilteredEmptyCard(
+                                categoryLabelFa = com.example.domain.ActiveLiabilityCategoryFilterEngine.selectionLabelFa(
+                                    selectedLiabilityFilter,
+                                    uiState.loanCategories
+                                ),
+                                activeOnly = activeLiabilitiesOnly,
+                                onResetFilter = { selectedLiabilityFilter = com.example.domain.ActiveLiabilityFilterSelection.All },
+                                onAddNewLiability = { onOpenWizard(cp.categoryEnum, cp.id) }
+                            )
+                        }
                     } else {
-                        itemsIndexed(sortedCpObligations, key = { _, ob -> "cp_ob_${ob.id}" }) { idx, ob ->
+                        val visibleCpObligations = if (
+                            selectedLiabilityFilter == com.example.domain.ActiveLiabilityFilterSelection.All && !activeLiabilitiesOnly
+                        ) {
+                            sortedCpObligations
+                        } else {
+                            cpFilteredLiabilities.filteredEntries.map { it.obligation }
+                        }
+                        itemsIndexed(visibleCpObligations, key = { _, ob -> "cp_ob_${ob.id}" }) { idx, ob ->
                             val obInst = cpInstallments.filter { it.obligationId == ob.id }
                             TarazinoStaggeredReveal(
                                 index = idx,
@@ -1454,6 +1432,77 @@ fun TreePortfolioScreen(
                         }
                     }
 
+                    // Active Liabilities Loan List with Category Filter Pill Row (Mortgage / Personal / Credit Card)
+                    item(key = "tree_root_active_loans_header", contentType = "section_header") {
+                        TarazinoSectionHeader(
+                            title = "لیست وام‌ها و بدهی‌های فعال",
+                            subtitle = "فیلتر فوری بر اساس وام مسکن، وام شخصی یا کارت اعتباری",
+                            icon = Icons.Default.AccountBalance,
+                            accentColor = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    item(key = "tree_root_category_filter_pills", contentType = "filter_pill_row") {
+                        com.example.ui.components.ActiveLiabilityCategoryFilterPillRow(
+                            filterResult = activeLiabilityFilterResult,
+                            categories = uiState.loanCategories,
+                            selectedFilter = selectedLiabilityFilter,
+                            sortMode = liabilitySortMode,
+                            activeOnly = activeLiabilitiesOnly,
+                            currencyUnit = unit,
+                            privacyMasked = masked,
+                            onSelectFilter = { selectedLiabilityFilter = it },
+                            onSelectSortMode = { liabilitySortMode = it },
+                            onToggleActiveOnly = { activeLiabilitiesOnly = it },
+                            onOpenCategoryManager = { showLoanCategoryManagerDialog = true }
+                        )
+                    }
+
+                    if (activeLiabilityFilterResult.filteredEntries.isEmpty()) {
+                        item(key = "tree_root_filtered_loans_empty", contentType = "empty_state") {
+                            com.example.ui.components.ActiveLiabilityFilteredEmptyCard(
+                                categoryLabelFa = com.example.domain.ActiveLiabilityCategoryFilterEngine.selectionLabelFa(
+                                    selectedLiabilityFilter,
+                                    uiState.loanCategories
+                                ),
+                                activeOnly = activeLiabilitiesOnly,
+                                onResetFilter = {
+                                    selectedLiabilityFilter = com.example.domain.ActiveLiabilityFilterSelection.All
+                                },
+                                onAddNewLiability = { onOpenWizard(null, null) }
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = activeLiabilityFilterResult.filteredEntries,
+                            key = { _, item -> "root_active_loan_${item.obligation.id}" }
+                        ) { idx, entry ->
+                            val cp = uiState.counterparties.find { it.id == entry.obligation.counterpartyId }
+                            TarazinoStaggeredReveal(
+                                index = idx,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = TarazinoMotionSpecs.fluidBouncySpring(),
+                                    placementSpec = TarazinoMotionSpecs.fluidBouncyIntOffsetSpring(),
+                                    fadeOutSpec = TarazinoMotionSpecs.fluidBouncySpring()
+                                )
+                            ) {
+                                ObligationSummaryRowCard(
+                                    obligation = entry.obligation,
+                                    counterparty = cp,
+                                    installments = entry.installments,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    loanCategories = uiState.loanCategories,
+                                    onOpenDetail = {
+                                        onSelectObligation(entry.obligation, cp?.categoryEnum)
+                                    },
+                                    onEditObligation = { editingObligation = entry.obligation },
+                                    onOpenA4 = { onOpenObligationA4Report(entry.obligation) }
+                                )
+                            }
+                        }
+                    }
+
                     item(key = "tree_root_categories_header", contentType = "section_header") {
                         TarazinoSectionHeader(
                             title = "دسته‌بندی طرف‌های پرداخت",
@@ -1639,8 +1688,12 @@ fun TreePortfolioScreen(
                 onSaveLoanCategory(draftId, name, colorHex, iconKey, baseCat, null)
             },
             onDeleteOrResetCategory = { cat ->
-                if (selectedCustomCategoryFilterId == cat.id && cat.id > 0L) {
-                    selectedCustomCategoryFilterId = null
+                val currentFilter = selectedLiabilityFilter
+                if (currentFilter is com.example.domain.ActiveLiabilityFilterSelection.CustomCategory &&
+                    currentFilter.categoryId == cat.id &&
+                    cat.id > 0L
+                ) {
+                    selectedLiabilityFilter = com.example.domain.ActiveLiabilityFilterSelection.All
                 }
                 onDeleteOrResetLoanCategory(cat.id, cat.name)
             }

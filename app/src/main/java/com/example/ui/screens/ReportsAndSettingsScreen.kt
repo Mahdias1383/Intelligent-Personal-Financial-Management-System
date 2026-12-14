@@ -190,8 +190,10 @@ fun ReportsAndSettingsScreen(
         installment: InstallmentEntity,
         trackingCode: String,
         receiptNote: String,
-        paidDateJalali: String
-    ) -> Unit = { _, _, _, _ -> },
+        paidDateJalali: String,
+        attachmentUri: String,
+        attachmentLabel: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current

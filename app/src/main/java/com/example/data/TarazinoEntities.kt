@@ -137,7 +137,9 @@ data class InstallmentEntity(
     val paidDateJalali: String = "",
     val trackingCode: String = "",
     val snoozedUntilJalali: String = "",
-    val note: String = ""
+    val note: String = "",
+    val receiptAttachmentUri: String = "",
+    val receiptAttachmentLabel: String = ""
 ) {
     val statusEnum: InstallmentStatus
         get() = runCatching { InstallmentStatus.valueOf(status) }.getOrDefault(InstallmentStatus.PENDING)

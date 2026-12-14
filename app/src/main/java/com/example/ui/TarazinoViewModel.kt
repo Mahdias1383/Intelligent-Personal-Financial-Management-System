@@ -1284,7 +1284,9 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         installment: InstallmentEntity,
         trackingCode: String,
         receiptNote: String,
-        paidDateJalali: String
+        paidDateJalali: String,
+        receiptAttachmentUri: String = installment.receiptAttachmentUri,
+        receiptAttachmentLabel: String = installment.receiptAttachmentLabel
     ) {
         viewModelScope.launch {
             val safePaidDate = if (paidDateJalali.isNotBlank() && JalaliCalendarEngine.isValidJalaliDate(paidDateJalali)) {
@@ -1292,13 +1294,22 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
             } else {
                 installment.paidDateJalali
             }
+            val cleanUri = receiptAttachmentUri.trim()
+            val cleanLabel = if (cleanUri.isBlank()) "" else receiptAttachmentLabel.trim()
             val updated = installment.copy(
                 trackingCode = trackingCode.trim(),
                 note = receiptNote.trim(),
-                paidDateJalali = safePaidDate
+                paidDateJalali = safePaidDate,
+                receiptAttachmentUri = cleanUri,
+                receiptAttachmentLabel = cleanLabel
             )
             repository.updateInstallment(updated)
-            showToast("یادداشت و کد رسید «${updated.title}» ذخیره شد.")
+            val toastMsg = if (cleanUri.isNotBlank()) {
+                "رسید پیوست‌شده و یادداشت «${updated.title}» ذخیره شد."
+            } else {
+                "یادداشت و کد رسید «${updated.title}» ذخیره شد."
+            }
+            showToast(toastMsg)
         }
     }
 
