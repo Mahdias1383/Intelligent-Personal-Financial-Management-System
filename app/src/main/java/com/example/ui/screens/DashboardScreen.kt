@@ -489,6 +489,36 @@ fun DashboardScreen(
                 )
             }
         } else if (selectedSubTab == DashboardSubTab.CALENDAR) {
+            item(key = "dashboard_debt_payoff_milestones_timeline") {
+                Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = animationController.floatSpringSpec,
+                            placementSpec = animationController.intOffsetSpringSpec,
+                            fadeOutSpec = animationController.floatSpringSpec
+                        )
+                        .controllerScreenTransitionLayer(
+                            channel = subTabChannel,
+                            slideOffsetPx = 18f,
+                            minAlpha = 0f,
+                            minScale = 0.97f
+                        )
+                ) {
+                    com.example.ui.components.DebtPayoffMilestonesTimelineCard(
+                        obligations = uiState.obligations,
+                        installments = uiState.installments,
+                        counterparties = uiState.counterparties,
+                        loanCategories = uiState.loanCategories,
+                        currencyUnit = unit,
+                        privacyMasked = masked,
+                        onQuickPayInstallment = onQuickPay,
+                        onOpenObligation = { ob ->
+                            val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                            onOpenObligationInTree(ob, cp?.categoryEnum)
+                        }
+                    )
+                }
+            }
             item(key = "dashboard_visual_jalali_active_loans_calendar") {
                 Box(
                     modifier = Modifier
@@ -1342,6 +1372,19 @@ fun DashboardScreen(
                                     counterparties = uiState.counterparties,
                                     currencyUnit = unit,
                                     privacyMasked = masked
+                                )
+                                com.example.ui.components.DebtPayoffMilestonesTimelineCard(
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties,
+                                    loanCategories = uiState.loanCategories,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onQuickPayInstallment = onQuickPay,
+                                    onOpenObligation = { ob ->
+                                        val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                                        onOpenObligationInTree(ob, cp?.categoryEnum)
+                                    }
                                 )
                             }
                         }

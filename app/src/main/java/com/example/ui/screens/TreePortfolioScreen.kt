@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -236,6 +237,7 @@ fun TreePortfolioScreen(
     var showLoanCategoryManagerDialog by remember { mutableStateOf(false) }
     var showLoanCalendarDialog by remember { mutableStateOf(false) }
     var showPaymentHistoryDialog by remember { mutableStateOf(false) }
+    var showDebtTimelineDialog by remember { mutableStateOf(false) }
 
     val activeLiabilityFilterResult = remember(
         uiState.obligations,
@@ -402,6 +404,30 @@ fun TreePortfolioScreen(
                                 imageVector = Icons.Default.History,
                                 contentDescription = "تاریخچه پرداخت‌ها و یادداشت رسید",
                                 tint = ext.positive,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
+
+                    // 54dp Interactive Debt Payoff Milestones Timeline Button
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, ext.warning.copy(alpha = 0.42f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .tarazinoPressScale(
+                                scaleDown = 0.92f,
+                                onClick = { showDebtTimelineDialog = true }
+                            )
+                            .testTag("tree_open_debt_timeline_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Timeline,
+                                contentDescription = "خط زمانی نقاط عطف تسویه بدهی‌ها",
+                                tint = ext.warning,
                                 modifier = Modifier.size(23.dp)
                             )
                         }
@@ -1735,6 +1761,24 @@ fun TreePortfolioScreen(
                 onSelectObligation(ob, cp?.categoryEnum)
             },
             onDismiss = { showPaymentHistoryDialog = false }
+        )
+    }
+
+    // Interactive Debt Payoff Milestones Timeline Modal
+    if (showDebtTimelineDialog) {
+        com.example.ui.components.DebtPayoffMilestonesTimelineModal(
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            counterparties = uiState.counterparties,
+            loanCategories = uiState.loanCategories,
+            currencyUnit = unit,
+            privacyMasked = masked,
+            onQuickPayInstallment = onQuickPayInstallment,
+            onOpenObligation = { ob ->
+                val cp = uiState.counterparties.find { it.id == ob.counterpartyId }
+                onSelectObligation(ob, cp?.categoryEnum)
+            },
+            onDismiss = { showDebtTimelineDialog = false }
         )
     }
 
