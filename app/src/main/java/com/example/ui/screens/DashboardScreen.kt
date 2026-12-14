@@ -1275,6 +1275,17 @@ fun DashboardScreen(
                                     onOpenFullAdvisorModal = { showAiHealthAdvisorModal = true },
                                     onOpenBudgetConfig = onOpenIntelligenceTab
                                 )
+                                com.example.ui.components.AiSmartDebtPayoffCard(
+                                    obligations = uiState.obligations,
+                                    installments = uiState.installments,
+                                    counterparties = uiState.counterparties,
+                                    defaultExtraBudgetToman = uiState.extraPayoffBudgetToman,
+                                    anonymizeNames = uiState.preferences.connectivityPrivacy.anonymizeAiPayloads,
+                                    currencyUnit = unit,
+                                    privacyMasked = masked,
+                                    onOpenObligationInTree = onOpenObligationInTree,
+                                    onShowToast = onShowToast
+                                )
                                 AiDailyFinancialTipCard(
                                     tipState = uiState.dailyAiTipState,
                                     snapshot = uiState.dailySpendingSnapshot,

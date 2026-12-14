@@ -234,6 +234,22 @@ fun IntelligenceScreen(
         }
 
         // =========================================================================
+        // -0.75. AI-DRIVEN SMART DEBT PAYOFF RECOMMENDATION ENGINE (FIREBASE AI LOGIC)
+        // =========================================================================
+        item(key = "intel_ai_smart_debt_payoff_card", contentType = "intel_ai_payoff_card") {
+            com.example.ui.components.AiSmartDebtPayoffCard(
+                obligations = uiState.obligations,
+                installments = uiState.installments,
+                counterparties = uiState.counterparties,
+                defaultExtraBudgetToman = uiState.extraPayoffBudgetToman,
+                anonymizeNames = uiState.preferences.connectivityPrivacy.anonymizeAiPayloads,
+                currencyUnit = unit,
+                privacyMasked = masked,
+                onShowToast = onShowToast
+            )
+        }
+
+        // =========================================================================
         // -0.5. DYNAMIC CATEGORY-WISE DEBT & INSTALLMENT DISTRIBUTION PIE CHART
         // =========================================================================
         item(key = "intel_debt_category_pie_chart_card", contentType = "intel_chart_card") {
