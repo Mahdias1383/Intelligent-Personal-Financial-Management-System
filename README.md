@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-14B8A6?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" /></a>
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0F766E?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin & Jetpack Compose" /></a>
+  <a href="../../releases/latest/download/Tarazino-v0.3.apk"><img src="https://img.shields.io/badge/Download-Tarazino%20v0.3%20APK-14B8A6?style=for-the-badge&logo=android&logoColor=white" alt="دانلود مستقیم Tarazino v0.3 APK" /></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Releases-v0.3%20Latest-DAB978?style=for-the-badge&logo=github&logoColor=111827" alt="GitHub Releases v0.3" /></a>
   <a href="#features"><img src="https://img.shields.io/badge/OCR-ML%20Kit%20On--Device-38BDF8?style=for-the-badge&logo=google&logoColor=042F2E" alt="Google ML Kit OCR" /></a>
-  <a href="#architecture"><img src="https://img.shields.io/badge/Room%20SQLite-v10%20Local-DAB978?style=for-the-badge&logo=sqlite&logoColor=111827" alt="Room SQLite v10" /></a>
+  <a href="#architecture"><img src="https://img.shields.io/badge/Room%20SQLite-v10%20Local-0F766E?style=for-the-badge&logo=sqlite&logoColor=white" alt="Room SQLite v10" /></a>
   <a href="#security-privacy"><img src="https://img.shields.io/badge/Privacy-Offline--First%20Default-22C55E?style=for-the-badge&logo=shield&logoColor=white" alt="Offline-First Privacy" /></a>
 </p>
 
@@ -286,7 +286,8 @@ graph TD
 │       │   └── widget/                # ویجت ثبت سریع صفحه اصلی اندروید
 │       └── test/java/com/example/     # بیش از ۳۴ مجموعه تست واحد JVM برای موتورهای مالی، OCR و تقویم
 ├── gradle/libs.versions.toml          # کاتالوگ متمرکز نسخه کتابخانه‌ها
-├── RELEASE_NOTES_v0.2.md              # شرح تغییرات نسخه ۰.۲ برای صفحه Releases
+├── RELEASE_NOTES_v0.3.md              # شرح کامل تغییرات نسخه ۰.۳ برای صفحه Releases
+├── RELEASE_NOTES_v0.2.md              # شرح تغییرات نسخه ۰.۲
 └── RELEASE_NOTES_v0.1.md              # شرح تغییرات نسخه ۰.۱
 ```
 
@@ -352,11 +353,46 @@ base64 -d debug.keystore.base64 > debug.keystore
 
 <a id="releases"></a>
 
-## 📦 نسخه‌ها و دریافت فایل نصبی
+## 📦 نسخه‌ها و دانلود مستقیم فایل نصبی (<bdi dir="ltr">Releases</bdi>)
 
-برای دریافت فایل نصبی آماده (<bdi dir="ltr">APK</bdi>)، بررسی کد کنترلی <bdi dir="ltr">SHA-256</bdi> و مطالعه تاریخچه تغییرات هر نسخه، به بخش رسمی انتشارهای مخزن مراجعه کنید:
+برای نصب آخرین نسخه پایدار (**ترازینو ۰.۳**) روی اندروید ۷.۰ به بالا، می‌توانید فایل نصبی (<bdi dir="ltr">APK</bdi>) را به‌صورت مستقیم از جدول زیر یا از صفحه رسمی انتشارهای گیت‌هاب دریافت کنید:
 
-- 👉 **[مشاهده و دانلود از صفحه <bdi dir="ltr">Releases</bdi> گیت‌هاب](../../releases)**
-- 📄 شرح کامل تغییرات هر نسخه در مستندات منتشرشده کنار همان نسخه از جمله <a href="./RELEASE_NOTES_v0.2.md"><bdi dir="ltr"><code>RELEASE_NOTES_v0.2.md</code></bdi></a> و <a href="./RELEASE_NOTES_v0.1.md"><bdi dir="ltr"><code>RELEASE_NOTES_v0.1.md</code></bdi></a> ثبت شده است.
+<p align="center">
+  <a href="../../releases/latest/download/Tarazino-v0.3.apk"><img src="https://img.shields.io/badge/%D8%AF%D8%A7%D9%86%D9%84%D9%88%D8%AF%20%D9%85%D8%B3%D8%AA%D9%82%DB%8C%D9%85-Tarazino--v0.3.apk-14B8A6?style=for-the-badge&logo=android&logoColor=white" alt="دانلود مستقیم Tarazino-v0.3.apk" /></a>
+  <a href="../../releases/tag/v0.3"><img src="https://img.shields.io/badge/%D8%B5%D9%81%D8%AD%D9%87%20%D8%A7%D9%86%D8%AA%D8%B4%D8%A7%D8%B1-Release%20v0.3-DAB978?style=for-the-badge&logo=github&logoColor=111827" alt="صفحه انتشار نسخه v0.3" /></a>
+</p>
+
+<table width="100%" dir="rtl">
+  <thead>
+    <tr>
+      <th align="right">نسخه</th>
+      <th align="right">دانلود مستقیم <bdi dir="ltr">APK</bdi></th>
+      <th align="right">کد کنترلی <bdi dir="ltr">SHA-256</bdi></th>
+      <th align="right">شرح تغییرات و صفحه <bdi dir="ltr">Release</bdi></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="right"><strong><bdi dir="ltr">v0.3</bdi> (آخرین نسخه ⭐)</strong></td>
+      <td align="right"><a href="../../releases/download/v0.3/Tarazino-v0.3.apk"><strong><bdi dir="ltr">Tarazino-v0.3.apk</bdi></strong></a></td>
+      <td align="right"><a href="../../releases/download/v0.3/Tarazino-v0.3.apk.sha256"><bdi dir="ltr">Tarazino-v0.3.apk.sha256</bdi></a></td>
+      <td align="right"><a href="./RELEASE_NOTES_v0.3.md"><bdi dir="ltr">RELEASE_NOTES_v0.3.md</bdi></a> • <a href="../../releases/tag/v0.3">صفحه انتشار</a></td>
+    </tr>
+    <tr>
+      <td align="right"><bdi dir="ltr">v0.2</bdi></td>
+      <td align="right"><a href="../../releases/download/v0.2/Tarazino-v0.2.apk"><bdi dir="ltr">Tarazino-v0.2.apk</bdi></a></td>
+      <td align="right"><a href="../../releases/download/v0.2/Tarazino-v0.2.apk.sha256"><bdi dir="ltr">Tarazino-v0.2.apk.sha256</bdi></a></td>
+      <td align="right"><a href="./RELEASE_NOTES_v0.2.md"><bdi dir="ltr">RELEASE_NOTES_v0.2.md</bdi></a> • <a href="../../releases/tag/v0.2">صفحه انتشار</a></td>
+    </tr>
+    <tr>
+      <td align="right"><bdi dir="ltr">v0.1</bdi></td>
+      <td align="right"><a href="../../releases/download/v0.1/Tarazino-v0.1.apk"><bdi dir="ltr">Tarazino-v0.1.apk</bdi></a></td>
+      <td align="right"><a href="../../releases/download/v0.1/Tarazino-v0.1.apk.sha256"><bdi dir="ltr">Tarazino-v0.1.apk.sha256</bdi></a></td>
+      <td align="right"><a href="./RELEASE_NOTES_v0.1.md"><bdi dir="ltr">RELEASE_NOTES_v0.1.md</bdi></a> • <a href="../../releases/tag/v0.1">صفحه انتشار</a></td>
+    </tr>
+  </tbody>
+</table>
+
+- 👉 **[مشاهده آرشیو کامل تمامی نسخه‌ها در صفحه <bdi dir="ltr">GitHub Releases</bdi>](../../releases)**
 
 </div>

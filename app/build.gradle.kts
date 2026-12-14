@@ -18,8 +18,8 @@ android {
     targetSdk = 36
     val overrideVersionCode = (project.findProperty("overrideVersionCode") as? String)?.toIntOrNull()
     val overrideVersionName = (project.findProperty("overrideVersionName") as? String)?.takeIf { it.isNotBlank() }
-    versionCode = overrideVersionCode ?: 2
-    versionName = overrideVersionName ?: "0.2"
+    versionCode = overrideVersionCode ?: 3
+    versionName = overrideVersionName ?: "0.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
