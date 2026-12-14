@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 880" width="420" height="880" direction="rtl">
+  <defs>
+    <linearGradient id="refiBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#051017"/>
+      <stop offset="100%" stop-color="#081A24"/>
+    </linearGradient>
+    <linearGradient id="refiCard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0E2430"/>
+      <stop offset="100%" stop-color="#0A1B25"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="420" height="880" rx="28" fill="url(#refiBg)" stroke="#164E63" stroke-width="2.5"/>
+
+  <!-- Header -->
+  <rect x="16" y="16" width="388" height="58" rx="16" fill="#0B1F2A" stroke="#164E63" stroke-width="1"/>
+  <text x="388" y="41" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15.5" font-weight="bold">بازتأمین مالی و خط زمانی تسویه بدهی‌ها</text>
+  <text x="388" y="60" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8">محاسبه‌گر تجمیع وام‌های پربهره + نقشه ماه‌به‌ماه تسویه کامل هر وام</text>
+
+  <!-- 1. Loan Refinancing Comparison Calculator Card -->
+  <rect x="16" y="86" width="388" height="330" rx="22" fill="url(#refiCard)" stroke="#38BDF8" stroke-width="1.4"/>
+  <text x="388" y="114" text-anchor="start" fill="#38BDF8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">🔄 محاسبه‌گر مقایسه بازتأمین مالی و تجمیع وام</text>
+  <text x="388" y="133" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">تجمیع ۳ وام با میانگین نرخ ۲۴٫۵٪ در یک وام جدید با نرخ ۱۸٪</text>
+
+  <!-- Net Savings Hero Banner -->
+  <rect x="30" y="146" width="360" height="72" rx="16" fill="#063B3D" stroke="#34D399" stroke-width="1.3"/>
+  <text x="376" y="168" text-anchor="start" fill="#A7F3D0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">کل صرفه‌جویی خالص در سود پس از کسر کارمزد:</text>
+  <text x="376" y="198" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="20" font-weight="bold">۳۴٬۲۰۰٬۰۰۰ تومان</text>
+  <rect x="42" y="162" width="100" height="40" rx="11" fill="#042F2E" stroke="#34D399" stroke-width="1"/>
+  <text x="92" y="180" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9">نقطه سربه‌سر</text>
+  <text x="92" y="196" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">ماه ۴ ام</text>
+
+  <!-- Current vs Refinanced Side-by-Side Comparison -->
+  <rect x="216" y="228" width="174" height="122" rx="15" fill="#091D28" stroke="#F87171" stroke-width="1"/>
+  <text x="303" y="250" text-anchor="middle" fill="#FCA5A5" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">وضعیت فعلی (۳ وام)</text>
+  <text x="303" y="274" text-anchor="middle" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">قسط کل ماهانه:</text>
+  <text x="303" y="294" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">۱۵٫۸ میلیون تومان</text>
+  <text x="303" y="317" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">میانگین سود: ۲۴٫۵٪</text>
+  <text x="303" y="337" text-anchor="middle" fill="#F87171" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">کل سود باقی‌مانده: ۷۹٫۵ م</text>
+
+  <rect x="30" y="228" width="176" height="122" rx="15" fill="#091D28" stroke="#34D399" stroke-width="1.2"/>
+  <text x="118" y="250" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">وام تجمیعی جدید</text>
+  <text x="118" y="274" text-anchor="middle" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">قسط جدید ماهانه:</text>
+  <text x="118" y="294" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">۱۲٫۴ میلیون تومان</text>
+  <text x="118" y="317" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">نرخ سود جدید: ۱۸٪ • ۳۶ ماه</text>
+  <text x="118" y="337" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">کاهش قسط ماهانه: ۳٫۴ م ✓</text>
+
+  <rect x="30" y="362" width="360" height="38" rx="12" fill="#0284C7"/>
+  <text x="210" y="386" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">شبیه‌سازی سناریوی نرخ و مدت جدید (تجمیع به‌صرفه است ✓)</text>
+
+  <!-- 2. Interactive Monthly Debt Payoff Milestones Timeline -->
+  <rect x="16" y="428" width="388" height="356" rx="22" fill="url(#refiCard)" stroke="#DAB978" stroke-width="1.4"/>
+  <text x="388" y="456" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">🗓 خط زمانی تعاملی نقاط عطف تسویه بدهی‌ها</text>
+  <text x="388" y="475" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">نمایش دقیق ماه‌های شمسی تسویه کامل هر وام + آزادسازی جریان نقدینگی</text>
+
+  <!-- Vertical Timeline Spine on Right Side -->
+  <line x1="364" y1="504" x2="364" y2="736" stroke="#1E3A4C" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Milestone 1 -->
+  <circle cx="364" cy="524" r="9" fill="#34D399" stroke="#051017" stroke-width="2.5"/>
+  <rect x="30" y="492" width="316" height="68" rx="15" fill="#081E28" stroke="#34D399" stroke-width="1.2"/>
+  <rect x="42" y="502" width="84" height="22" rx="8" fill="#064E3B"/>
+  <text x="84" y="517" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">بهمن ۱۴۰۵</text>
+  <text x="334" y="517" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">🏁 تسویه کامل «خرید اقساطی اسنپ‌پی»</text>
+  <text x="334" y="542" text-anchor="start" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">آزادسازی ۲٫۵ میلیون تومان/ماه • باقی‌مانده: ۲ قسط</text>
+
+  <!-- Milestone 2 -->
+  <circle cx="364" cy="608" r="9" fill="#DAB978" stroke="#051017" stroke-width="2.5"/>
+  <rect x="30" y="576" width="316" height="68" rx="15" fill="#081E28" stroke="#DAB978" stroke-width="1.2"/>
+  <rect x="42" y="586" width="84" height="22" rx="8" fill="#2A2210"/>
+  <text x="84" y="601" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">شهریور ۱۴۰۶</text>
+  <text x="334" y="601" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">🏁 تسویه کامل «تسهیلات تجهیزات کاری»</text>
+  <text x="334" y="626" text-anchor="start" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">آزادسازی ۶٫۳ میلیون تومان/ماه • برچسب: کاری</text>
+
+  <!-- Milestone 3 (Debt-Free Freedom Month!) -->
+  <circle cx="364" cy="692" r="10" fill="#2DD4BF" stroke="#FFFFFF" stroke-width="2"/>
+  <rect x="30" y="660" width="316" height="72" rx="15" fill="#063B3D" stroke="#2DD4BF" stroke-width="1.5"/>
+  <rect x="42" y="670" width="90" height="22" rx="8" fill="#14B8A6"/>
+  <text x="87" y="685" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">اسفند ۱۴۰۶ ★</text>
+  <text x="334" y="685" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12.5" font-weight="bold">🎉 آزادی ۱۰۰٪ از کل بدهی‌ها (وام مسکن)</text>
+  <text x="334" y="710" text-anchor="start" fill="#CCFBF1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">مجموع جریان نقدی آزادشده: ۱۵٫۸ میلیون تومان در ماه</text>
+
+  <text x="210" y="766" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">لمس هر ماه برای مشاهده جزئیات اقساط و وام‌های تسویه‌شونده در آن ماه</text>
+
+  <!-- Bottom Floating Nav -->
+  <rect x="16" y="798" width="388" height="64" rx="20" fill="#0B1F2A" stroke="#164E63" stroke-width="1.2"/>
+  <rect x="304" y="808" width="88" height="44" rx="14" fill="#0F3E44" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="348" y="835" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">داشبورد</text>
+  <text x="252" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">پوشه اقساط</text>
+  <text x="158" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">هوش مالی</text>
+  <text x="68" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">گزارش و تنظیمات</text>
+</svg>

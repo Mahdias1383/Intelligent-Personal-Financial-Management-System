@@ -1,109 +1,122 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 880" width="420" height="880" direction="rtl">
   <defs>
-    <linearGradient id="treeBgV2" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="treeBgV3" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#051017"/>
       <stop offset="100%" stop-color="#081A24"/>
     </linearGradient>
-    <linearGradient id="treeCardV2" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="treeCardV3" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#0E2430"/>
       <stop offset="100%" stop-color="#0A1B25"/>
     </linearGradient>
   </defs>
 
-  <rect width="420" height="880" rx="28" fill="url(#treeBgV2)" stroke="#164E63" stroke-width="2.5"/>
+  <rect width="420" height="880" rx="28" fill="url(#treeBgV3)" stroke="#164E63" stroke-width="2.5"/>
 
   <!-- Header -->
-  <rect x="16" y="16" width="388" height="58" rx="16" fill="#0B1F2A" stroke="#164E63" stroke-width="1"/>
-  <text x="388" y="42" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="16" font-weight="bold">دسته‌بندی طرف‌های پرداخت و اسکنر OCR</text>
-  <text x="388" y="61" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">دسته اصلی ← زیرمجموعه (اسنپ‌پی، بانک‌ها...) ← اقساط شفاف فارسی</text>
+  <rect x="16" y="16" width="388" height="56" rx="16" fill="#0B1F2A" stroke="#164E63" stroke-width="1"/>
+  <text x="388" y="40" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15.5" font-weight="bold">پوشه اقساط و اسکنر ML Kit OCR</text>
+  <text x="388" y="58" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8">فیلتر دسته بدهی + برچسب رنگی + استخراج خودکار از عکس رسید</text>
 
-  <!-- 2x2 Category Cards Grid with Unambiguous "میلیون تومان" (Zero ambiguous "م") -->
-  <!-- Top Right: BNPL -->
-  <rect x="216" y="88" width="188" height="162" rx="20" fill="url(#treeCardV2)" stroke="#2DD4BF" stroke-width="1.2"/>
-  <rect x="228" y="100" width="60" height="22" rx="10" fill="#063B3D" stroke="#2DD4BF" stroke-width="0.9"/>
-  <text x="258" y="115" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">۲ پرونده</text>
-  <rect x="352" y="100" width="38" height="38" rx="12" fill="#064E3B"/>
-  <text x="371" y="125" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="16">🛍</text>
-  <text x="390" y="164" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">اقساطی / BNPL</text>
-  <text x="390" y="182" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">اسنپ‌پی، دیجی‌پی، تارا...</text>
-  <text x="390" y="210" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">۳۶ میلیون تومان</text>
-  <rect x="228" y="222" width="162" height="5" rx="2.5" fill="#132D3B"/>
-  <rect x="318" y="222" width="72" height="5" rx="2.5" fill="#2DD4BF"/>
-  <text x="390" y="242" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">۲ زیرمجموعه</text>
-  <text x="228" y="242" text-anchor="end" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">۲۹٪</text>
+  <!-- Category Filter Pill Row (Mortgage / Personal / Credit Card / All) -->
+  <rect x="330" y="82" width="74" height="30" rx="15" fill="#14B8A6"/>
+  <text x="367" y="101" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5" font-weight="bold">همه (۶)</text>
+  <rect x="244" y="82" width="80" height="30" rx="15" fill="#0D2531" stroke="#38BDF8" stroke-width="1"/>
+  <text x="284" y="101" text-anchor="middle" fill="#BAE6FD" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">مسکن (۱)</text>
+  <rect x="156" y="82" width="82" height="30" rx="15" fill="#0D2531" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="197" y="101" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">شخصی (۳)</text>
+  <rect x="16" y="82" width="134" height="30" rx="15" fill="#0D2531" stroke="#DAB978" stroke-width="1"/>
+  <text x="83" y="101" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">کارت اعتباری / BNPL</text>
 
-  <!-- Top Left: Bank -->
-  <rect x="16" y="88" width="188" height="162" rx="20" fill="url(#treeCardV2)" stroke="#164E63" stroke-width="1.2"/>
-  <rect x="28" y="100" width="60" height="22" rx="10" fill="#063B3D" stroke="#2DD4BF" stroke-width="0.9"/>
-  <text x="58" y="115" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">۲ پرونده</text>
-  <rect x="152" y="100" width="38" height="38" rx="12" fill="#064E3B"/>
-  <text x="171" y="125" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="16">🏛</text>
-  <text x="190" y="164" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">بانک و تسهیلات</text>
-  <text x="190" y="182" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">بانک مهر، بلو، ملی...</text>
-  <text x="190" y="210" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">۱۳۷٫۲ میلیون تومان</text>
-  <rect x="28" y="222" width="162" height="5" rx="2.5" fill="#132D3B"/>
-  <rect x="148" y="222" width="42" height="5" rx="2.5" fill="#2DD4BF"/>
-  <text x="190" y="242" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">۲ زیرمجموعه</text>
-  <text x="28" y="242" text-anchor="end" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">۱۸٪</text>
+  <!-- Compact 2x1 Active Portfolio Cards with Color Tags -->
+  <rect x="216" y="122" width="188" height="122" rx="18" fill="url(#treeCardV3)" stroke="#2DD4BF" stroke-width="1.2"/>
+  <rect x="330" y="132" width="62" height="20" rx="8" fill="#064E3B"/>
+  <text x="361" y="146" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9" font-weight="bold">● شخصی</text>
+  <text x="392" y="172" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13" font-weight="bold">وام مسکن بانک ملت</text>
+  <text x="392" y="191" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">نرخ سود ۱۸٪ • ۳۶ قسط</text>
+  <text x="392" y="218" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">۱۸۵ میلیون تومان</text>
+  <rect x="228" y="228" width="164" height="5" rx="2.5" fill="#132D3B"/>
+  <rect x="304" y="228" width="88" height="5" rx="2.5" fill="#2DD4BF"/>
 
-  <!-- Bottom Right: Fund -->
-  <rect x="216" y="262" width="188" height="156" rx="20" fill="url(#treeCardV2)" stroke="#164E63" stroke-width="1.2"/>
-  <rect x="228" y="274" width="60" height="22" rx="10" fill="#0B2E3E" stroke="#38BDF8" stroke-width="0.9"/>
-  <text x="258" y="289" text-anchor="middle" fill="#BAE6FD" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">۲ پرونده</text>
-  <rect x="352" y="274" width="38" height="38" rx="12" fill="#0B2E3E"/>
-  <text x="371" y="299" text-anchor="middle" fill="#38BDF8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="16">🏦</text>
-  <text x="390" y="336" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">صندوق و موسسه</text>
-  <text x="390" y="354" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">صندوق خانگی و شرکتی</text>
-  <text x="390" y="382" text-anchor="start" fill="#38BDF8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">۶۰٫۶ میلیون تومان</text>
-  <rect x="228" y="394" width="162" height="5" rx="2.5" fill="#132D3B"/>
-  <text x="390" y="410" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">۲ زیرمجموعه</text>
+  <rect x="16" y="122" width="188" height="122" rx="18" fill="url(#treeCardV3)" stroke="#F59E0B" stroke-width="1.2"/>
+  <rect x="122" y="132" width="70" height="20" rx="8" fill="#451A03"/>
+  <text x="157" y="146" text-anchor="middle" fill="#FCD34D" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9" font-weight="bold">● کاری / دفتر</text>
+  <text x="192" y="172" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13" font-weight="bold">تسهیلات تجهیزات شرکت</text>
+  <text x="192" y="191" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">نرخ سود ۲۳٪ • ۲۴ قسط</text>
+  <text x="192" y="218" text-anchor="start" fill="#FBBF24" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">۱۲۰ میلیون تومان</text>
+  <rect x="28" y="228" width="164" height="5" rx="2.5" fill="#132D3B"/>
+  <rect x="130" y="228" width="62" height="5" rx="2.5" fill="#F59E0B"/>
 
-  <!-- Bottom Left: Individuals -->
-  <rect x="16" y="262" width="188" height="156" rx="20" fill="url(#treeCardV2)" stroke="#DAB978" stroke-width="1.1"/>
-  <rect x="28" y="274" width="60" height="22" rx="10" fill="#2A2210" stroke="#DAB978" stroke-width="0.9"/>
-  <text x="58" y="289" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">۲ پرونده</text>
-  <rect x="152" y="274" width="38" height="38" rx="12" fill="#2A2210"/>
-  <text x="171" y="299" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="16">👥</text>
-  <text x="190" y="336" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">شخص حقیقی</text>
-  <text x="190" y="354" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">اجاره، چک صیادی و اشخاص</text>
-  <text x="190" y="382" text-anchor="start" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">۳۷٫۵ میلیون تومان</text>
-  <rect x="28" y="394" width="162" height="5" rx="2.5" fill="#132D3B"/>
-  <rect x="164" y="394" width="26" height="5" rx="2.5" fill="#DAB978"/>
-  <text x="190" y="410" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">۲ زیرمجموعه</text>
+  <!-- Upgraded ML Kit OCR Loan Contract & Photo Receipt Scanner Panel -->
+  <rect x="16" y="256" width="388" height="528" rx="22" fill="#0B1F2A" stroke="#2DD4BF" stroke-width="1.6"/>
+  <text x="388" y="284" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">📷 اسکنر هوشمند قرارداد و رسید (ML Kit OCR)</text>
+  <text x="388" y="302" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">تشخیص خودکار اصل وام، نرخ سود و تعداد اقساط با کادرهای OCR</text>
 
-  <!-- CameraX + ML Kit Offline OCR Loan Contract & Receipt Scanner Panel -->
-  <rect x="16" y="432" width="388" height="352" rx="22" fill="#0B1F2A" stroke="#2DD4BF" stroke-width="1.6"/>
-  <text x="388" y="460" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14.5" font-weight="bold">📷 اسکنر هوشمند قرارداد وام و رسید (OCR آفلاین)</text>
-  <text x="388" y="479" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">تشخیص خودکار مبلغ قسط، تاریخ سررسید و نرخ سود بدون نیاز به اینترنت</text>
+  <!-- 3-KPI Highlight Strip (Principal, Interest Rate %, Installment Count) -->
+  <rect x="274" y="314" width="116" height="78" rx="14" fill="#0E2A36" stroke="#2DD4BF" stroke-width="1.2"/>
+  <text x="332" y="334" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مبلغ اصل وام</text>
+  <text x="332" y="357" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12.5" font-weight="bold">۱۲۰ میلیون</text>
+  <rect x="298" y="366" width="68" height="18" rx="7" fill="#064E3B"/>
+  <text x="332" y="378" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5" font-weight="bold">✓ ML Kit</text>
 
-  <!-- Simulated Camera Viewfinder Frame -->
-  <rect x="30" y="492" width="360" height="122" rx="16" fill="#041118" stroke="#164E63" stroke-width="1.2"/>
-  <path d="M48,518 L48,504 L68,504 M372,518 L372,504 L352,504 M48,588 L48,602 L68,602 M372,588 L372,602 L352,602" fill="none" stroke="#2DD4BF" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="56" y1="552" x2="364" y2="552" stroke="#2DD4BF" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="210" y="542" text-anchor="middle" fill="#E2E8F0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">قرارداد تسهیلات قرض‌الحسنه بانک مهر ایران</text>
-  <text x="210" y="572" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">مبلغ هر قسط: ۴٬۸۵۰٬۰۰۰ تومان • سررسید: ۱۴۰۵/۰۹/۱۰ • سود: ۴٪</text>
+  <rect x="152" y="314" width="114" height="78" rx="14" fill="#0E2A36" stroke="#DAB978" stroke-width="1.2"/>
+  <text x="209" y="334" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">نرخ سود سالانه</text>
+  <text x="209" y="357" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">۲۳٪</text>
+  <rect x="175" y="366" width="68" height="18" rx="7" fill="#064E3B"/>
+  <text x="209" y="378" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5" font-weight="bold">✓ ML Kit</text>
 
-  <!-- Extracted Fields Preview -->
-  <rect x="30" y="624" width="114" height="58" rx="12" fill="#0E2A36" stroke="#2DD4BF" stroke-width="1"/>
-  <text x="87" y="644" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">نرخ سود</text>
-  <text x="87" y="667" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13" font-weight="bold">۴٪ سالانه</text>
+  <rect x="30" y="314" width="114" height="78" rx="14" fill="#0E2A36" stroke="#34D399" stroke-width="1.2"/>
+  <text x="87" y="334" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">تعداد اقساط</text>
+  <text x="87" y="357" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13" font-weight="bold">۲۴ قسط</text>
+  <rect x="53" y="366" width="68" height="18" rx="7" fill="#064E3B"/>
+  <text x="87" y="378" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5" font-weight="bold">✓ ML Kit</text>
 
-  <rect x="152" y="624" width="114" height="58" rx="12" fill="#0E2A36" stroke="#2DD4BF" stroke-width="1"/>
-  <text x="209" y="644" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">تاریخ سررسید</text>
-  <text x="209" y="667" text-anchor="middle" fill="#38BDF8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12.5" font-weight="bold">۱۴۰۵/۰۹/۱۰</text>
+  <!-- Auto-calculated Monthly Installment Formula Bar -->
+  <rect x="30" y="402" width="360" height="44" rx="12" fill="#09242E" stroke="#38BDF8" stroke-width="1"/>
+  <text x="378" y="421" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">قسط ماهانه برآوردی از فرمول بانکی:</text>
+  <text x="378" y="438" text-anchor="start" fill="#38BDF8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">۶٬۲۸۵٬۰۰۰ تومان • سود کل: ۳۰٫۸ میلیون تومان</text>
+  <rect x="40" y="411" width="84" height="26" rx="8" fill="#0284C7"/>
+  <text x="82" y="428" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">اعمال در قسط</text>
 
-  <rect x="274" y="624" width="116" height="58" rx="12" fill="#0E2A36" stroke="#2DD4BF" stroke-width="1"/>
-  <text x="332" y="644" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">مبلغ قسط</text>
-  <text x="332" y="667" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5" font-weight="bold">۴٫۸۵ میلیون تومان</text>
+  <!-- Scanned Receipt Thumbnail with ML Kit Green Bounding-Box Overlay -->
+  <rect x="30" y="456" width="360" height="184" rx="16" fill="#041118" stroke="#164E63" stroke-width="1.2"/>
+  <text x="376" y="476" text-anchor="start" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">پیش‌نمایش عکس رسید با کادرهای تشخیص ML Kit (۷ سطر)</text>
+  <rect x="42" y="463" width="76" height="20" rx="7" fill="#064E3B" stroke="#34D399" stroke-width="0.9"/>
+  <text x="80" y="477" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9" font-weight="bold">👁 کادر OCR</text>
+
+  <!-- Simulated Receipt Paper inside Dark Preview -->
+  <rect x="64" y="490" width="292" height="138" rx="10" fill="#111C24" stroke="#334155" stroke-width="1"/>
+  <!-- Highlighted ML Kit Text Line Boxes (2-column receipt layout) -->
+  <rect x="112" y="500" width="196" height="20" rx="3" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-width="1.3"/>
+  <text x="210" y="514" text-anchor="middle" fill="#E2E8F0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">قرارداد تسهیلات مرابحه بانک ملت</text>
+
+  <rect x="234" y="528" width="108" height="20" rx="3" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-width="1.3"/>
+  <text x="288" y="542" text-anchor="middle" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مبلغ اصل وام</text>
+  <rect x="78" y="528" width="136" height="20" rx="3" fill="#2DD4BF" fill-opacity="0.22" stroke="#2DD4BF" stroke-width="1.5"/>
+  <text x="146" y="542" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">۱٬۲۰۰٬۰۰۰٬۰۰۰ ریال</text>
+
+  <rect x="234" y="556" width="108" height="20" rx="3" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-width="1.3"/>
+  <text x="288" y="570" text-anchor="middle" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">نرخ سود سالانه</text>
+  <rect x="78" y="556" width="136" height="20" rx="3" fill="#DAB978" fill-opacity="0.2" stroke="#DAB978" stroke-width="1.5"/>
+  <text x="146" y="570" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">۲۳ درصد (سالانه)</text>
+
+  <rect x="234" y="584" width="108" height="20" rx="3" fill="#34D399" fill-opacity="0.16" stroke="#34D399" stroke-width="1.3"/>
+  <text x="288" y="598" text-anchor="middle" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مدت بازپرداخت</text>
+  <rect x="78" y="584" width="136" height="20" rx="3" fill="#34D399" fill-opacity="0.22" stroke="#34D399" stroke-width="1.5"/>
+  <text x="146" y="598" text-anchor="middle" fill="#A7F3D0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">۲ سال (۲۴ قسط)</text>
+
+  <!-- Smart Spatial Merge Note -->
+  <rect x="30" y="650" width="360" height="44" rx="12" fill="#063B3D" stroke="#2DD4BF" stroke-width="0.9"/>
+  <text x="378" y="668" text-anchor="start" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8" font-weight="bold">✓ بازسازی خودکار سطرهای دوستونی رسید + تصحیح چرخش EXIF</text>
+  <text x="378" y="685" text-anchor="start" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.2">تبدیل خودکار ریال به تومان • تبدیل سال به تعداد اقساط • انتخاب عکس بدون مجوز</text>
 
   <!-- Action Buttons -->
-  <rect x="216" y="694" width="174" height="42" rx="13" fill="#14B8A6"/>
-  <text x="303" y="720" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">ثبت خودکار وام جدید</text>
+  <rect x="200" y="704" width="190" height="44" rx="13" fill="#14B8A6"/>
+  <text x="295" y="731" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">تکمیل خودکار فرم ثبت بدهی</text>
 
-  <rect x="30" y="694" width="176" height="42" rx="13" fill="#132D3B" stroke="#DAB978" stroke-width="1"/>
-  <text x="118" y="720" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">ثبت به عنوان رسید پرداخت</text>
+  <rect x="30" y="704" width="160" height="44" rx="13" fill="#132D3B" stroke="#DAB978" stroke-width="1"/>
+  <text x="110" y="731" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">ثبت به عنوان رسید قسط</text>
 
-  <text x="210" y="766" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">✓ پردازش ۱۰۰٪ روی گوشی (ML Kit آفلاین) — بدون ارسال تصویر قرارداد به سرور</text>
+  <text x="210" y="772" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">✓ پردازش ۱۰۰٪ روی دستگاه (Google ML Kit) — بدون ارسال عکس به اینترنت</text>
 
   <!-- Bottom Floating Nav -->
   <rect x="16" y="798" width="388" height="64" rx="20" fill="#0B1F2A" stroke="#164E63" stroke-width="1.2"/>

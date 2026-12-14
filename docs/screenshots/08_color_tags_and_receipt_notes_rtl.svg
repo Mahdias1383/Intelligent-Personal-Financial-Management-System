@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 880" width="420" height="880" direction="rtl">
+  <defs>
+    <linearGradient id="tagBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#051017"/>
+      <stop offset="100%" stop-color="#081A24"/>
+    </linearGradient>
+    <linearGradient id="tagCard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0E2430"/>
+      <stop offset="100%" stop-color="#0A1B25"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="420" height="880" rx="28" fill="url(#tagBg)" stroke="#164E63" stroke-width="2.5"/>
+
+  <!-- Header -->
+  <rect x="16" y="16" width="388" height="58" rx="16" fill="#0B1F2A" stroke="#164E63" stroke-width="1"/>
+  <text x="388" y="41" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15.5" font-weight="bold">برچسب رنگی وام‌ها و پیوست رسید پرداخت</text>
+  <text x="388" y="60" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8">تفکیک تعهدات شخصی، کاری و مشترک + آرشیو عکس رسید و یادداشت قسط</text>
+
+  <!-- 1. Custom Color Tags & Ownership Scope Card -->
+  <rect x="16" y="86" width="388" height="330" rx="22" fill="url(#tagCard)" stroke="#2DD4BF" stroke-width="1.3"/>
+  <text x="388" y="114" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">🏷 تفکیک رنگی و برچسب اختصاصی تعهدات فعال</text>
+  <text x="388" y="133" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">جداسازی فوری وام‌های شخصی از بدهی‌های کاری و مشترک (Room v10)</text>
+
+  <!-- Filter Pills: All / Personal / Business / Shared -->
+  <rect x="318" y="146" width="72" height="30" rx="15" fill="#14B8A6"/>
+  <text x="354" y="165" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">همه (۵)</text>
+  <rect x="220" y="146" width="90" height="30" rx="15" fill="#063B3D" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="265" y="165" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">● شخصی (۲)</text>
+  <rect x="124" y="146" width="88" height="30" rx="15" fill="#2A2210" stroke="#F59E0B" stroke-width="1"/>
+  <text x="168" y="165" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">● کاری (۲)</text>
+  <rect x="30" y="146" width="86" height="30" rx="15" fill="#221738" stroke="#A78BFA" stroke-width="1"/>
+  <text x="73" y="165" text-anchor="middle" fill="#DDD6FE" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">● مشترک (۱)</text>
+
+  <!-- Portfolio Color Tag Distribution Bar -->
+  <rect x="30" y="186" width="360" height="10" rx="5" fill="#132D3B"/>
+  <rect x="210" y="186" width="180" height="10" rx="5" fill="#2DD4BF"/>
+  <rect x="100" y="186" width="108" height="10" rx="2" fill="#F59E0B"/>
+  <rect x="30" y="186" width="68" height="10" rx="5" fill="#A78BFA"/>
+  <text x="388" y="212" text-anchor="start" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">شخصی: ۵۰٪ (۱۸۵ م) • کاری: ۳۰٪ (۱۱۱ م) • مشترک: ۲۰٪ (۷۴ م)</text>
+
+  <!-- Loan Row 1: Personal -->
+  <rect x="30" y="224" width="360" height="56" rx="14" fill="#081C26" stroke="#2DD4BF" stroke-width="1.1"/>
+  <rect x="382" y="232" width="4" height="40" rx="2" fill="#2DD4BF"/>
+  <text x="372" y="246" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">وام مسکن بانک ملت</text>
+  <text x="372" y="266" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مانده: ۱۸۵ میلیون • سررسید بعدی: ۱۴۰۵/۱۰/۰۵</text>
+  <rect x="42" y="238" width="84" height="24" rx="9" fill="#064E3B"/>
+  <text x="84" y="254" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">شخصی • منزل</text>
+
+  <!-- Loan Row 2: Business -->
+  <rect x="30" y="288" width="360" height="56" rx="14" fill="#081C26" stroke="#F59E0B" stroke-width="1.1"/>
+  <rect x="382" y="296" width="4" height="40" rx="2" fill="#F59E0B"/>
+  <text x="372" y="310" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">تسهیلات سرور و تجهیزات شرکت</text>
+  <text x="372" y="330" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مانده: ۱۱۱ میلیون • سود ۲۳٪ • برچسب دلخواه</text>
+  <rect x="42" y="302" width="84" height="24" rx="9" fill="#451A03"/>
+  <text x="84" y="318" text-anchor="middle" fill="#FCD34D" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">کاری • شرکت</text>
+
+  <!-- Loan Row 3: Shared -->
+  <rect x="30" y="352" width="360" height="52" rx="14" fill="#081C26" stroke="#A78BFA" stroke-width="1.1"/>
+  <rect x="382" y="360" width="4" height="36" rx="2" fill="#A78BFA"/>
+  <text x="372" y="373" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12" font-weight="bold">وام خودروی مشترک خانوادگی</text>
+  <text x="372" y="392" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">مانده: ۷۴ میلیون • سهم ۵۰/۵۰</text>
+  <rect x="42" y="364" width="84" height="24" rx="9" fill="#2E1065"/>
+  <text x="84" y="380" text-anchor="middle" fill="#DDD6FE" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">مشترک • خانه</text>
+
+  <!-- 2. Inline Payment History Receipt Attachment & Note-Taking Modal -->
+  <rect x="16" y="428" width="388" height="356" rx="22" fill="url(#tagCard)" stroke="#34D399" stroke-width="1.4"/>
+  <text x="388" y="456" text-anchor="start" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">📎 پیوست عکس رسید و یادداشت در تاریخچه پرداخت</text>
+  <text x="388" y="475" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">ثبت شماره پیگیری، یادداشت و تصویر رسید بانکی (PickVisualMedia بدون مجوز)</text>
+
+  <!-- Paid Installment Header Card -->
+  <rect x="30" y="488" width="360" height="58" rx="14" fill="#063B3D" stroke="#34D399" stroke-width="1"/>
+  <text x="376" y="510" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="12.5" font-weight="bold">✓ قسط ۴ — وام مسکن بانک ملت (پرداخت‌شده)</text>
+  <text x="376" y="531" text-anchor="start" fill="#A7F3D0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">مبلغ: ۶٬۲۸۵٬۰۰۰ تومان • تاریخ واریز: ۱۴۰۵/۰۹/۰۳</text>
+
+  <!-- Attached Photo Receipt Preview Box -->
+  <rect x="30" y="556" width="360" height="82" rx="14" fill="#07161F" stroke="#2DD4BF" stroke-width="1.1"/>
+  <rect x="308" y="566" width="70" height="62" rx="10" fill="#0F2C38" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="343" y="594" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="18">🧾</text>
+  <text x="343" y="615" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">رسید بانکی</text>
+  <text x="296" y="584" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">تصویر رسید واریز همراه بانک ملت.jpg</text>
+  <text x="296" y="604" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">شماره پیگیری: ۹۸۴۱۲۷۵۰۳۱</text>
+  <text x="296" y="624" text-anchor="start" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">✓ ذخیره محلی امن بدون نیاز به دسترسی کل گالری</text>
+
+  <!-- Custom Note Input Box -->
+  <rect x="30" y="648" width="360" height="62" rx="14" fill="#07161F" stroke="#164E63" stroke-width="1"/>
+  <text x="376" y="668" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">یادداشت اختصاصی قسط:</text>
+  <text x="376" y="692" text-anchor="start" fill="#E2E8F0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">«واریز از کارت بانک سامان ۲ روز زودتر از سررسید جهت حفظ امتیاز»</text>
+
+  <!-- Modal Save & Pick Photo Buttons -->
+  <rect x="206" y="722" width="184" height="42" rx="12" fill="#14B8A6"/>
+  <text x="298" y="748" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">💾 ذخیره رسید و یادداشت</text>
+  <rect x="30" y="722" width="166" height="42" rx="12" fill="#102937" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="113" y="748" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">🖼 تغییر عکس رسید</text>
+
+  <!-- Bottom Floating Nav -->
+  <rect x="16" y="798" width="388" height="64" rx="20" fill="#0B1F2A" stroke="#164E63" stroke-width="1.2"/>
+  <text x="348" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">داشبورد</text>
+  <rect x="208" y="808" width="88" height="44" rx="14" fill="#0F3E44" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="252" y="835" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">پوشه اقساط</text>
+  <text x="158" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">هوش مالی</text>
+  <text x="68" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">گزارش و تنظیمات</text>
+</svg>

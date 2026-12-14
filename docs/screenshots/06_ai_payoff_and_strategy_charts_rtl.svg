@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 880" width="420" height="880" direction="rtl">
+  <defs>
+    <linearGradient id="stratBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#051017"/>
+      <stop offset="100%" stop-color="#081A24"/>
+    </linearGradient>
+    <linearGradient id="stratCard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0E2430"/>
+      <stop offset="100%" stop-color="#0A1B25"/>
+    </linearGradient>
+    <linearGradient id="avalancheFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="420" height="880" rx="28" fill="url(#stratBg)" stroke="#164E63" stroke-width="2.5"/>
+
+  <!-- Header -->
+  <rect x="16" y="16" width="388" height="58" rx="16" fill="#0B1F2A" stroke="#164E63" stroke-width="1"/>
+  <text x="388" y="41" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="15.5" font-weight="bold">هوشمندساز تسویه، نمودار استراتژی و نشان‌ها</text>
+  <text x="388" y="60" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8">پیشنهادگر هوشمند AI + نمودار بهمن و گلوله برفی + دستاوردهای گیمیفای</text>
+
+  <!-- 1. AI Smart Debt Payoff Recommendation Engine Card -->
+  <rect x="16" y="86" width="388" height="190" rx="22" fill="url(#stratCard)" stroke="#2DD4BF" stroke-width="1.5"/>
+  <rect x="28" y="98" width="98" height="24" rx="10" fill="#064E3B" stroke="#34D399" stroke-width="1"/>
+  <text x="77" y="114" text-anchor="middle" fill="#A7F3D0" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5" font-weight="bold">پیشنهاد اولویت ۱</text>
+  <text x="388" y="115" text-anchor="start" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13.5" font-weight="bold">✨ موتور هوشمند پیشنهاد اولویت تسویه وام</text>
+  <text x="388" y="135" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">تحلیل نرخ سود مؤثر، مانده اصل و بیشترین کاهش هزینه بهره کل</text>
+
+  <rect x="30" y="148" width="360" height="72" rx="15" fill="#071B24" stroke="#2DD4BF" stroke-width="1.1"/>
+  <text x="376" y="170" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="13" font-weight="bold">۱. تسهیلات خرید تجهیزات (بانک سامان • سود ۲۴٪)</text>
+  <text x="376" y="190" text-anchor="start" fill="#CBD5E1" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.2">با پرداخت ماهانه ۴ میلیون مازاد به این وام، از ۳۲٪ سود اضافی جلوگیری می‌شود.</text>
+  <text x="376" y="209" text-anchor="start" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5" font-weight="bold">صرفه‌جویی مستقیم سود: ۲۱٫۶ میلیون تومان • تسویه ۶ ماه سریع‌تر</text>
+
+  <rect x="216" y="230" width="174" height="34" rx="10" fill="#14B8A6"/>
+  <text x="303" y="252" text-anchor="middle" fill="#042F2E" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">مشاهده نقشه کامل AI</text>
+  <rect x="30" y="230" width="176" height="34" rx="10" fill="#102937" stroke="#164E63" stroke-width="1"/>
+  <text x="118" y="252" text-anchor="middle" fill="#BAE6FD" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">رتبه‌بندی تمام وام‌ها (۵)</text>
+
+  <!-- 2. Interactive Debt Snowball vs Debt Avalanche Trajectory Chart -->
+  <rect x="16" y="288" width="388" height="278" rx="22" fill="url(#stratCard)" stroke="#DAB978" stroke-width="1.3"/>
+  <text x="388" y="316" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">📈 مقایسه تصویری «بهمن» در برابر «گلوله برفی»</text>
+  <text x="388" y="335" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">نمودار روند کاهش مانده کل بدهی و مجموع سود پرداختی تا صفر شدن</text>
+
+  <!-- Chart Legend Pills -->
+  <rect x="272" y="346" width="118" height="24" rx="9" fill="#063B3D" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="331" y="362" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8" font-weight="bold">● بهمن (کمترین سود)</text>
+  <rect x="136" y="346" width="128" height="24" rx="9" fill="#2A2210" stroke="#DAB978" stroke-width="1"/>
+  <text x="200" y="362" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.8" font-weight="bold">● گلوله برفی (انگیزشی)</text>
+  <rect x="30" y="346" width="98" height="24" rx="9" fill="#0E2230" stroke="#64748B" stroke-width="0.9"/>
+  <text x="79" y="362" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">- - برنامه عادی</text>
+
+  <!-- Trajectory Chart Canvas -->
+  <rect x="30" y="380" width="360" height="122" rx="14" fill="#06141C" stroke="#164E63" stroke-width="1"/>
+  <line x1="48" y1="484" x2="374" y2="484" stroke="#1E3A4C" stroke-width="1.1"/>
+  <line x1="48" y1="452" x2="374" y2="452" stroke="#1E3A4C" stroke-width="0.7" stroke-dasharray="4 4"/>
+  <line x1="48" y1="420" x2="374" y2="420" stroke="#1E3A4C" stroke-width="0.7" stroke-dasharray="4 4"/>
+
+  <!-- Baseline dashed curve -->
+  <path d="M 366 398 Q 270 422, 180 448 T 56 482" fill="none" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <!-- Snowball gold curve -->
+  <path d="M 366 398 Q 285 418, 215 446 T 118 482" fill="none" stroke="#DAB978" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Avalanche teal curve + area fill -->
+  <path d="M 366 398 Q 295 412, 232 440 T 148 482 L 366 482 Z" fill="url(#avalancheFill)"/>
+  <path d="M 366 398 Q 295 412, 232 440 T 148 482" fill="none" stroke="#2DD4BF" stroke-width="2.8" stroke-linecap="round"/>
+
+  <!-- Payoff dots -->
+  <circle cx="148" cy="482" r="4.5" fill="#2DD4BF"/>
+  <circle cx="118" cy="482" r="4.5" fill="#DAB978"/>
+  <circle cx="56" cy="482" r="3.5" fill="#64748B"/>
+  <text x="366" y="497" text-anchor="end" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">ماه ۱</text>
+  <text x="235" y="497" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">ماه ۱۲</text>
+  <text x="148" y="472" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5" font-weight="bold">ماه ۱۸</text>
+  <text x="58" y="497" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">ماه ۲۸</text>
+
+  <!-- Strategy Comparison Delta Pills -->
+  <rect x="216" y="512" width="174" height="42" rx="11" fill="#063B3D"/>
+  <text x="303" y="530" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">برتری سود روش بهمن</text>
+  <text x="303" y="546" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">۱۸٫۴ میلیون تومان کمتر</text>
+
+  <rect x="30" y="512" width="176" height="42" rx="11" fill="#261F0F"/>
+  <text x="118" y="530" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">صرفه‌جویی زمانی تا آزادی</text>
+  <text x="118" y="546" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11.5" font-weight="bold">۱۰ ماه زودتر از برنامه عادی</text>
+
+  <!-- 3. Gamified Debt Payoff Achievement Badges Card -->
+  <rect x="16" y="578" width="388" height="206" rx="22" fill="url(#stratCard)" stroke="#34D399" stroke-width="1.3"/>
+  <text x="388" y="605" text-anchor="start" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="14" font-weight="bold">🏆 سیستم نشان‌های دستاورد تسویه بدهی</text>
+  <rect x="30" y="590" width="92" height="24" rx="10" fill="#2A2210" stroke="#DAB978" stroke-width="1"/>
+  <text x="76" y="606" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">۴ از ۷ آزاد</text>
+  <text x="388" y="625" text-anchor="start" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">پیشرفت کل تسویه بدهی‌ها: ۵۷٪ — تا نشان ۷۵٪ فقط ۳۴ میلیون مانده</text>
+
+  <!-- Overall Gamified Progress Bar -->
+  <rect x="30" y="636" width="360" height="8" rx="4" fill="#132D3B"/>
+  <rect x="184" y="636" width="206" height="8" rx="4" fill="#34D399"/>
+
+  <!-- 4 Milestone Badge Tiles -->
+  <rect x="304" y="656" width="86" height="82" rx="14" fill="#063B3D" stroke="#34D399" stroke-width="1.2"/>
+  <text x="347" y="684" text-anchor="middle" fill="#34D399" font-family="Vazirmatn, Tahoma, sans-serif" font-size="20">🌱</text>
+  <text x="347" y="707" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">۱۰٪ تسویه</text>
+  <text x="347" y="725" text-anchor="middle" fill="#6EE7B7" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">کسب شد ✓</text>
+
+  <rect x="212" y="656" width="84" height="82" rx="14" fill="#063B3D" stroke="#2DD4BF" stroke-width="1.2"/>
+  <text x="254" y="684" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="20">⚡</text>
+  <text x="254" y="707" text-anchor="middle" fill="#FFFFFF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">۲۵٪ تسویه</text>
+  <text x="254" y="725" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">کسب شد ✓</text>
+
+  <rect x="120" y="656" width="84" height="82" rx="14" fill="#2A2210" stroke="#DAB978" stroke-width="1.4"/>
+  <text x="162" y="684" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="20">🏅</text>
+  <text x="162" y="707" text-anchor="middle" fill="#FDE68A" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10" font-weight="bold">۵۰٪ نیمه‌راه</text>
+  <text x="162" y="725" text-anchor="middle" fill="#DAB978" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">جدید! ★</text>
+
+  <rect x="30" y="656" width="82" height="82" rx="14" fill="#0A1821" stroke="#334155" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="71" y="684" text-anchor="middle" fill="#64748B" font-family="Vazirmatn, Tahoma, sans-serif" font-size="20">👑</text>
+  <text x="71" y="707" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10">۷۵٪ آزادی</text>
+  <text x="71" y="725" text-anchor="middle" fill="#64748B" font-family="Vazirmatn, Tahoma, sans-serif" font-size="8.5">قفل (۵۷٪)</text>
+
+  <text x="210" y="766" text-anchor="middle" fill="#99F6E4" font-family="Vazirmatn, Tahoma, sans-serif" font-size="9.5">🔥 رکورد خوش‌حسابی بدون تأخیر: ۶ ماه متوالی • سطح فعلی: قهرمان تراز</text>
+
+  <!-- Bottom Floating Nav -->
+  <rect x="16" y="798" width="388" height="64" rx="20" fill="#0B1F2A" stroke="#164E63" stroke-width="1.2"/>
+  <text x="348" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">داشبورد</text>
+  <text x="252" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11">پوشه اقساط</text>
+  <rect x="114" y="808" width="88" height="44" rx="14" fill="#0F3E44" stroke="#2DD4BF" stroke-width="1"/>
+  <text x="158" y="835" text-anchor="middle" fill="#2DD4BF" font-family="Vazirmatn, Tahoma, sans-serif" font-size="11" font-weight="bold">هوش مالی</text>
+  <text x="68" y="835" text-anchor="middle" fill="#94A3B8" font-family="Vazirmatn, Tahoma, sans-serif" font-size="10.5">گزارش و تنظیمات</text>
+</svg>
