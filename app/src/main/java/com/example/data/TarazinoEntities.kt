@@ -67,6 +67,37 @@ enum class SubRecordType(val labelFa: String) {
     PAYMENT("ثبت پرداخت / کسر از مانده")
 }
 
+/**
+ * Ownership / responsibility scope allowing users to instantly differentiate Personal obligations
+ * from Business or Shared (family / partner) debts, or assign an arbitrary custom tag.
+ */
+enum class LoanOwnershipScope(
+    val labelFa: String,
+    val descriptionFa: String,
+    val defaultColorHex: Long
+) {
+    PERSONAL(
+        labelFa = "شخصی",
+        descriptionFa = "وام‌ها و بدهی‌های شخصی و فردی",
+        defaultColorHex = 0xFF10B981
+    ),
+    BUSINESS(
+        labelFa = "کسب‌وکار",
+        descriptionFa = "تسهیلات و تعهدات کاری، مغازه یا شرکت",
+        defaultColorHex = 0xFF2563EB
+    ),
+    SHARED(
+        labelFa = "مشترک",
+        descriptionFa = "بدهی‌های مشترک خانوادگی یا شراکتی",
+        defaultColorHex = 0xFF8B5CF6
+    ),
+    CUSTOM(
+        labelFa = "برچسب دلخواه",
+        descriptionFa = "برچسب و رنگ اختصاصی برای دسته‌بندی سریع",
+        defaultColorHex = 0xFFD97706
+    )
+}
+
 @Entity(tableName = "counterparties")
 data class CounterpartyEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -104,7 +135,10 @@ data class ObligationEntity(
     val trackingOrCheckCode: String = "",
     val notes: String = "",
     val createdAtJalali: String = "1405/08/01",
-    val customCategoryId: Long? = null
+    val customCategoryId: Long? = null,
+    val ownershipScope: String = LoanOwnershipScope.PERSONAL.name,
+    val customTagLabel: String = "",
+    val customTagColorHex: Long = 0L
 ) {
     val categoryEnum: ObligationCategory
         get() = runCatching { ObligationCategory.valueOf(category) }.getOrDefault(ObligationCategory.INSTALLMENT_LOAN)
@@ -117,6 +151,9 @@ data class ObligationEntity(
 
     val priorityEnum: TrustPriority
         get() = runCatching { TrustPriority.valueOf(trustPriority) }.getOrDefault(TrustPriority.NORMAL)
+
+    val ownershipScopeEnum: LoanOwnershipScope
+        get() = runCatching { LoanOwnershipScope.valueOf(ownershipScope) }.getOrDefault(LoanOwnershipScope.PERSONAL)
 
     val netPayableToman: Long
         get() = (principalAmountToman + profitOrFeeToman - downPaymentToman).coerceAtLeast(0L)

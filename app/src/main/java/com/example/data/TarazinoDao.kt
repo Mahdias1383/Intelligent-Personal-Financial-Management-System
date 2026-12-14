@@ -39,6 +39,16 @@ interface TarazinoDao {
     @Update
     suspend fun updateObligation(obligation: ObligationEntity)
 
+    @Query(
+        "UPDATE obligations SET ownershipScope = :ownershipScope, customTagLabel = :customTagLabel, customTagColorHex = :customTagColorHex WHERE id = :obligationId"
+    )
+    suspend fun updateObligationColorTag(
+        obligationId: Long,
+        ownershipScope: String,
+        customTagLabel: String,
+        customTagColorHex: Long
+    )
+
     @Query("DELETE FROM obligations WHERE id = :id")
     suspend fun deleteObligationById(id: Long)
 

@@ -1006,6 +1006,9 @@ fun TarazinoAppRoot(
                                     onDeleteCounterparty = { id, name -> viewModel.deleteCounterparty(id, name) },
                                     onDeleteObligation = { id, title -> viewModel.deleteObligation(id, title) },
                                     onUpdateObligationDetails = { ob -> viewModel.updateObligationDetails(ob) },
+                                    onUpdateObligationColorTag = { ob, scope, label, colorHex ->
+                                        viewModel.updateObligationColorTag(ob, scope, label, colorHex)
+                                    },
                                     onQuickPayInstallment = { viewModel.quickPayInstallment(it) },
                                     onBatchPayInstallments = { ids -> viewModel.batchPayInstallments(ids) },
                                     onDetailedInstallmentUpdate = { inst, title, baseAmt, dueDate, paid, fee, disc, paidDate, code, note ->

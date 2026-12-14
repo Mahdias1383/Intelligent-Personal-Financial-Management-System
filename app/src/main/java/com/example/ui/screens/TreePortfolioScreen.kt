@@ -206,6 +206,12 @@ fun TreePortfolioScreen(
         attachmentUri: String,
         attachmentLabel: String
     ) -> Unit = { _, _, _, _, _, _ -> },
+    onUpdateObligationColorTag: (
+        obligation: ObligationEntity,
+        scope: com.example.data.LoanOwnershipScope,
+        customLabel: String,
+        colorHex: Long
+    ) -> Unit = { _, _, _, _ -> },
     tourScrollIndex: Int? = null
 ) {
     val context = LocalContext.current
@@ -238,6 +244,24 @@ fun TreePortfolioScreen(
     var showLoanCalendarDialog by remember { mutableStateOf(false) }
     var showPaymentHistoryDialog by remember { mutableStateOf(false) }
     var showDebtTimelineDialog by remember { mutableStateOf(false) }
+    var selectedColorTagFilter by remember {
+        mutableStateOf<com.example.domain.LoanColorTagFilter>(
+            com.example.domain.LoanColorTagFilter.All
+        )
+    }
+    var colorTaggingObligation by remember { mutableStateOf<ObligationEntity?>(null) }
+
+    val loanColorTagBreakdown = remember(
+        uiState.obligations,
+        uiState.installments,
+        activeLiabilitiesOnly
+    ) {
+        com.example.domain.LoanColorTagEngine.analyzePortfolioBreakdown(
+            obligations = uiState.obligations,
+            installments = uiState.installments,
+            activeOnly = activeLiabilitiesOnly
+        )
+    }
 
     val activeLiabilityFilterResult = remember(
         uiState.obligations,
@@ -654,6 +678,7 @@ fun TreePortfolioScreen(
                             onSelectObligation(ob, cp?.categoryEnum)
                         },
                         onEditObligation = { editingObligation = ob },
+                        onEditColorTag = { colorTaggingObligation = ob },
                         onOpenA4 = { onOpenObligationA4Report(ob) }
                     )
                 }
@@ -696,6 +721,7 @@ fun TreePortfolioScreen(
                             privacyMasked = masked,
                             loanCategories = uiState.loanCategories,
                             onEditObligation = { editingObligation = ob },
+                            onEditColorTag = { colorTaggingObligation = ob },
                             onAddCustomInstallment = { addingCustomInstallmentToObligation = ob },
                             onAddSubRecord = { addingSubRecordToObligation = ob },
                             onExportA4 = { onOpenObligationA4Report(ob) },
@@ -1230,6 +1256,7 @@ fun TreePortfolioScreen(
                                     loanCategories = uiState.loanCategories,
                                     onOpenDetail = { onSelectObligation(ob, cp.categoryEnum) },
                                     onEditObligation = { editingObligation = ob },
+                                    onEditColorTag = { colorTaggingObligation = ob },
                                     onOpenA4 = { onOpenObligationA4Report(ob) }
                                 )
                             }
@@ -1484,23 +1511,47 @@ fun TreePortfolioScreen(
                         )
                     }
 
-                    if (activeLiabilityFilterResult.filteredEntries.isEmpty()) {
+                    item(key = "tree_root_color_tag_filter_strip", contentType = "tag_filter_row") {
+                        com.example.ui.components.LoanColorTagFilterStrip(
+                            breakdown = loanColorTagBreakdown,
+                            selectedFilter = selectedColorTagFilter,
+                            currencyUnit = unit,
+                            privacyMasked = masked,
+                            onSelectFilter = { selectedColorTagFilter = it }
+                        )
+                    }
+
+                    val displayedRootActiveLoans = activeLiabilityFilterResult.filteredEntries.filter { entry ->
+                        com.example.domain.LoanColorTagEngine.matchesFilter(entry.obligation, selectedColorTagFilter)
+                    }
+
+                    if (displayedRootActiveLoans.isEmpty()) {
                         item(key = "tree_root_filtered_loans_empty", contentType = "empty_state") {
+                            val activeLabel = buildString {
+                                append(
+                                    com.example.domain.ActiveLiabilityCategoryFilterEngine.selectionLabelFa(
+                                        selectedLiabilityFilter,
+                                        uiState.loanCategories
+                                    )
+                                )
+                                if (selectedColorTagFilter !is com.example.domain.LoanColorTagFilter.All) {
+                                    append(" / ")
+                                    append(com.example.domain.LoanColorTagEngine.filterLabelFa(selectedColorTagFilter))
+                                }
+                            }
                             com.example.ui.components.ActiveLiabilityFilteredEmptyCard(
-                                categoryLabelFa = com.example.domain.ActiveLiabilityCategoryFilterEngine.selectionLabelFa(
-                                    selectedLiabilityFilter,
-                                    uiState.loanCategories
-                                ),
+                                categoryLabelFa = activeLabel,
                                 activeOnly = activeLiabilitiesOnly,
                                 onResetFilter = {
                                     selectedLiabilityFilter = com.example.domain.ActiveLiabilityFilterSelection.All
+                                    selectedColorTagFilter = com.example.domain.LoanColorTagFilter.All
                                 },
                                 onAddNewLiability = { onOpenWizard(null, null) }
                             )
                         }
                     } else {
                         itemsIndexed(
-                            items = activeLiabilityFilterResult.filteredEntries,
+                            items = displayedRootActiveLoans,
                             key = { _, item -> "root_active_loan_${item.obligation.id}" }
                         ) { idx, entry ->
                             val cp = uiState.counterparties.find { it.id == entry.obligation.counterpartyId }
@@ -1523,6 +1574,7 @@ fun TreePortfolioScreen(
                                         onSelectObligation(entry.obligation, cp?.categoryEnum)
                                     },
                                     onEditObligation = { editingObligation = entry.obligation },
+                                    onEditColorTag = { colorTaggingObligation = entry.obligation },
                                     onOpenA4 = { onOpenObligationA4Report(entry.obligation) }
                                 )
                             }
@@ -1779,6 +1831,18 @@ fun TreePortfolioScreen(
                 onSelectObligation(ob, cp?.categoryEnum)
             },
             onDismiss = { showDebtTimelineDialog = false }
+        )
+    }
+
+    // 1-Tap Custom Color Tag & Custom Label Quick Editor Dialog
+    colorTaggingObligation?.let { ob ->
+        com.example.ui.components.LoanColorTagEditorDialog(
+            obligation = ob,
+            onDismiss = { colorTaggingObligation = null },
+            onSave = { scope, label, colorHex ->
+                onUpdateObligationColorTag(ob, scope, label, colorHex)
+                colorTaggingObligation = null
+            }
         )
     }
 
@@ -2577,6 +2641,7 @@ private fun ObligationSummaryRowCard(
     loanCategories: List<com.example.data.LoanCategoryEntity>,
     onOpenDetail: () -> Unit,
     onEditObligation: () -> Unit,
+    onEditColorTag: () -> Unit = {},
     onOpenA4: () -> Unit
 ) {
     val ext = LocalTarazinoColors.current
@@ -2594,15 +2659,39 @@ private fun ObligationSummaryRowCard(
     val resolvedLoanCategory = remember(obligation.id, obligation.customCategoryId, obligation.title, obligation.category, loanCategories) {
         com.example.domain.LoanCustomCategoryEngine.resolveCategoryForObligation(obligation, loanCategories)
     }
+    val resolvedColorTag = remember(obligation.id, obligation.ownershipScope, obligation.customTagLabel, obligation.customTagColorHex) {
+        com.example.domain.LoanColorTagEngine.resolveTag(obligation)
+    }
+    val tagAccent = Color(resolvedColorTag.colorHex)
+    val cardAccentColor = if (
+        resolvedColorTag.isExplicitCustomColor ||
+        resolvedColorTag.scope != com.example.data.LoanOwnershipScope.PERSONAL
+    ) tagAccent else Color(resolvedLoanCategory.colorHex)
     val cpAccent = Color(counterparty?.avatarColorHex ?: resolvedLoanCategory.colorHex)
 
     TarazinoGlassCard(
         cornerRadius = 20.dp,
-        accentBorderColor = Color(resolvedLoanCategory.colorHex).copy(alpha = 0.34f),
+        accentBorderColor = cardAccentColor.copy(alpha = 0.44f),
         onClick = onOpenDetail,
         modifier = Modifier.testTag("obligation_row_card_${obligation.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            // Instant-glance color tag edge bar (Personal / Business / Shared / Custom)
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .fillMaxHeight()
+                    .background(tagAccent)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2635,11 +2724,24 @@ private fun ObligationSummaryRowCard(
                             minFontSize = 8.5.sp,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        com.example.ui.components.LoanCategoryColorBadge(
-                            category = resolvedLoanCategory,
-                            compact = true
-                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            com.example.ui.components.LoanColorTagBadge(
+                                tag = resolvedColorTag,
+                                compact = true,
+                                showEditCue = true,
+                                onClick = onEditColorTag,
+                                modifier = Modifier.testTag("obligation_color_tag_badge_${obligation.id}")
+                            )
+                            com.example.ui.components.LoanCategoryColorBadge(
+                                category = resolvedLoanCategory,
+                                compact = true
+                            )
+                        }
                     }
                 }
 
@@ -2733,6 +2835,7 @@ private fun ObligationSummaryRowCard(
                 }
             }
         }
+        }
     }
 }
 
@@ -2745,6 +2848,7 @@ private fun ObligationGranularHeaderCard(
     privacyMasked: Boolean,
     loanCategories: List<com.example.data.LoanCategoryEntity>,
     onEditObligation: () -> Unit,
+    onEditColorTag: () -> Unit = {},
     onAddCustomInstallment: () -> Unit,
     onAddSubRecord: () -> Unit,
     onExportA4: () -> Unit,
@@ -2758,7 +2862,16 @@ private fun ObligationGranularHeaderCard(
     val resolvedLoanCategory = remember(obligation.id, obligation.customCategoryId, obligation.title, obligation.category, loanCategories) {
         com.example.domain.LoanCustomCategoryEngine.resolveCategoryForObligation(obligation, loanCategories)
     }
-    val cpAccent = Color(resolvedLoanCategory.colorHex)
+    val resolvedColorTag = remember(obligation.id, obligation.ownershipScope, obligation.customTagLabel, obligation.customTagColorHex) {
+        com.example.domain.LoanColorTagEngine.resolveTag(obligation)
+    }
+    val cpAccent = Color(
+        if (resolvedColorTag.isExplicitCustomColor || resolvedColorTag.scope != com.example.data.LoanOwnershipScope.PERSONAL) {
+            resolvedColorTag.colorHex
+        } else {
+            resolvedLoanCategory.colorHex
+        }
+    )
 
     TarazinoGlassCard(
         cornerRadius = 24.dp,
@@ -2798,11 +2911,24 @@ private fun ObligationGranularHeaderCard(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(5.dp))
-                        com.example.ui.components.LoanCategoryColorBadge(
-                            category = resolvedLoanCategory,
-                            compact = true,
-                            onClick = onEditObligation
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            com.example.ui.components.LoanColorTagBadge(
+                                tag = resolvedColorTag,
+                                compact = false,
+                                showEditCue = true,
+                                onClick = onEditColorTag,
+                                modifier = Modifier.testTag("detail_obligation_color_tag_badge")
+                            )
+                            com.example.ui.components.LoanCategoryColorBadge(
+                                category = resolvedLoanCategory,
+                                compact = true,
+                                onClick = onEditObligation
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.width(6.dp))
@@ -3198,6 +3324,10 @@ private fun EditObligationDetailsModal(
     var selectedPriority by remember { mutableStateOf(obligation.priorityEnum) }
     var trackingOrCheckCode by remember { mutableStateOf(obligation.trackingOrCheckCode) }
     var notes by remember { mutableStateOf(obligation.notes) }
+    val initialResolvedTag = remember(obligation) { com.example.domain.LoanColorTagEngine.resolveTag(obligation) }
+    var selectedOwnershipScope by remember { mutableStateOf(initialResolvedTag.scope) }
+    var customTagLabel by remember { mutableStateOf(obligation.customTagLabel) }
+    var customTagColorHex by remember { mutableLongStateOf(initialResolvedTag.colorHex) }
 
     TarazinoRtlDialog(
         onDismissRequest = onDismiss,
@@ -3260,6 +3390,15 @@ private fun EditObligationDetailsModal(
                         selectedCustomCategoryId = cat.id
                     },
                     onOpenCreateCustomCategory = { showInlineCreateCategoryDialog = true }
+                )
+
+                com.example.ui.components.LoanColorTagInlinePicker(
+                    selectedScope = selectedOwnershipScope,
+                    customLabel = customTagLabel,
+                    selectedColorHex = customTagColorHex,
+                    onSelectScope = { selectedOwnershipScope = it },
+                    onChangeCustomLabel = { customTagLabel = it },
+                    onSelectColorHex = { customTagColorHex = it }
                 )
 
                 Text("نوع تعهد:", style = MaterialTheme.typography.labelMedium)
@@ -3334,7 +3473,10 @@ private fun EditObligationDetailsModal(
                                         trustPriority = selectedPriority.name,
                                         trackingOrCheckCode = trackingOrCheckCode.trim(),
                                         notes = notes.trim(),
-                                        customCategoryId = selectedCustomCategoryId
+                                        customCategoryId = selectedCustomCategoryId,
+                                        ownershipScope = selectedOwnershipScope.name,
+                                        customTagLabel = com.example.domain.LoanColorTagEngine.sanitizeTagLabel(customTagLabel),
+                                        customTagColorHex = com.example.domain.LoanColorTagEngine.sanitizeOpaqueColor(customTagColorHex)
                                     )
                                 )
                             }

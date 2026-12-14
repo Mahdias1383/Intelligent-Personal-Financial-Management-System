@@ -1425,6 +1425,26 @@ class TarazinoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateObligationColorTag(
+        obligation: ObligationEntity,
+        scope: com.example.data.LoanOwnershipScope,
+        customLabel: String,
+        colorHex: Long
+    ) {
+        viewModelScope.launch {
+            val cleanLabel = com.example.domain.LoanColorTagEngine.sanitizeTagLabel(customLabel)
+            val cleanColor = if (colorHex == 0L) 0L else com.example.domain.LoanColorTagEngine.sanitizeOpaqueColor(colorHex)
+            repository.updateObligationColorTag(
+                obligationId = obligation.id,
+                ownershipScope = scope.name,
+                customTagLabel = cleanLabel,
+                customTagColorHex = cleanColor
+            )
+            val resolvedLabel = cleanLabel.ifBlank { scope.labelFa }
+            showToast("برچسب رنگی «$resolvedLabel» روی «${obligation.title}» ثبت شد.")
+        }
+    }
+
     fun addSubRecordToObligation(obligation: ObligationEntity, subRecord: LedgerSubRecordEntity) {
         viewModelScope.launch {
             repository.addSubRecordAndSyncLedger(obligation, subRecord)

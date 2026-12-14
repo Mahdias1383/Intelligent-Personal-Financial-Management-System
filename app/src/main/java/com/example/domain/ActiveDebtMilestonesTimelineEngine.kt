@@ -244,8 +244,13 @@ object ActiveDebtMilestonesTimelineEngine {
                 val customCat = ob.customCategoryId?.let { customCategoryById[it] }
 
                 val categoryLabel = customCat?.name ?: ob.categoryEnum.shortLabelFa
-                val resolvedColor = customCat?.colorHex
-                    ?: DISTINCT_LOAN_PALETTE[index % DISTINCT_LOAN_PALETTE.size]
+                val resolvedTag = LoanColorTagEngine.resolveTag(ob)
+                val resolvedColor = when {
+                    resolvedTag.isExplicitCustomColor -> resolvedTag.colorHex
+                    resolvedTag.scope != com.example.data.LoanOwnershipScope.PERSONAL -> resolvedTag.colorHex
+                    customCat != null -> customCat.colorHex
+                    else -> DISTINCT_LOAN_PALETTE[index % DISTINCT_LOAN_PALETTE.size]
+                }
 
                 var overdueCount = 0
                 var overdueAmount = 0L

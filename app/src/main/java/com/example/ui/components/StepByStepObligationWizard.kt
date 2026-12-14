@@ -186,6 +186,13 @@ fun StepByStepObligationWizardModal(
         )
     }
     var showCreateCustomCategoryDialog by remember { mutableStateOf(false) }
+    var selectedOwnershipScope by remember {
+        mutableStateOf(com.example.data.LoanOwnershipScope.PERSONAL)
+    }
+    var customTagLabel by remember { mutableStateOf("") }
+    var customTagColorHex by remember {
+        mutableLongStateOf(com.example.data.LoanOwnershipScope.PERSONAL.defaultColorHex)
+    }
 
     // Step 2 State: Base Amount & Initial Split Parameters (Pre-populated from OCR Scanner if available)
     var principalAmountToman by remember {
@@ -550,7 +557,13 @@ fun StepByStepObligationWizardModal(
                             },
                             onOpenCreateCustomCategory = {
                                 showCreateCustomCategoryDialog = true
-                            }
+                            },
+                            selectedOwnershipScope = selectedOwnershipScope,
+                            customTagLabel = customTagLabel,
+                            customTagColorHex = customTagColorHex,
+                            onSelectOwnershipScope = { selectedOwnershipScope = it },
+                            onCustomTagLabelChange = { customTagLabel = it },
+                            onSelectCustomTagColor = { customTagColorHex = it }
                         )
 
                         2 -> WizardStep2AmountAndTemplate(
@@ -725,7 +738,10 @@ fun StepByStepObligationWizardModal(
                                             firstDueDateJalali = finalInstallments.firstOrNull()?.dueDateJalali ?: firstDueDateJalali,
                                             trustPriority = priority.name,
                                             trackingOrCheckCode = trackingOrCheckCode.trim(),
-                                            customCategoryId = selectedCustomCategoryId
+                                            customCategoryId = selectedCustomCategoryId,
+                                            ownershipScope = selectedOwnershipScope.name,
+                                            customTagLabel = com.example.domain.LoanColorTagEngine.sanitizeTagLabel(customTagLabel),
+                                            customTagColorHex = com.example.domain.LoanColorTagEngine.sanitizeOpaqueColor(customTagColorHex)
                                         )
 
                                         onCompleteWizard(ob, finalInstallments, newCp)
@@ -922,7 +938,13 @@ private fun WizardStep1CategoryAndProvider(
     loanCategories: List<com.example.data.LoanCategoryEntity>,
     selectedCustomCategoryId: Long?,
     onSelectCustomCategory: (com.example.data.LoanCategoryEntity) -> Unit,
-    onOpenCreateCustomCategory: () -> Unit
+    onOpenCreateCustomCategory: () -> Unit,
+    selectedOwnershipScope: com.example.data.LoanOwnershipScope,
+    customTagLabel: String,
+    customTagColorHex: Long,
+    onSelectOwnershipScope: (com.example.data.LoanOwnershipScope) -> Unit,
+    onCustomTagLabelChange: (String) -> Unit,
+    onSelectCustomTagColor: (Long) -> Unit
 ) {
     val ext = LocalTarazinoColors.current
     val quickSubProviderPresets = when (selectedCategory) {
@@ -1218,6 +1240,16 @@ private fun WizardStep1CategoryAndProvider(
                         selectedCategoryId = selectedCustomCategoryId,
                         onSelectCategory = onSelectCustomCategory,
                         onOpenCreateCustomCategory = onOpenCreateCustomCategory
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LoanColorTagInlinePicker(
+                        selectedScope = selectedOwnershipScope,
+                        customLabel = customTagLabel,
+                        selectedColorHex = customTagColorHex,
+                        onSelectScope = onSelectOwnershipScope,
+                        onChangeCustomLabel = onCustomTagLabelChange,
+                        onSelectColorHex = onSelectCustomTagColor
                     )
                 }
             }

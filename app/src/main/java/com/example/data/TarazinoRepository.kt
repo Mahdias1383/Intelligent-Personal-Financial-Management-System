@@ -737,6 +737,21 @@ class TarazinoRepository(
         TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
     }
 
+    suspend fun updateObligationColorTag(
+        obligationId: Long,
+        ownershipScope: String,
+        customTagLabel: String,
+        customTagColorHex: Long
+    ) {
+        dao.updateObligationColorTag(
+            obligationId = obligationId,
+            ownershipScope = ownershipScope,
+            customTagLabel = customTagLabel,
+            customTagColorHex = customTagColorHex
+        )
+        TarazinoQuickLogWidgetProvider.requestRefreshAll(appContext)
+    }
+
     suspend fun deleteObligation(obligationId: Long) {
         dao.deleteEventsByObligation(obligationId)
         dao.deleteInstallmentsByObligation(obligationId)

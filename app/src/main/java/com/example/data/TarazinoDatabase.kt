@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
         NetWorthSnapshotEntity::class,
         LoanCategoryEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class TarazinoDatabase : RoomDatabase() {
@@ -278,6 +278,25 @@ abstract class TarazinoDatabase : RoomDatabase() {
         }
 
         /**
+         * Preserves existing user data when upgrading from schema v9 to v10 by adding
+         * `ownershipScope`, `customTagLabel`, and `customTagColorHex` columns to `obligations`
+         * so active loans can carry custom color tags and custom labels (Personal / Business / Shared / Custom).
+         */
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `obligations` ADD COLUMN `ownershipScope` TEXT NOT NULL DEFAULT 'PERSONAL'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `obligations` ADD COLUMN `customTagLabel` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `obligations` ADD COLUMN `customTagColorHex` INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
+        /**
          * Returns `true` only when every Room table in the schema contains zero rows.
          */
         suspend fun isDatabaseEmpty(dao: TarazinoDao): Boolean {
@@ -354,7 +373,8 @@ abstract class TarazinoDatabase : RoomDatabase() {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
-                MIGRATION_8_9
+                MIGRATION_8_9,
+                MIGRATION_9_10
             )
             builder.fallbackToDestructiveMigration(dropAllTables = true)
 
